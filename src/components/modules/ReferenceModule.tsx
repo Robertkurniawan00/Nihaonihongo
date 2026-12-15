@@ -5,6 +5,7 @@ import {
   JLPT_BENCHMARKS,
   OFFICIAL_RESOURCES,
 } from "../../data/authenticModules";
+import { useI18n } from "../../i18n/I18nContext";
 
 interface ReferenceModuleProps {
   program: ProgramType;
@@ -12,6 +13,8 @@ interface ReferenceModuleProps {
 }
 
 export default function ReferenceModule({ program, accentText }: ReferenceModuleProps) {
+  const { lang } = useI18n();
+  const isEn = lang === "en";
   const resources = OFFICIAL_RESOURCES.filter(
     (r) => r.program === program || r.program === "ALL"
   );
@@ -24,11 +27,17 @@ export default function ReferenceModule({ program, accentText }: ReferenceModule
           <div>
             <h3 className="font-bold text-base flex items-center gap-2">
               <BookCheck className={`w-5 h-5 ${accentText}`} />
-              Standar &amp; Benchmark Resmi ({program})
+              {isEn
+                ? `Official Standards & Benchmarks (${program})`
+                : `Standar & Benchmark Resmi (${program})`}
             </h3>
             <p className="text-xs text-zinc-400 mt-1">
               {program === "JLPT"
-                ? "Berdasarkan struktur resmi jlpt.jp (Skala 180 poin; wajib lolos nilai total DAN minimum per seksi)."
+                ? isEn
+                  ? "Based on official jlpt.jp structure (180-point scale; must pass both total score AND sectional minimums)."
+                  : "Berdasarkan struktur resmi jlpt.jp (Skala 180 poin; wajib lolos nilai total DAN minimum per seksi)."
+                : isEn
+                ? "Based on CTI / chinesetest.cn standards (comparing classic HSK 2.0 vs modern HSK 3.0)."
                 : "Berdasarkan standar CTI / chinesetest.cn (perbandingan HSK 2.0 klasik vs HSK 3.0 terbaru)."}
             </p>
           </div>
@@ -39,12 +48,12 @@ export default function ReferenceModule({ program, accentText }: ReferenceModule
             <table className="w-full text-left text-xs sm:text-sm border-collapse">
               <thead>
                 <tr className="border-b border-zinc-800 text-zinc-400 font-mono text-xs">
-                  <th className="py-2.5 pr-4">Level</th>
-                  <th className="py-2.5 pr-4">Est. Kanji</th>
-                  <th className="py-2.5 pr-4">Est. Kosakata</th>
-                  <th className="py-2.5 pr-4">Tata Bahasa</th>
-                  <th className="py-2.5 pr-4">Passing Score</th>
-                  <th className="py-2.5">Fokus Can-Do</th>
+                  <th className="py-2.5 pr-4">{isEn ? "Level" : "Level"}</th>
+                  <th className="py-2.5 pr-4">{isEn ? "Est. Kanji" : "Est. Kanji"}</th>
+                  <th className="py-2.5 pr-4">{isEn ? "Est. Vocab" : "Est. Kosakata"}</th>
+                  <th className="py-2.5 pr-4">{isEn ? "Grammar" : "Tata Bahasa"}</th>
+                  <th className="py-2.5 pr-4">{isEn ? "Passing Score" : "Passing Score"}</th>
+                  <th className="py-2.5">{isEn ? "Can-Do Focus" : "Fokus Can-Do"}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800/70">
@@ -65,10 +74,10 @@ export default function ReferenceModule({ program, accentText }: ReferenceModule
               <thead>
                 <tr className="border-b border-zinc-800 text-zinc-400 font-mono text-xs">
                   <th className="py-2.5 pr-4">Level</th>
-                  <th className="py-2.5 pr-4">HSK 2.0 (Kata)</th>
-                  <th className="py-2.5 pr-4">HSK 3.0 (Kata)</th>
+                  <th className="py-2.5 pr-4">{isEn ? "HSK 2.0 (Words)" : "HSK 2.0 (Kata)"}</th>
+                  <th className="py-2.5 pr-4">{isEn ? "HSK 3.0 (Words)" : "HSK 3.0 (Kata)"}</th>
                   <th className="py-2.5 pr-4">CEFR</th>
-                  <th className="py-2.5">Fokus Penguasaan</th>
+                  <th className="py-2.5">{isEn ? "Mastery Focus" : "Fokus Penguasaan"}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800/70">
@@ -90,7 +99,11 @@ export default function ReferenceModule({ program, accentText }: ReferenceModule
           <Info className="w-4 h-4 shrink-0 text-zinc-400 mt-0.5" />
           <p>
             {program === "JLPT"
-              ? "Catatan resmi jlpt.jp: sejak revisi 2010 tidak ada daftar kata/kanji tertutup resmi; angka di atas adalah acuan kurikuler standar. Minimum per seksi wajib terpenuhi (N5–N4: 38/120 & 19/60; N3–N1: 19/60 per seksi)."
+              ? isEn
+                ? "Official jlpt.jp note: since the 2010 revision there is no closed official vocab/kanji list; numbers above are standard curricular guidelines. Sectional minimum scores are mandatory (N5-N4: 38/120 & 19/60; N3-N1: 19/60 per section)."
+                : "Catatan resmi jlpt.jp: sejak revisi 2010 tidak ada daftar kata/kanji tertutup resmi; angka di atas adalah acuan kurikuler standar. Minimum per seksi wajib terpenuhi (N5–N4: 38/120 & 19/60; N3–N1: 19/60 per seksi)."
+              : isEn
+              ? "Note: HSK 3.0 (300-5,400 words for Levels 1-6) expands vocabulary compared to classic HSK 2.0 (150-5,000 words) and introduces advanced Bands 7-9."
               : "Catatan: HSK 3.0 (300–5.400 kata untuk Level 1–6) memperluas kosakata dibanding HSK 2.0 klasik (150–5.000 kata) dan menambahkan tingkat lanjut 7–9."}
           </p>
         </div>
@@ -98,7 +111,9 @@ export default function ReferenceModule({ program, accentText }: ReferenceModule
 
       {/* Authentic External Portals */}
       <section className="space-y-3">
-        <h3 className="font-bold text-base">Direktori Sumber Belajar Otentik &amp; Gratis</h3>
+        <h3 className="font-bold text-base">
+          {isEn ? "Authentic & Free Learning Resource Directory" : "Direktori Sumber Belajar Otentik & Gratis"}
+        </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {resources.map((res) => (
             <a

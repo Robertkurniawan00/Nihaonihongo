@@ -2,6 +2,7 @@ import { useState, useMemo } from "react";
 import { Volume2, CheckCircle2, XCircle } from "lucide-react";
 import { ProgramType } from "../../data/curriculumData";
 import { GRAMMAR_MODULES } from "../../data/authenticModules";
+import { useI18n } from "../../i18n/I18nContext";
 import type { MistakeEntry } from "../../utils/storage";
 
 interface GrammarModuleProps {
@@ -23,6 +24,8 @@ export default function GrammarModule({
   onRecordMistakes,
   onSpeak,
 }: GrammarModuleProps) {
+  const { lang } = useI18n();
+  const isEn = lang === "en";
   const [levelFilter, setLevelFilter] = useState<string>("ALL");
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
 
@@ -51,11 +54,11 @@ export default function GrammarModule({
         onRecordMistakes?.([
           {
             program: item.program,
-            source: `Tata Bahasa (${item.level})`,
+            source: isEn ? `Grammar (${item.level})` : `Tata Bahasa (${item.level})`,
             prompt: item.drillQuestion,
             userAnswer: item.drillOptions[optIdx] ?? "-",
             correctAnswer: item.drillOptions[correctIdx],
-            explanation: `${item.pattern}: ${item.meaning}. Contoh: ${item.example}`,
+            explanation: `${item.pattern}: ${item.meaning}. ${isEn ? "Example" : "Contoh"}: ${item.example}`,
           },
         ]);
       }
@@ -67,10 +70,14 @@ export default function GrammarModule({
       <div className="flex flex-wrap items-center justify-between gap-3 bg-zinc-900/70 border border-zinc-800 rounded-2xl px-4 py-3">
         <div>
           <h3 className="font-bold text-base">
-            Studio Tata Bahasa Otentik ({program === "JLPT" ? "Bunpou N5–N1" : "Yufa & Chengyu HSK 1–6"})
+            {isEn
+              ? `Authentic Grammar Studio (${program === "JLPT" ? "Bunpou N5-N1" : "Yufa & Chengyu HSK 1-6"})`
+              : `Studio Tata Bahasa Otentik (${program === "JLPT" ? "Bunpou N5–N1" : "Yufa & Chengyu HSK 1–6"})`}
           </h3>
           <p className="text-xs text-zinc-400">
-            Pelajari pola resmi + jawab latihan kilat (+20 XP per modul selesai)
+            {isEn
+              ? "Study official patterns + complete quick drills (+20 XP per module)"
+              : "Pelajari pola resmi + jawab latihan kilat (+20 XP per modul selesai)"}
           </p>
         </div>
 
@@ -82,7 +89,7 @@ export default function GrammarModule({
               levelFilter === "ALL" ? `${accentBg} text-zinc-950 font-bold` : "text-zinc-400 hover:text-zinc-200"
             }`}
           >
-            Semua
+            {isEn ? "All" : "Semua"}
           </button>
           {levels.map((lvl) => (
             <button
@@ -117,7 +124,7 @@ export default function GrammarModule({
                   </span>
                   {isDone && (
                     <span className={`text-xs font-mono flex items-center gap-1 ${accentText}`}>
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Dikuasai
+                      <CheckCircle2 className="w-3.5 h-3.5" /> {isEn ? "Mastered" : "Dikuasai"}
                     </span>
                   )}
                 </div>
@@ -135,7 +142,7 @@ export default function GrammarModule({
                       type="button"
                       onClick={() => onSpeak(item.example, program)}
                       className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300 shrink-0"
-                      title="Putar contoh kalimat"
+                      title={isEn ? "Play example sentence" : "Putar contoh kalimat"}
                     >
                       <Volume2 className="w-3.5 h-3.5" />
                     </button>

@@ -2,6 +2,7 @@ import { useState, useMemo } from "react";
 import { Volume2, Eye, EyeOff, Check, X, CheckCircle2 } from "lucide-react";
 import { ProgramType } from "../../data/curriculumData";
 import { READING_PASSAGES } from "../../data/authenticModules";
+import { useI18n } from "../../i18n/I18nContext";
 import type { MistakeEntry } from "../../utils/storage";
 
 interface ReadingModuleProps {
@@ -25,6 +26,8 @@ export default function ReadingModule({
   onRecordMistakes,
   onSpeak,
 }: ReadingModuleProps) {
+  const { lang } = useI18n();
+  const isEn = lang === "en";
   const passages = useMemo(
     () => READING_PASSAGES.filter((r) => r.program === program),
     [program]
@@ -42,7 +45,7 @@ export default function ReadingModule({
   if (!activePassage) {
     return (
       <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-8 text-center text-sm text-zinc-400">
-        Belum ada bacaan untuk program ini.
+        {isEn ? "No reading passages available for this program yet." : "Belum ada bacaan untuk program ini."}
       </div>
     );
   }
@@ -62,9 +65,14 @@ export default function ReadingModule({
       } else {
         wrongList.push({
           program: activePassage.program,
-          source: `Bacaan (${activePassage.level})`,
+          source: isEn ? `Reading (${activePassage.level})` : `Bacaan (${activePassage.level})`,
           prompt: q.q,
-          userAnswer: userChoice !== undefined ? q.options[userChoice] : "(Belum dijawab)",
+          userAnswer:
+            userChoice !== undefined
+              ? q.options[userChoice]
+              : isEn
+              ? "(Unanswered)"
+              : "(Belum dijawab)",
           correctAnswer: q.options[q.correct],
           explanation: q.explanation,
         });
@@ -85,10 +93,14 @@ export default function ReadingModule({
       <div className="flex flex-wrap items-center justify-between gap-3 bg-zinc-900/70 border border-zinc-800 rounded-2xl px-4 py-3">
         <div>
           <h3 className="font-bold text-base">
-            Latihan Membaca Otentik ({program === "JLPT" ? "Dokkai" : "Yuedu"})
+            {isEn
+              ? `Authentic Reading Comprehension (${program === "JLPT" ? "Dokkai" : "Yuedu"})`
+              : `Latihan Membaca Otentik (${program === "JLPT" ? "Dokkai" : "Yuedu"})`}
           </h3>
           <p className="text-xs text-zinc-400">
-            Baca teks tanpa terjemahan dulu, dengarkan audio narasi, lalu jawab soal pemahaman
+            {isEn
+              ? "Read the passage without translation first, listen to audio narration, then answer comprehension questions"
+              : "Baca teks tanpa terjemahan dulu, dengarkan audio narasi, lalu jawab soal pemahaman"}
           </p>
         </div>
 
@@ -128,7 +140,7 @@ export default function ReadingModule({
             </span>
             <h4 className="font-bold text-base">{activePassage.title}</h4>
             {isModuleCompleted && (
-              <span className={`text-xs font-mono ${accentText}`}>• Lulus</span>
+              <span className={`text-xs font-mono ${accentText}`}>• {isEn ? "Passed" : "Lulus"}</span>
             )}
           </div>
 
@@ -138,7 +150,7 @@ export default function ReadingModule({
               onClick={() => onSpeak(activePassage.passage, program)}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 ${accentBg} text-zinc-950 hover:opacity-90`}
             >
-              <Volume2 className="w-3.5 h-3.5" /> Dengarkan Teks
+              <Volume2 className="w-3.5 h-3.5" /> {isEn ? "Listen" : "Dengarkan Teks"}
             </button>
             <button
               type="button"
@@ -153,7 +165,13 @@ export default function ReadingModule({
               onClick={() => setShowTranslation((v) => !v)}
               className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-zinc-950 border border-zinc-800 hover:border-zinc-600 text-zinc-300"
             >
-              {showTranslation ? "Sembunyikan Arti" : "Lihat Terjemahan"}
+              {showTranslation
+                ? isEn
+                  ? "Hide Meaning"
+                  : "Sembunyikan Arti"
+                : isEn
+                ? "Show Translation"
+                : "Lihat Terjemahan"}
             </button>
           </div>
         </div>
@@ -221,7 +239,7 @@ export default function ReadingModule({
 
               {isChecked && (
                 <p className="text-xs text-zinc-300 bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2.5">
-                  <span className="font-semibold">Pembahasan:</span> {q.explanation}
+                  <span className="font-semibold">{isEn ? "Explanation:" : "Pembahasan:"}</span> {q.explanation}
                 </p>
               )}
             </div>
@@ -239,7 +257,13 @@ export default function ReadingModule({
                 : `${accentBg} text-zinc-950 hover:opacity-90`
             }`}
           >
-            {isChecked ? "Sudah Dievaluasi" : "Periksa Jawaban Bacaan"}
+            {isChecked
+              ? isEn
+                ? "Already Evaluated"
+                : "Sudah Dievaluasi"
+              : isEn
+              ? "Check Reading Answers"
+              : "Periksa Jawaban Bacaan"}
           </button>
           {isChecked && (
             <button
@@ -249,7 +273,7 @@ export default function ReadingModule({
               }}
               className="px-5 py-3 rounded-xl font-bold text-sm bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
             >
-              Coba Lagi
+              {isEn ? "Try Again" : "Coba Lagi"}
             </button>
           )}
         </div>

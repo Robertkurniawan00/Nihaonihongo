@@ -11,6 +11,7 @@ import {
   Sliders,
   Trash2,
   Info,
+  Target,
 } from "lucide-react";
 import { DAILY_BLOCKS, Flashcard, ProgramType } from "../data/curriculumData";
 import {
@@ -25,6 +26,7 @@ import {
   type VerbGroup,
 } from "../utils/linguistics";
 import { getLocalDateISO } from "../utils/sm2";
+import { playPentatonicSuccess, playSoftError } from "../utils/sound";
 import { useI18n } from "../i18n/I18nContext";
 import type { MistakeEntry } from "../utils/storage";
 
@@ -44,6 +46,7 @@ interface VirtualTeacherTabProps {
   onCompleteModule: (moduleId: string, xpReward: number) => void;
   onResolveMistake: (mistakeId: string) => void;
   onClearAllMistakes: () => void;
+  onAwardXp?: (amount: number) => void;
   onNavigateTab: (tab: "dashboard" | "modules" | "srs" | "listening" | "mocktest") => void;
   onSpeak: (text: string, prog: ProgramType) => void;
 }
@@ -62,10 +65,12 @@ export default function VirtualTeacherTab({
   onCompleteModule,
   onResolveMistake,
   onClearAllMistakes,
+  onAwardXp,
   onNavigateTab,
   onSpeak,
 }: VirtualTeacherTabProps) {
   const { t, lang } = useI18n();
+  const isEn = lang === "en";
   const todayStr = getLocalDateISO();
   const [mode, setMode] = useState<TeacherMode>("coach");
 
@@ -88,6 +93,14 @@ export default function VirtualTeacherTab({
   const [sandhiInput, setSandhiInput] = useState<string>(CURATED_SANDHI_PRESETS[0].basePinyin);
   const [sandhiHanzi, setSandhiHanzi] = useState<string>(CURATED_SANDHI_PRESETS[0].hanzi);
 
+  // Clinic Re-Drill State
+  const [clinicDrillOpen, setClinicDrillOpen] = useState<boolean>(false);
+  const [clinicWrongPick, setClinicWrongPick] = useState<string | null>(null);
+  const [clinicResolvedToast, setClinicResolvedToast] = useState<{
+    prompt: string;
+    answer: string;
+  } | null>(null);
+
   // Verified Q&A Search State
   const [kbQuery, setKbQuery] = useState<string>("");
 
@@ -108,6 +121,49 @@ export default function VirtualTeacherTab({
     () => mistakes.filter((m) => m.program === program),
     [mistakes, program]
   );
+
+  const activeClinicMistake = programMistakes[0] ?? null;
+  const clinicOptions = useMemo(() => {
+    if (!activeClinicMistake) return [];
+    const fallbackPool =
+      program === "JLPT"
+        ? ["は", "が", "を", "に", "で", "て-form", "ない-form", "た-form"]
+        : ["不 (bù)", "没 (méi)", "了 (le)", "把 (bǎ)", "被 (bèi)", "在 (zài)"];
+    const candidates = [
+      activeClinicMistake.correctAnswer,
+      activeClinicMistake.userAnswer,
+      ...programMistakes.map((m) => m.correctAnswer),
+      ...fallbackPool,
+    ].filter((v) => v && v.trim() !== "-" && v.trim() !== "(Belum dijawab)" && v.trim() !== "(Unanswered)");
+
+    const distractors: string[] = [];
+    for (const c of candidates) {
+      if (c !== activeClinicMistake.correctAnswer && !distractors.includes(c)) {
+        distractors.push(c);
+      }
+      if (distractors.length >= 3) break;
+    }
+    return [activeClinicMistake.correctAnswer, ...distractors].sort((a, b) =>
+      a.localeCompare(b)
+    );
+  }, [activeClinicMistake, programMistakes, program]);
+
+  const handleAnswerClinic = (pick: string) => {
+    if (!activeClinicMistake) return;
+    if (pick === activeClinicMistake.correctAnswer) {
+      playPentatonicSuccess();
+      setClinicWrongPick(null);
+      setClinicResolvedToast({
+        prompt: activeClinicMistake.prompt,
+        answer: activeClinicMistake.correctAnswer,
+      });
+      onAwardXp?.(15);
+      onResolveMistake(activeClinicMistake.id);
+    } else {
+      playSoftError();
+      setClinicWrongPick(pick);
+    }
+  };
   const nextPendingBlock = useMemo(() => {
     const idx = checkedBlocks.findIndex((done) => !done);
     return idx >= 0 ? DAILY_BLOCKS[idx] : null;
@@ -122,7 +178,7 @@ export default function VirtualTeacherTab({
       ? {
           dictionary: customVerbDict.trim(),
           reading: customVerbReading.trim() || customVerbDict.trim(),
-          meaning: customVerbMeaning.trim() || "Kata kerja kustom",
+          meaning: customVerbMeaning.trim() || (isEn ? "Custom verb" : "Kata kerja kustom"),
           group: customVerbGroup,
           level: recommendedLevel || "Custom",
         }
@@ -131,7 +187,9 @@ export default function VirtualTeacherTab({
     if (!entry.dictionary) {
       return {
         conjugatedVerb: null,
-        verbError: "Masukkan kata kerja bentuk kamus (mis. 読む, 食べる, 勉強する).",
+        verbError: isEn
+          ? "Enter a dictionary-form verb (e.g. 読む, 食べる, 勉強する)."
+          : "Masukkan kata kerja bentuk kamus (mis. 読む, 食べる, 勉強する).",
       };
     }
 
@@ -143,6 +201,8 @@ export default function VirtualTeacherTab({
         verbError:
           err instanceof Error
             ? err.message
+            : isEn
+            ? "Invalid verb ending for the selected conjugation group."
             : "Akhiran kata kerja tidak valid untuk golongan yang dipilih.",
       };
     }
@@ -154,6 +214,7 @@ export default function VirtualTeacherTab({
     customVerbGroup,
     recommendedLevel,
     selectedVerbIdx,
+    isEn,
   ]);
   const sandhiAnalysis = useMemo(
     () => analyzeMandarinPinyinSandhi(sandhiInput),
@@ -239,9 +300,11 @@ export default function VirtualTeacherTab({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <span className="text-xs font-mono uppercase tracking-wider text-zinc-400">
-                  Laporan Guru — {program} Bulan {month}
+                  {isEn ? `Teacher Report — ${program} Month ${month}` : `Laporan Guru — ${program} Bulan ${month}`}
                 </span>
-                <h3 className="text-lg font-bold mt-1">Rekomendasi Prioritas Latihan Saat Ini</h3>
+                <h3 className="text-lg font-bold mt-1">
+                  {isEn ? "Current Priority Study Recommendations" : "Rekomendasi Prioritas Latihan Saat Ini"}
+                </h3>
               </div>
               {recommendedLevel && (
                 <span className={`text-xs font-mono px-2.5 py-1 rounded-lg bg-zinc-950 border border-zinc-800 ${accentText}`}>
@@ -255,11 +318,15 @@ export default function VirtualTeacherTab({
               <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-1">
                   <p className="text-xs font-mono text-rose-400 font-semibold">
-                    Prioritas 1 • Klinik Kesalahan
+                    {isEn ? "Priority 1 • Mistake Clinic" : "Prioritas 1 • Klinik Kesalahan"}
                   </p>
                   <p className="text-sm text-zinc-200">
                     {programMistakes.length > 0
-                      ? `Terdapat ${programMistakes.length} kesalahan tercatat pada ${program}. Perbaiki pola ini sebelum menambah materi baru.`
+                      ? isEn
+                        ? `${programMistakes.length} recorded mistake(s) in ${program}. Fix these patterns before adding new material.`
+                        : `Terdapat ${programMistakes.length} kesalahan tercatat pada ${program}. Perbaiki pola ini sebelum menambah materi baru.`
+                      : isEn
+                      ? `No mistakes recorded for ${program} yet. Test yourself in Mock Test or Sentence Builder.`
                       : `Belum ada kesalahan tercatat pada ${program}. Lanjutkan evaluasi di Mock Test atau Susun Kalimat.`}
                   </p>
                 </div>
@@ -270,7 +337,13 @@ export default function VirtualTeacherTab({
                   }
                   className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold flex items-center gap-1.5 shrink-0"
                 >
-                  {programMistakes.length > 0 ? "Buka Klinik" : "Uji Mock Test"}{" "}
+                  {programMistakes.length > 0
+                    ? isEn
+                      ? "Open Clinic"
+                      : "Buka Klinik"
+                    : isEn
+                    ? "Take Mock Test"
+                    : "Uji Mock Test"}{" "}
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -279,12 +352,16 @@ export default function VirtualTeacherTab({
               <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-1">
                   <p className="text-xs font-mono text-amber-400 font-semibold">
-                    Prioritas 2 • Retensi Memori (SM-2)
+                    {isEn ? "Priority 2 • Memory Retention (SM-2)" : "Prioritas 2 • Retensi Memori (SM-2)"}
                   </p>
                   <p className="text-sm text-zinc-200">
-                    {dueCards.length} kartu {program} jatuh tempo hari ini.{" "}
+                    {isEn
+                      ? `${dueCards.length} ${program} card(s) due today. `
+                      : `${dueCards.length} kartu ${program} jatuh tempo hari ini. `}
                     {weakestCard
-                      ? `Kartu dengan Ease Factor terendah saat ini: 「${weakestCard.character}」 (${weakestCard.meaning}, EF ${weakestCard.easeFactor.toFixed(2)}).`
+                      ? isEn
+                        ? `Lowest Ease Factor card right now: 「${weakestCard.character}」 (${weakestCard.meaning}, EF ${weakestCard.easeFactor.toFixed(2)}).`
+                        : `Kartu dengan Ease Factor terendah saat ini: 「${weakestCard.character}」 (${weakestCard.meaning}, EF ${weakestCard.easeFactor.toFixed(2)}).`
                       : ""}
                   </p>
                 </div>
@@ -293,7 +370,7 @@ export default function VirtualTeacherTab({
                   onClick={() => onNavigateTab("srs")}
                   className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold flex items-center gap-1.5 shrink-0"
                 >
-                  Review SRS <ArrowRight className="w-3.5 h-3.5" />
+                  {isEn ? "Review SRS" : "Review SRS"} <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
 
@@ -301,11 +378,15 @@ export default function VirtualTeacherTab({
               <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-1">
                   <p className="text-xs font-mono text-emerald-400 font-semibold">
-                    Prioritas 3 • Target Jadwal Harian
+                    {isEn ? "Priority 3 • Daily Schedule Target" : "Prioritas 3 • Target Jadwal Harian"}
                   </p>
                   <p className="text-sm text-zinc-200">
                     {nextPendingBlock
-                      ? `Blok jadwal berikutnya yang belum selesai: ${nextPendingBlock.title} (${nextPendingBlock.time} • ${nextPendingBlock.durationHours} jam).`
+                      ? isEn
+                        ? `Next incomplete block: ${nextPendingBlock.titleEn} (${nextPendingBlock.time} • ${nextPendingBlock.durationHours}h).`
+                        : `Blok jadwal berikutnya yang belum selesai: ${nextPendingBlock.title} (${nextPendingBlock.time} • ${nextPendingBlock.durationHours} jam).`
+                      : isEn
+                      ? "All 5 daily study blocks (10 hours) completed today!"
                       : "Seluruh 5 blok jadwal harian (10 jam) hari ini sudah selesai!"}
                   </p>
                 </div>
@@ -314,7 +395,7 @@ export default function VirtualTeacherTab({
                   onClick={() => onNavigateTab("modules")}
                   className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 ${accentBg} text-zinc-950 hover:opacity-90`}
                 >
-                  Buka Modul Latihan <ArrowRight className="w-3.5 h-3.5" />
+                  {isEn ? "Open Practice Modules" : "Buka Modul Latihan"} <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
@@ -322,24 +403,30 @@ export default function VirtualTeacherTab({
 
           {/* Right: Summary Metrics */}
           <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-4">
-            <h3 className="font-bold text-base">Ringkasan Diagnostik</h3>
+            <h3 className="font-bold text-base">
+              {isEn ? "Diagnostic Summary" : "Ringkasan Diagnostik"}
+            </h3>
             <div className="space-y-3 text-xs">
               <div className="flex justify-between p-3 rounded-xl bg-zinc-950 border border-zinc-800">
-                <span className="text-zinc-400">Kartu SRS ({program})</span>
-                <span className="font-mono font-bold text-zinc-100">{programCards.length} kartu</span>
+                <span className="text-zinc-400">{isEn ? `SRS Cards (${program})` : `Kartu SRS (${program})`}</span>
+                <span className="font-mono font-bold text-zinc-100">
+                  {programCards.length} {isEn ? "cards" : "kartu"}
+                </span>
               </div>
               <div className="flex justify-between p-3 rounded-xl bg-zinc-950 border border-zinc-800">
-                <span className="text-zinc-400">Jatuh Tempo Hari Ini</span>
-                <span className="font-mono font-bold text-amber-400">{dueCards.length} kartu</span>
+                <span className="text-zinc-400">{isEn ? "Due Today" : "Jatuh Tempo Hari Ini"}</span>
+                <span className="font-mono font-bold text-amber-400">
+                  {dueCards.length} {isEn ? "cards" : "kartu"}
+                </span>
               </div>
               <div className="flex justify-between p-3 rounded-xl bg-zinc-950 border border-zinc-800">
-                <span className="text-zinc-400">Pelajaran Guru Lulus</span>
+                <span className="text-zinc-400">{isEn ? "Tutor Lessons Passed" : "Pelajaran Guru Lulus"}</span>
                 <span className="font-mono font-bold text-emerald-400">
                   {lessons.filter((l) => completedModuleIds.includes(l.id)).length} / {lessons.length}
                 </span>
               </div>
               <div className="flex justify-between p-3 rounded-xl bg-zinc-950 border border-zinc-800">
-                <span className="text-zinc-400">Kesalahan Belum Ditinjau</span>
+                <span className="text-zinc-400">{isEn ? "Unresolved Mistakes" : "Kesalahan Belum Ditinjau"}</span>
                 <span className="font-mono font-bold text-rose-400">{programMistakes.length}</span>
               </div>
             </div>
@@ -349,7 +436,7 @@ export default function VirtualTeacherTab({
               onClick={() => setMode("lessons")}
               className={`w-full py-3 rounded-xl font-bold text-xs ${accentBg} text-zinc-950 hover:opacity-90 transition`}
             >
-              Mulai Sesi Mengajar Terstruktur →
+              {isEn ? "Start Structured Lesson →" : "Mulai Sesi Mengajar Terstruktur →"}
             </button>
           </div>
         </div>
@@ -361,7 +448,7 @@ export default function VirtualTeacherTab({
           {/* Lesson Sidebar */}
           <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-2.5 h-fit">
             <h3 className="text-xs font-mono uppercase tracking-wider text-zinc-400 px-1">
-              Daftar Pelajaran Inti ({program})
+              {isEn ? `Core Lessons (${program})` : `Daftar Pelajaran Inti (${program})`}
             </h3>
             {lessons.map((lesson) => {
               const active = lesson.id === activeLesson.id;
@@ -385,7 +472,7 @@ export default function VirtualTeacherTab({
                     <span className={accentText}>{lesson.level}</span>
                     {done && (
                       <span className="text-emerald-400 flex items-center gap-1">
-                        <CheckCircle2 className="w-3 h-3" /> Lulus
+                        <CheckCircle2 className="w-3 h-3" /> {isEn ? "Passed" : "Lulus"}
                       </span>
                     )}
                   </div>
@@ -400,7 +487,9 @@ export default function VirtualTeacherTab({
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-4">
               <div>
                 <span className="text-xs font-mono text-zinc-400">
-                  Langkah {safeStepIdx + 1} dari {activeLesson.steps.length} • {activeLesson.level}
+                  {isEn
+                    ? `Step ${safeStepIdx + 1} of ${activeLesson.steps.length} • ${activeLesson.level}`
+                    : `Langkah ${safeStepIdx + 1} dari ${activeLesson.steps.length} • ${activeLesson.level}`}
                 </span>
                 <h3 className="text-lg font-bold mt-0.5">{activeStep.stepTitle}</h3>
                 <p className="text-xs text-zinc-400 mt-0.5">{activeLesson.objective}</p>
@@ -416,12 +505,14 @@ export default function VirtualTeacherTab({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div className="bg-emerald-950/30 border border-emerald-800/50 rounded-xl p-4 space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-emerald-400">✓ Contoh Benar</span>
+                  <span className="text-xs font-bold text-emerald-400">
+                    {isEn ? "✓ Correct Example" : "✓ Contoh Benar"}
+                  </span>
                   <button
                     type="button"
                     onClick={() => onSpeak(activeStep.correctExample.text, program)}
                     className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-200"
-                    title="Putar audio"
+                    title={isEn ? "Play audio" : "Putar audio"}
                   >
                     <Volume2 className="w-3.5 h-3.5" />
                   </button>
@@ -433,7 +524,9 @@ export default function VirtualTeacherTab({
 
               {activeStep.commonMistake && (
                 <div className="bg-rose-950/30 border border-rose-800/50 rounded-xl p-4 space-y-1.5">
-                  <span className="text-xs font-bold text-rose-400 block">✗ Kesalahan Umum</span>
+                  <span className="text-xs font-bold text-rose-400 block">
+                    {isEn ? "✗ Common Mistake" : "✗ Kesalahan Umum"}
+                  </span>
                   <p className="text-base font-bold text-rose-200 line-through">
                     {activeStep.commonMistake.wrong}
                   </p>
@@ -484,7 +577,8 @@ export default function VirtualTeacherTab({
                       : "bg-rose-950/30 border-rose-700/60 text-rose-200"
                   }`}
                 >
-                  <strong>Diagnosis Guru:</strong> {activeStep.optionFeedbacks[chosenOption]}
+                  <strong>{isEn ? "Teacher Diagnosis:" : "Diagnosis Guru:"}</strong>{" "}
+                  {activeStep.optionFeedbacks[chosenOption]}
                 </div>
               )}
 
@@ -499,7 +593,7 @@ export default function VirtualTeacherTab({
                   }}
                   className="px-4 py-2 rounded-xl text-xs font-semibold bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40"
                 >
-                  ← Sebelumnya
+                  {isEn ? "← Previous" : "← Sebelumnya"}
                 </button>
                 {safeStepIdx < activeLesson.steps.length - 1 && (
                   <button
@@ -515,7 +609,7 @@ export default function VirtualTeacherTab({
                         : "bg-zinc-800 text-zinc-500 cursor-not-allowed"
                     }`}
                   >
-                    Langkah Berikutnya →
+                    {isEn ? "Next Step →" : "Langkah Berikutnya →"}
                   </button>
                 )}
               </div>
@@ -530,9 +624,13 @@ export default function VirtualTeacherTab({
           {program === "JLPT" ? (
             <>
               <div>
-                <h3 className="text-lg font-bold">Laboratorium Konjugasi Kata Kerja Jepang</h3>
+                <h3 className="text-lg font-bold">
+                  {isEn ? "Japanese Verb Conjugation Lab" : "Laboratorium Konjugasi Kata Kerja Jepang"}
+                </h3>
                 <p className="text-xs text-zinc-400">
-                  Kalkulasi deterministik berbasis aturan Godan, Ichidan, dan Irregular (termasuk pengecualian 行く &amp; 帰る).
+                  {isEn
+                    ? "Deterministic rule-based calculation for Godan, Ichidan, and Irregular verbs (including 行く & 帰る exceptions)."
+                    : "Kalkulasi deterministik berbasis aturan Godan, Ichidan, dan Irregular (termasuk pengecualian 行く & 帰る)."}
                 </p>
               </div>
 
@@ -563,7 +661,7 @@ export default function VirtualTeacherTab({
                       : "bg-zinc-950 border-zinc-800 text-emerald-300 hover:border-emerald-500/60"
                   }`}
                 >
-                  + Input Kata Kerja Sendiri
+                  {isEn ? "+ Enter Custom Verb" : "+ Input Kata Kerja Sendiri"}
                 </button>
               </div>
 
@@ -571,52 +669,52 @@ export default function VirtualTeacherTab({
                 <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div>
                     <label className="text-[11px] font-mono text-zinc-400 block mb-1">
-                      Bentuk Kamus (Jepang)
+                      {isEn ? "Dictionary Form (Japanese)" : "Bentuk Kamus (Jepang)"}
                     </label>
                     <input
                       type="text"
                       value={customVerbDict}
                       onChange={(e) => setCustomVerbDict(e.target.value)}
-                      placeholder="mis. 読む / 見る / 勉強する"
+                      placeholder={isEn ? "e.g. 読む / 見る / 勉強する" : "mis. 読む / 見る / 勉強する"}
                       className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-1.5 text-sm focus:outline-none focus:border-emerald-500"
                     />
                   </div>
                   <div>
                     <label className="text-[11px] font-mono text-zinc-400 block mb-1">
-                      Bacaan (Kana/Romaji)
+                      {isEn ? "Reading (Kana/Romaji)" : "Bacaan (Kana/Romaji)"}
                     </label>
                     <input
                       type="text"
                       value={customVerbReading}
                       onChange={(e) => setCustomVerbReading(e.target.value)}
-                      placeholder="mis. よむ"
+                      placeholder={isEn ? "e.g. よむ" : "mis. よむ"}
                       className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-1.5 text-sm focus:outline-none focus:border-emerald-500"
                     />
                   </div>
                   <div>
                     <label className="text-[11px] font-mono text-zinc-400 block mb-1">
-                      Arti
+                      {isEn ? "Meaning" : "Arti"}
                     </label>
                     <input
                       type="text"
                       value={customVerbMeaning}
                       onChange={(e) => setCustomVerbMeaning(e.target.value)}
-                      placeholder="mis. membaca"
+                      placeholder={isEn ? "e.g. to read" : "mis. membaca"}
                       className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-1.5 text-sm focus:outline-none focus:border-emerald-500"
                     />
                   </div>
                   <div>
                     <label className="text-[11px] font-mono text-zinc-400 block mb-1">
-                      Golongan Kata Kerja
+                      {isEn ? "Verb Group" : "Golongan Kata Kerja"}
                     </label>
                     <select
                       value={customVerbGroup}
                       onChange={(e) => setCustomVerbGroup(e.target.value as VerbGroup)}
                       className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-1.5 text-sm focus:outline-none focus:border-emerald-500"
                     >
-                      <option value="godan">Godan (Kelompok 1 / う)</option>
-                      <option value="ichidan">Ichidan (Kelompok 2 / る)</option>
-                      <option value="irregular">Irregular (する / くる)</option>
+                      <option value="godan">{isEn ? "Godan (Group 1 / う)" : "Godan (Kelompok 1 / う)"}</option>
+                      <option value="ichidan">{isEn ? "Ichidan (Group 2 / る)" : "Ichidan (Kelompok 2 / る)"}</option>
+                      <option value="irregular">{isEn ? "Irregular (する / くる)" : "Irregular (する / くる)"}</option>
                     </select>
                   </div>
                 </div>
@@ -624,7 +722,7 @@ export default function VirtualTeacherTab({
 
               {verbError ? (
                 <div className="bg-rose-950/30 border border-rose-500/40 rounded-2xl p-4 text-xs text-rose-300">
-                  <strong>Validasi Morfologi:</strong> {verbError}
+                  <strong>{isEn ? "Morphology Check:" : "Validasi Morfologi:"}</strong> {verbError}
                 </div>
               ) : conjugatedVerb ? (
               <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 space-y-4">
@@ -645,18 +743,18 @@ export default function VirtualTeacherTab({
                     onClick={() => onSpeak(conjugatedVerb.dictionary, "JLPT")}
                     className="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold flex items-center gap-1.5"
                   >
-                    <Volume2 className="w-3.5 h-3.5" /> Putar Bentuk Kamus
+                    <Volume2 className="w-3.5 h-3.5" /> {isEn ? "Play Dictionary Form" : "Putar Bentuk Kamus"}
                   </button>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {[
-                    { label: "Bentuk ます (Sopan)", val: conjugatedVerb.masu },
-                    { label: "Bentuk て (Sambung/Minta)", val: conjugatedVerb.te },
-                    { label: "Bentuk ない (Negatif)", val: conjugatedVerb.nai },
-                    { label: "Bentuk た (Lampau)", val: conjugatedVerb.ta },
-                    { label: "Potensial (Bisa)", val: conjugatedVerb.potential },
-                    { label: "Bentuk たい (Ingin)", val: conjugatedVerb.tai },
+                    { label: isEn ? "ます Form (Polite)" : "Bentuk ます (Sopan)", val: conjugatedVerb.masu },
+                    { label: isEn ? "て Form (Connect/Request)" : "Bentuk て (Sambung/Minta)", val: conjugatedVerb.te },
+                    { label: isEn ? "ない Form (Negative)" : "Bentuk ない (Negatif)", val: conjugatedVerb.nai },
+                    { label: isEn ? "た Form (Past)" : "Bentuk た (Lampau)", val: conjugatedVerb.ta },
+                    { label: isEn ? "Potential (Can)" : "Potensial (Bisa)", val: conjugatedVerb.potential },
+                    { label: isEn ? "たい Form (Want to)" : "Bentuk たい (Ingin)", val: conjugatedVerb.tai },
                   ].map((cell) => (
                     <button
                       key={cell.label}
@@ -678,7 +776,7 @@ export default function VirtualTeacherTab({
                 </div>
 
                 <p className="text-xs text-zinc-300 bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3">
-                  <strong>Catatan Aturan:</strong> {conjugatedVerb.ruleNote}
+                  <strong>{isEn ? "Rule Note:" : "Catatan Aturan:"}</strong> {conjugatedVerb.ruleNote}
                 </p>
               </div>
               ) : null}
@@ -686,9 +784,13 @@ export default function VirtualTeacherTab({
           ) : (
             <>
               <div>
-                <h3 className="text-lg font-bold">Laboratorium Perubahan Nada Mandarin (Tone Sandhi)</h3>
+                <h3 className="text-lg font-bold">
+                  {isEn ? "Mandarin Tone Sandhi Lab" : "Laboratorium Perubahan Nada Mandarin (Tone Sandhi)"}
+                </h3>
                 <p className="text-xs text-zinc-400">
-                  Analisis aturan perubahan nada nyata untuk kombinasi 3+3, 不 (bù), dan 一 (yī).
+                  {isEn
+                    ? "Real rule-based tone change analysis for 3+3 combinations, 不 (bù), and 一 (yī)."
+                    : "Analisis aturan perubahan nada nyata untuk kombinasi 3+3, 不 (bù), dan 一 (yī)."}
                 </p>
               </div>
 
@@ -720,7 +822,9 @@ export default function VirtualTeacherTab({
                     setSandhiInput(e.target.value);
                     setSandhiHanzi("");
                   }}
-                  placeholder="Masukkan Pinyin bernada, mis: nǐ hǎo atau yī gè..."
+                  placeholder={
+                    isEn ? "Enter toned Pinyin, e.g. nǐ hǎo or yī gè..." : "Masukkan Pinyin bernada, mis: nǐ hǎo atau yī gè..."
+                  }
                   className="flex-1 min-w-[240px] bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-sm font-mono focus:outline-none focus:border-zinc-500"
                 />
                 {sandhiHanzi && (
@@ -729,7 +833,7 @@ export default function VirtualTeacherTab({
                     onClick={() => onSpeak(sandhiHanzi, "HSK")}
                     className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 ${accentBg} text-zinc-950`}
                   >
-                    <Volume2 className="w-4 h-4" /> Putar 「{sandhiHanzi}」
+                    <Volume2 className="w-4 h-4" /> {isEn ? `Play 「${sandhiHanzi}」` : `Putar 「${sandhiHanzi}」`}
                   </button>
                 )}
               </div>
@@ -744,21 +848,37 @@ export default function VirtualTeacherTab({
                       {syl.syllable}
                     </div>
                     <div className="text-xs font-mono text-zinc-400">
-                      Nada Asli: {syl.baseTone === 5 ? "Netral" : `Nada ${syl.baseTone}`}
+                      {isEn ? "Base Tone:" : "Nada Asli:"}{" "}
+                      {syl.baseTone === 5
+                        ? isEn
+                          ? "Neutral"
+                          : "Netral"
+                        : isEn
+                        ? `Tone ${syl.baseTone}`
+                        : `Nada ${syl.baseTone}`}
                     </div>
                     <div
                       className={`text-xs font-mono font-bold ${
                         syl.sandhiApplied ? "text-emerald-400" : "text-zinc-200"
                       }`}
                     >
-                      Dibaca: {syl.spokenTone === 5 ? "Netral" : `Nada ${syl.spokenTone}`}
+                      {isEn ? "Spoken:" : "Dibaca:"}{" "}
+                      {syl.spokenTone === 5
+                        ? isEn
+                          ? "Neutral"
+                          : "Netral"
+                        : isEn
+                        ? `Tone ${syl.spokenTone}`
+                        : `Nada ${syl.spokenTone}`}
                     </div>
                   </div>
                 ))}
               </div>
 
               <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 space-y-1 text-xs text-zinc-300">
-                <strong className="text-zinc-100 block">Aturan Sandhi Terdeteksi:</strong>
+                <strong className="text-zinc-100 block">
+                  {isEn ? "Detected Sandhi Rules:" : "Aturan Sandhi Terdeteksi:"}
+                </strong>
                 {sandhiAnalysis.summaryNotes.map((note) => (
                   <p key={note}>• {note}</p>
                 ))}
@@ -773,27 +893,107 @@ export default function VirtualTeacherTab({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Mistake Clinic */}
           <section className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="font-bold text-base">Klinik Kesalahan ({program})</h3>
+                <h3 className="font-bold text-base">
+                  {isEn ? `Mistake Clinic (${program})` : `Klinik Kesalahan (${program})`}
+                </h3>
                 <p className="text-xs text-zinc-400">
-                  Otomatis mencatat jawaban salah dari Mock Test agar bisa ditinjau ulang.
+                  {isEn
+                    ? "Logs wrong answers from drills & mock tests so you can review or re-drill them."
+                    : "Otomatis mencatat jawaban salah dari latihan & Mock Test agar bisa ditinjau atau diuji ulang."}
                 </p>
               </div>
               {programMistakes.length > 0 && (
-                <button
-                  type="button"
-                  onClick={onClearAllMistakes}
-                  className="text-xs px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 flex items-center gap-1"
-                >
-                  <Trash2 className="w-3 h-3" /> Bersihkan
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setClinicDrillOpen((v) => !v);
+                      setClinicWrongPick(null);
+                      setClinicResolvedToast(null);
+                    }}
+                    className={`text-xs px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition ${
+                      clinicDrillOpen
+                        ? `${accentBg} text-zinc-950`
+                        : "bg-zinc-800 hover:bg-zinc-700 text-zinc-100"
+                    }`}
+                  >
+                    <Target className="w-3.5 h-3.5" />
+                    {clinicDrillOpen
+                      ? isEn
+                        ? "List View"
+                        : "Tampilan Daftar"
+                      : isEn
+                      ? "Re-Drill Clinic"
+                      : "Uji Ulang Klinik"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onClearAllMistakes}
+                    className="text-xs px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 flex items-center gap-1"
+                  >
+                    <Trash2 className="w-3 h-3" /> {isEn ? "Clear" : "Bersihkan"}
+                  </button>
+                </div>
               )}
             </div>
 
+            {clinicResolvedToast && (
+              <div className="bg-emerald-950/40 border border-emerald-700/60 rounded-xl px-4 py-2.5 text-xs text-emerald-200 flex items-center gap-2 animate-fadeIn">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>
+                  {isEn
+                    ? `Mastered! "${clinicResolvedToast.answer}" resolved (+15 XP).`
+                    : `Dikuasai! "${clinicResolvedToast.answer}" selesai diperbaiki (+15 XP).`}
+                </span>
+              </div>
+            )}
+
             {programMistakes.length === 0 ? (
               <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-6 text-center text-xs text-zinc-400">
-                Belum ada kesalahan yang tercatat untuk {program}. Selesaikan Mock Test untuk menguji diri Anda!
+                {isEn
+                  ? `No mistakes logged for ${program}. Complete a Mock Test or Grammar drill to challenge yourself!`
+                  : `Belum ada kesalahan yang tercatat untuk ${program}. Selesaikan Mock Test untuk menguji diri Anda!`}
+              </div>
+            ) : clinicDrillOpen && activeClinicMistake ? (
+              <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 space-y-4 animate-fadeIn">
+                <div className="flex items-center justify-between text-xs font-mono text-zinc-400">
+                  <span>
+                    {isEn ? "Remaining Queue:" : "Sisa Antrean:"}{" "}
+                    <strong className={accentText}>{programMistakes.length}</strong>
+                  </span>
+                  <span>{activeClinicMistake.source}</span>
+                </div>
+
+                <p className="text-sm font-bold text-zinc-100">{activeClinicMistake.prompt}</p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {clinicOptions.map((opt) => {
+                    const isWrong = clinicWrongPick === opt;
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => handleAnswerClinic(opt)}
+                        className={`p-3 rounded-xl border text-left text-xs sm:text-sm font-medium transition ${
+                          isWrong
+                            ? "bg-rose-950/50 border-rose-500 text-rose-200 animate-shake"
+                            : "bg-zinc-900 border-zinc-800 hover:border-zinc-500 text-zinc-200"
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {clinicWrongPick && (
+                  <div className="bg-rose-950/30 border border-rose-700/50 rounded-xl p-3 text-xs text-rose-200 space-y-1">
+                    <strong>{isEn ? "Hint / Explanation:" : "Petunjuk / Penjelasan:"}</strong>
+                    <p className="text-zinc-300">{activeClinicMistake.explanation}</p>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
@@ -811,12 +1011,16 @@ export default function VirtualTeacherTab({
                         onClick={() => onResolveMistake(m.id)}
                         className="text-emerald-400 hover:underline"
                       >
-                        Tandai Paham ✓
+                        {isEn ? "Mark Resolved ✓" : "Tandai Paham ✓"}
                       </button>
                     </div>
                     <p className="text-xs font-semibold text-zinc-100">{m.prompt}</p>
-                    <p className="text-xs text-rose-400">Jawaban Anda: {m.userAnswer}</p>
-                    <p className="text-xs text-emerald-400">Jawaban Benar: {m.correctAnswer}</p>
+                    <p className="text-xs text-rose-400">
+                      {isEn ? "Your Answer:" : "Jawaban Anda:"} {m.userAnswer}
+                    </p>
+                    <p className="text-xs text-emerald-400">
+                      {isEn ? "Correct Answer:" : "Jawaban Benar:"} {m.correctAnswer}
+                    </p>
                     <p className="text-xs text-zinc-400">{m.explanation}</p>
                   </div>
                 ))}
@@ -827,9 +1031,13 @@ export default function VirtualTeacherTab({
           {/* Verified Knowledge Lookup */}
           <section className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4">
             <div>
-              <h3 className="font-bold text-base">Tanya Basis Pengetahuan Terverifikasi</h3>
+              <h3 className="font-bold text-base">
+                {isEn ? "Ask Verified Knowledge Base" : "Tanya Basis Pengetahuan Terverifikasi"}
+              </h3>
               <p className="text-xs text-zinc-400">
-                Hanya menjawab dari aturan tata bahasa terverifikasi — tidak pernah mengarang jika topik belum tersedia.
+                {isEn
+                  ? "Only answers from verified grammar rules — never fabricates unverified explanations."
+                  : "Hanya menjawab dari aturan tata bahasa terverifikasi — tidak pernah mengarang jika topik belum tersedia."}
               </p>
             </div>
 
@@ -839,18 +1047,30 @@ export default function VirtualTeacherTab({
                 type="text"
                 value={kbQuery}
                 onChange={(e) => setKbQuery(e.target.value)}
-                placeholder="Cari topik: wa vs ga, te-form, sandhi, 把, 不 vs 没..."
+                placeholder={
+                  isEn
+                    ? "Search topics: wa vs ga, te-form, sandhi, 把, 不 vs 没..."
+                    : "Cari topik: wa vs ga, te-form, sandhi, 把, 不 vs 没..."
+                }
                 className="w-full bg-zinc-950 border border-zinc-800 rounded-xl pl-9 pr-3 py-2 text-xs focus:outline-none focus:border-zinc-500"
               />
             </div>
 
             {kbMatches.length === 0 ? (
               <div className="bg-zinc-950 border border-amber-500/30 rounded-xl p-4 text-xs text-amber-200 space-y-1">
-                <strong>Topik belum tersedia di basis data terverifikasi.</strong>
+                <strong>
+                  {isEn
+                    ? "Topic not yet in the verified knowledge base."
+                    : "Topik belum tersedia di basis data terverifikasi."}
+                </strong>
                 <p className="text-zinc-400">
-                  Agar bebas halusinasi, guru tidak mengarang penjelasan di luar materi terverifikasi. Coba kata kunci seperti{" "}
+                  {isEn
+                    ? "To prevent hallucinations, the tutor will not invent explanations outside verified rules. Try keywords like "
+                    : "Agar bebas halusinasi, guru tidak mengarang penjelasan di luar materi terverifikasi. Coba kata kunci seperti "}
                   <span className="font-mono text-zinc-200">wa, ni, te, sandhi, bu, de, ba, passing</span>{" "}
-                  atau periksa kamus resmi di tab Modul Latihan → Referensi Resmi.
+                  {isEn
+                    ? "or check the official benchmarks under Practice Modules → Reference."
+                    : "atau periksa kamus resmi di tab Modul Latihan → Referensi Resmi."}
                 </p>
               </div>
             ) : (
@@ -868,7 +1088,7 @@ export default function VirtualTeacherTab({
                     </div>
                     <p className="text-xs text-zinc-200">{entry.summary}</p>
                     <p className="text-xs text-zinc-400">
-                      <strong className="text-zinc-300">Aturan:</strong> {entry.rule}
+                      <strong className="text-zinc-300">{isEn ? "Rule:" : "Aturan:"}</strong> {entry.rule}
                     </p>
                     <p className="text-xs font-mono text-amber-300 pt-1">
                       {entry.example} — {entry.reading}

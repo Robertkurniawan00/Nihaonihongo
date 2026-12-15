@@ -1,7 +1,10 @@
 import { useRef, useState, useEffect, useMemo } from "react";
-import { Eraser, Eye, EyeOff, Undo2, Volume2, PenTool, CheckCircle2 } from "lucide-react";
+import { Eraser, Eye, EyeOff, Undo2, Volume2, PenTool, CheckCircle2, Target } from "lucide-react";
 import { ProgramType } from "../../data/curriculumData";
 import { HSK1_CORE_WORDS, JLPT_N5_KANJI_CORE, KANA_CHART } from "../../data/authenticModules";
+import { useI18n } from "../../i18n/I18nContext";
+import { evaluateStrokePathsAgainstGlyph, type WritingEvalResult } from "../../utils/writingEval";
+import { playPentatonicSuccess } from "../../utils/sound";
 
 interface WritingPracticeModuleProps {
   program: ProgramType;
@@ -24,6 +27,9 @@ export default function WritingPracticeModule({
   onSpeak,
   onAwardXp,
 }: WritingPracticeModuleProps) {
+  const { lang } = useI18n();
+  const isEn = lang === "en";
+
   const presets = useMemo(() => {
     if (program === "JLPT") {
       return [
@@ -51,8 +57,13 @@ export default function WritingPracticeModule({
   const [showGhost, setShowGhost] = useState<boolean>(true);
   const [strokes, setStrokes] = useState<StrokePath[]>([]);
   const [practicedChars, setPracticedChars] = useState<Record<string, boolean>>({});
+  const [evalResult, setEvalResult] = useState<WritingEvalResult | null>(null);
   const isDrawingRef = useRef<boolean>(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    setEvalResult(null);
+  }, [program]);
 
   const activePreset = presets[selectedIdx % Math.max(1, presets.length)];
   const activeChar = customChar.trim() || activePreset?.char || (program === "JLPT" ? "あ" : "我");
@@ -124,6 +135,7 @@ export default function WritingPracticeModule({
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     isDrawingRef.current = true;
+    setEvalResult(null);
     const pt = getPointerPos(e);
     setStrokes((prev) => [...prev, { points: [pt, pt] }]);
   };
@@ -146,19 +158,36 @@ export default function WritingPracticeModule({
 
   const handleClear = () => {
     setStrokes([]);
+    setEvalResult(null);
   };
 
   const handleUndo = () => {
     setStrokes((prev) => prev.slice(0, -1));
+    setEvalResult(null);
+  };
+
+  const handleCheckStrokes = () => {
+    if (strokes.length === 0) return;
+    const res = evaluateStrokePathsAgainstGlyph(activeChar, strokes, 340);
+    setEvalResult(res);
+    if (res.score >= 60) {
+      playPentatonicSuccess();
+    }
   };
 
   const handleMarkPracticed = () => {
     if (strokes.length === 0) return;
+    const res = evalResult ?? evaluateStrokePathsAgainstGlyph(activeChar, strokes, 340);
     if (!practicedChars[activeChar]) {
       setPracticedChars((prev) => ({ ...prev, [activeChar]: true }));
-      onAwardXp(15);
+      const bonus = res.score >= 60 ? 5 : 0;
+      onAwardXp(15 + bonus);
+      if (res.score >= 60) {
+        playPentatonicSuccess();
+      }
     }
     setStrokes([]);
+    setEvalResult(null);
     setCustomChar("");
     setSelectedIdx((i) => (i + 1) % presets.length);
   };
@@ -171,10 +200,14 @@ export default function WritingPracticeModule({
           <div>
             <h3 className="font-bold text-base flex items-center gap-2">
               <PenTool className={`w-4 h-4 ${accentText}`} />
-              Kanvas Latihan Menulis ({program === "JLPT" ? "Kana & Kanji" : "Hanzi"})
+              {isEn
+                ? `Writing Practice Canvas (${program === "JLPT" ? "Kana & Kanji" : "Hanzi"})`
+                : `Kanvas Latihan Menulis (${program === "JLPT" ? "Kana & Kanji" : "Hanzi"})`}
             </h3>
             <p className="text-xs text-zinc-400">
-              Ikuti garis panduan (Tianzi-ge) untuk melatih proporsi dan memori otot karakter
+              {isEn
+                ? "Follow the guide grid (Tianzi-ge) to practice stroke proportions and check your overlap score"
+                : "Ikuti garis panduan (Tianzi-ge) untuk melatih proporsi goresan dan cek akurasi bentuk"}
             </p>
           </div>
 
@@ -184,7 +217,7 @@ export default function WritingPracticeModule({
               onClick={() => onSpeak(activeChar, program)}
               className="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold flex items-center gap-1.5"
             >
-              <Volume2 className="w-3.5 h-3.5" /> Dengar
+              <Volume2 className="w-3.5 h-3.5" /> {isEn ? "Listen" : "Dengar"}
             </button>
             <button
               type="button"
@@ -192,7 +225,13 @@ export default function WritingPracticeModule({
               className="px-3 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-zinc-600 text-xs font-semibold flex items-center gap-1.5"
             >
               {showGhost ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-              {showGhost ? "Sembunyikan Bayangan" : "Tampilkan Bayangan"}
+              {showGhost
+                ? isEn
+                  ? "Hide Guide"
+                  : "Sembunyikan Bayangan"
+                : isEn
+                ? "Show Guide"
+                : "Tampilkan Bayangan"}
             </button>
           </div>
         </div>
@@ -218,9 +257,39 @@ export default function WritingPracticeModule({
           />
         </div>
 
+        {evalResult && (
+          <div
+            className={`rounded-xl px-4 py-3 border text-xs flex flex-wrap items-center justify-between gap-2 animate-fadeIn ${
+              evalResult.score >= 60
+                ? "bg-emerald-950/40 border-emerald-700/60 text-emerald-200"
+                : "bg-amber-950/30 border-amber-700/50 text-amber-200"
+            }`}
+          >
+            <div>
+              <span className="font-bold">
+                {isEn ? "Glyph Overlap Score:" : "Skor Kecocokan Bentuk:"}{" "}
+                <span className="font-mono">{evalResult.score}%</span>
+              </span>
+              <span className="text-zinc-400 ml-2 font-mono">
+                ({isEn ? "Coverage" : "Cakupan"} {evalResult.coveragePct}% •{" "}
+                {isEn ? "Precision" : "Presisi"} {evalResult.precisionPct}%)
+              </span>
+            </div>
+            <span className="font-mono text-[11px]">
+              {evalResult.score >= 60
+                ? isEn
+                  ? "Strong proportion! (+5 Bonus XP)"
+                  : "Proporsi mantap! (+5 Bonus XP)"
+                : isEn
+                ? "Trace closer to the guide outline"
+                : "Ikuti garis panduan lebih rapat"}
+            </span>
+          </div>
+        )}
+
         {/* Canvas Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleUndo}
@@ -234,7 +303,15 @@ export default function WritingPracticeModule({
               onClick={handleClear}
               className="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold flex items-center gap-1.5"
             >
-              <Eraser className="w-3.5 h-3.5" /> Bersihkan
+              <Eraser className="w-3.5 h-3.5" /> {isEn ? "Clear" : "Bersihkan"}
+            </button>
+            <button
+              type="button"
+              disabled={strokes.length === 0}
+              onClick={handleCheckStrokes}
+              className="px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-700 hover:border-zinc-500 disabled:opacity-40 text-xs font-semibold flex items-center gap-1.5 text-zinc-200"
+            >
+              <Target className="w-3.5 h-3.5" /> {isEn ? "Check Accuracy" : "Cek Akurasi"}
             </button>
           </div>
 
@@ -248,7 +325,8 @@ export default function WritingPracticeModule({
                 : "bg-zinc-800 text-zinc-500 cursor-not-allowed"
             }`}
           >
-            <CheckCircle2 className="w-4 h-4" /> Selesai &amp; Lanjut (+15 XP)
+            <CheckCircle2 className="w-4 h-4" />{" "}
+            {isEn ? "Complete & Next (+15 XP)" : "Selesai & Lanjut (+15 XP)"}
           </button>
         </div>
       </div>
@@ -256,7 +334,9 @@ export default function WritingPracticeModule({
       {/* Right: Character Selector */}
       <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4">
         <div>
-          <span className="text-xs font-mono text-zinc-400">Karakter Aktif</span>
+          <span className="text-xs font-mono text-zinc-400">
+            {isEn ? "Active Character" : "Karakter Aktif"}
+          </span>
           <div className="flex items-baseline gap-3 mt-1">
             <span className="text-4xl font-bold">{activeChar}</span>
             {!customChar.trim() && activePreset && (
@@ -270,7 +350,7 @@ export default function WritingPracticeModule({
 
         <div>
           <label className="text-xs text-zinc-400 block mb-1">
-            Ketik Karakter Kustom (opsional):
+            {isEn ? "Type Custom Character (optional):" : "Ketik Karakter Kustom (opsional):"}
           </label>
           <input
             type="text"
@@ -279,15 +359,24 @@ export default function WritingPracticeModule({
             onChange={(e) => {
               setCustomChar(e.target.value);
               setStrokes([]);
+              setEvalResult(null);
             }}
-            placeholder={program === "JLPT" ? "Mis. 漢" : "Mis. 汉"}
+            placeholder={
+              program === "JLPT"
+                ? isEn
+                  ? "e.g. 漢"
+                  : "Mis. 漢"
+                : isEn
+                ? "e.g. 汉"
+                : "Mis. 汉"
+            }
             className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-zinc-500"
           />
         </div>
 
         <div>
           <span className="text-xs font-semibold text-zinc-400 block mb-2">
-            Pilih Karakter Latihan:
+            {isEn ? "Select Practice Character:" : "Pilih Karakter Latihan:"}
           </span>
           <div className="grid grid-cols-5 gap-2 max-h-[260px] overflow-y-auto pr-1">
             {presets.map((p, idx) => {
@@ -301,6 +390,7 @@ export default function WritingPracticeModule({
                     setCustomChar("");
                     setSelectedIdx(idx);
                     setStrokes([]);
+                    setEvalResult(null);
                   }}
                   className={`relative py-2 rounded-xl border text-lg font-bold transition ${
                     active

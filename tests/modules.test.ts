@@ -15,6 +15,7 @@ import {
   computeShadowingSimilarity,
   sanitizeSpeechText,
 } from "../src/utils/pronunciation.ts";
+import { computeGlyphOverlapScore } from "../src/utils/writingEval.ts";
 import {
   analyzeMandarinPinyinSandhi,
   conjugateJapaneseVerb,
@@ -480,4 +481,41 @@ test("PWA manifest, service worker, and Tauri SQLite sync commands exist", () =>
   for (const symbol of ["update_flashcard_sm2", "delete_flashcard", "LIMIT 14", "nihaonihongo.db"]) {
     assert.ok(rustSrc.includes(symbol), `Missing expected Tauri SQLite symbol: ${symbol}`);
   }
+});
+
+test("Writing evaluation glyph overlap scorer computes exact coverage and precision", () => {
+  // Identical 2x2 shapes -> 100% F1
+  const identical = computeGlyphOverlapScore(
+    new Uint8Array([1, 1, 0, 0]),
+    new Uint8Array([1, 1, 0, 0])
+  );
+  assert.equal(identical.score, 100);
+  assert.equal(identical.coveragePct, 100);
+  assert.equal(identical.precisionPct, 100);
+
+  // Disjoint shapes -> 0%
+  const disjoint = computeGlyphOverlapScore(
+    new Uint8Array([1, 0, 0, 0]),
+    new Uint8Array([0, 0, 0, 1])
+  );
+  assert.equal(disjoint.score, 0);
+
+  // Partial overlap: user draws half of reference plus 1 stray pixel
+  // intersection = 1, ref = 2 -> coverage 50%; user = 2 -> precision 50%; F1 = 50%
+  const partial = computeGlyphOverlapScore(
+    new Uint8Array([1, 1, 0, 0]),
+    new Uint8Array([1, 0, 1, 0])
+  );
+  assert.equal(partial.coveragePct, 50);
+  assert.equal(partial.precisionPct, 50);
+  assert.equal(partial.score, 50);
+});
+
+test("Tauri 2 capabilities default file exists with main window permission", () => {
+  const root = path.resolve(import.meta.dirname, "..");
+  const capPath = path.join(root, "src-tauri/capabilities/default.json");
+  assert.ok(fs.existsSync(capPath), "Expected src-tauri/capabilities/default.json");
+  const cap = JSON.parse(fs.readFileSync(capPath, "utf8"));
+  assert.ok(Array.isArray(cap.windows) && cap.windows.includes("main"));
+  assert.ok(Array.isArray(cap.permissions) && cap.permissions.includes("core:default"));
 });

@@ -7,6 +7,7 @@ import {
   KANA_CHART,
   MANDARIN_TONE_GROUPS,
 } from "../../data/authenticModules";
+import { useI18n } from "../../i18n/I18nContext";
 
 interface FoundationModuleProps {
   program: ProgramType;
@@ -26,6 +27,22 @@ interface FoundationModuleProps {
   onAwardXp: (amount: number) => void;
 }
 
+const KANJI_CATEGORIES = [
+  { key: "Semua", id: "Semua", en: "All" },
+  { key: "Angka", id: "Angka", en: "Numbers" },
+  { key: "Waktu & Alam", id: "Waktu & Alam", en: "Time & Nature" },
+  { key: "Orang & Tempat", id: "Orang & Tempat", en: "People & Places" },
+  { key: "Kata Kerja & Sifat", id: "Kata Kerja & Sifat", en: "Verbs & Adjectives" },
+];
+
+const HSK_CATEGORIES = [
+  { key: "Semua", id: "Semua", en: "All" },
+  { key: "Kata Ganti & Orang", id: "Kata Ganti & Orang", en: "Pronouns & People" },
+  { key: "Kata Kerja", id: "Kata Kerja", en: "Verbs" },
+  { key: "Benda & Makanan", id: "Benda & Makanan", en: "Nouns & Food" },
+  { key: "Waktu & Tanya", id: "Waktu & Tanya", en: "Time & Questions" },
+];
+
 export default function FoundationModule({
   program,
   accentBg,
@@ -36,6 +53,9 @@ export default function FoundationModule({
   onImportToSrs,
   onAwardXp,
 }: FoundationModuleProps) {
+  const { lang } = useI18n();
+  const isEn = lang === "en";
+
   // JLPT States
   const [kanaScript, setKanaScript] = useState<"hiragana" | "katakana">("hiragana");
   const [kanjiCategory, setKanjiCategory] = useState<string>("Semua");
@@ -82,10 +102,18 @@ export default function FoundationModule({
     if (choice === target.romaji) {
       setKanaQuizScore((s) => s + 1);
       onAwardXp(10);
-      setKanaQuizFeedback(`Benar! "${kanaScript === "hiragana" ? target.kana : target.katakana}" dibaca "${target.romaji}" (+10 XP)`);
+      setKanaQuizFeedback(
+        isEn
+          ? `Correct! "${kanaScript === "hiragana" ? target.kana : target.katakana}" is read "${target.romaji}" (+10 XP)`
+          : `Benar! "${kanaScript === "hiragana" ? target.kana : target.katakana}" dibaca "${target.romaji}" (+10 XP)`
+      );
       setKanaQuizIdx((i) => (i + 7) % KANA_CHART.length);
     } else {
-      setKanaQuizFeedback(`Kurang tepat. Jawaban benar adalah "${target.romaji}".`);
+      setKanaQuizFeedback(
+        isEn
+          ? `Not quite. The correct answer is "${target.romaji}".`
+          : `Kurang tepat. Jawaban benar adalah "${target.romaji}".`
+      );
     }
   };
 
@@ -105,11 +133,15 @@ export default function FoundationModule({
     if (toneNum === activeToneItem.tone) {
       onAwardXp(10);
       setToneFeedback(
-        `Tepat! "${activeToneItem.hanzi}" (${activeToneItem.pinyin}) adalah Nada ${activeToneItem.tone} (+10 XP).`
+        isEn
+          ? `Spot on! "${activeToneItem.hanzi}" (${activeToneItem.pinyin}) is Tone ${activeToneItem.tone} (+10 XP).`
+          : `Tepat! "${activeToneItem.hanzi}" (${activeToneItem.pinyin}) adalah Nada ${activeToneItem.tone} (+10 XP).`
       );
     } else {
       setToneFeedback(
-        `Salah — itu Nada ${activeToneItem.tone}: ${activeToneItem.hanzi} (${activeToneItem.pinyin}) = ${activeToneItem.meaning}.`
+        isEn
+          ? `Incorrect — that is Tone ${activeToneItem.tone}: ${activeToneItem.hanzi} (${activeToneItem.pinyin}) = ${activeToneItem.meaning}.`
+          : `Salah — itu Nada ${activeToneItem.tone}: ${activeToneItem.hanzi} (${activeToneItem.pinyin}) = ${activeToneItem.meaning}.`
       );
     }
   };
@@ -123,9 +155,13 @@ export default function FoundationModule({
           <div className="lg:col-span-2 bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="font-bold text-base">Tabel Gojuon Interaktif (Klik untuk Audio)</h3>
+                <h3 className="font-bold text-base">
+                  {isEn ? "Interactive Gojuon Chart (Tap for Audio)" : "Tabel Gojuon Interaktif (Klik untuk Audio)"}
+                </h3>
                 <p className="text-xs text-zinc-400">
-                  Target Hari 1–3 JLPT N5: Kuasai 46 Hiragana &amp; Katakana dasar
+                  {isEn
+                    ? "JLPT N5 Days 1-3 Goal: Master the 46 core Hiragana & Katakana"
+                    : "Target Hari 1–3 JLPT N5: Kuasai 46 Hiragana & Katakana dasar"}
                 </p>
               </div>
               <div className="flex bg-zinc-950 p-1 rounded-xl border border-zinc-800 text-xs">
@@ -174,7 +210,9 @@ export default function FoundationModule({
               <h3 className="font-bold text-sm flex items-center gap-1.5">
                 <Sparkles className={`w-4 h-4 ${accentText}`} /> Kana Speed Drill
               </h3>
-              <span className="text-xs font-mono text-emerald-400">Benar: {kanaQuizScore}</span>
+              <span className="text-xs font-mono text-emerald-400">
+                {isEn ? "Correct:" : "Benar:"} {kanaQuizScore}
+              </span>
             </div>
 
             <div className="bg-zinc-950 border border-zinc-800 rounded-2xl py-6 text-center space-y-2">
@@ -186,7 +224,7 @@ export default function FoundationModule({
                 onClick={() => onSpeak(currentKana.kana, "JLPT")}
                 className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-200 px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800"
               >
-                <Volume2 className="w-3.5 h-3.5" /> Dengar
+                <Volume2 className="w-3.5 h-3.5" /> {isEn ? "Listen" : "Dengar"}
               </button>
             </div>
 
@@ -215,24 +253,30 @@ export default function FoundationModule({
         <section className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="font-bold text-base">Bank Kanji Inti JLPT N5 ({filteredKanji.length} Karakter)</h3>
+              <h3 className="font-bold text-base">
+                {isEn
+                  ? `JLPT N5 Core Kanji Bank (${filteredKanji.length} Characters)`
+                  : `Bank Kanji Inti JLPT N5 (${filteredKanji.length} Karakter)`}
+              </h3>
               <p className="text-xs text-zinc-400">
-                Kanji fundamental On&apos;yomi &amp; Kun&apos;yomi — klik &ldquo;+ SRS&rdquo; untuk memasukkan ke deck latihan harian
+                {isEn
+                  ? "Fundamental On'yomi & Kun'yomi kanji — click \"+ SRS\" to add to your daily review deck"
+                  : "Kanji fundamental On'yomi & Kun'yomi — klik \"+ SRS\" untuk memasukkan ke deck latihan harian"}
               </p>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {["Semua", "Angka", "Waktu & Alam", "Orang & Tempat", "Kata Kerja & Sifat"].map((cat) => (
+              {KANJI_CATEGORIES.map((cat) => (
                 <button
-                  key={cat}
+                  key={cat.key}
                   type="button"
-                  onClick={() => setKanjiCategory(cat)}
+                  onClick={() => setKanjiCategory(cat.key)}
                   className={`px-2.5 py-1 rounded-lg text-xs font-medium transition ${
-                    kanjiCategory === cat
+                    kanjiCategory === cat.key
                       ? `${accentBg} text-zinc-950 font-semibold`
                       : "bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-zinc-200"
                   }`}
                 >
-                  {cat}
+                  {isEn ? cat.en : cat.id}
                 </button>
               ))}
             </div>
@@ -254,7 +298,7 @@ export default function FoundationModule({
                           type="button"
                           onClick={() => onSpeak(item.kanji, "JLPT")}
                           className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300"
-                          title="Putar audio"
+                          title={isEn ? "Play audio" : "Putar audio"}
                         >
                           <Volume2 className="w-3.5 h-3.5" />
                         </button>
@@ -278,7 +322,7 @@ export default function FoundationModule({
                           }`}
                         >
                           {inDeck ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
-                          {inDeck ? "Di SRS" : "SRS"}
+                          {inDeck ? (isEn ? "In SRS" : "Di SRS") : "SRS"}
                         </button>
                       </div>
                     </div>
@@ -305,9 +349,13 @@ export default function FoundationModule({
       <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4">
           <div>
-            <h3 className="font-bold text-base">Pelatih 4 Nada Mandarin (Pinyin Tone Matrix)</h3>
+            <h3 className="font-bold text-base">
+              {isEn ? "Mandarin 4-Tone Trainer (Pinyin Tone Matrix)" : "Pelatih 4 Nada Mandarin (Pinyin Tone Matrix)"}
+            </h3>
             <p className="text-xs text-zinc-400">
-              Target Minggu 1 HSK 1: Bedakan Nada 1 (datar), Nada 2 (naik), Nada 3 (turun-naik), dan Nada 4 (tegas)
+              {isEn
+                ? "HSK 1 Week 1 Goal: Distinguish Tone 1 (flat), Tone 2 (rising), Tone 3 (dipping), and Tone 4 (falling)"
+                : "Target Minggu 1 HSK 1: Bedakan Nada 1 (datar), Nada 2 (naik), Nada 3 (turun-naik), dan Nada 4 (tegas)"}
             </p>
           </div>
 
@@ -326,7 +374,7 @@ export default function FoundationModule({
                         {t.hanzi}
                       </span>
                       <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-900 text-zinc-400">
-                        Nada {t.tone}
+                        {isEn ? `Tone ${t.tone}` : `Nada ${t.tone}`}
                       </span>
                     </div>
                     <div className="text-sm font-mono text-amber-400 mt-1">{t.pinyin}</div>
@@ -342,25 +390,29 @@ export default function FoundationModule({
         <div className={`bg-zinc-900 border ${accentBorder} rounded-2xl p-5 flex flex-col justify-between space-y-4`}>
           <div className="flex items-center justify-between">
             <h3 className="font-bold text-sm flex items-center gap-1.5">
-              <Sparkles className={`w-4 h-4 ${accentText}`} /> Kuis Tebak Nada
+              <Sparkles className={`w-4 h-4 ${accentText}`} />{" "}
+              {isEn ? "Tone Guessing Quiz" : "Kuis Tebak Nada"}
             </h3>
             <button
               type="button"
               onClick={handleNextToneQuiz}
               className="text-xs px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 flex items-center gap-1"
             >
-              <RotateCcw className="w-3 h-3" /> Soal Baru
+              <RotateCcw className="w-3 h-3" /> {isEn ? "New Prompt" : "Soal Baru"}
             </button>
           </div>
 
           <div className="bg-zinc-950 border border-zinc-800 rounded-2xl py-6 text-center space-y-3">
-            <p className="text-xs text-zinc-400">Suku kata dasar: <span className="font-mono text-zinc-200">{activeToneGroup.syllable}</span></p>
+            <p className="text-xs text-zinc-400">
+              {isEn ? "Base syllable:" : "Suku kata dasar:"}{" "}
+              <span className="font-mono text-zinc-200">{activeToneGroup.syllable}</span>
+            </p>
             <button
               type="button"
               onClick={() => onSpeak(activeToneItem.hanzi, "HSK")}
               className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 ${accentBg} text-zinc-950 hover:opacity-90`}
             >
-              <Volume2 className="w-4 h-4" /> Putar Audio Nada
+              <Volume2 className="w-4 h-4" /> {isEn ? "Play Tone Audio" : "Putar Audio Nada"}
             </button>
           </div>
 
@@ -372,7 +424,7 @@ export default function FoundationModule({
                 onClick={() => handleGuessTone(toneNum)}
                 className="py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-amber-500/60 font-mono text-xs font-semibold transition"
               >
-                Nada {toneNum}
+                {isEn ? `Tone ${toneNum}` : `Nada ${toneNum}`}
               </button>
             ))}
           </div>
@@ -389,24 +441,30 @@ export default function FoundationModule({
       <section className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="font-bold text-base">Kosakata Inti Standar HSK 1 ({filteredHskWords.length} Kata)</h3>
+            <h3 className="font-bold text-base">
+              {isEn
+                ? `HSK 1 Standard Core Vocabulary (${filteredHskWords.length} Words)`
+                : `Kosakata Inti Standar HSK 1 (${filteredHskWords.length} Kata)`}
+            </h3>
             <p className="text-xs text-zinc-400">
-              Kosakata esensial HSK 1 lengkap dengan Pinyin bernada &amp; contoh kalimat — klik &ldquo;+ SRS&rdquo; untuk simpan ke deck
+              {isEn
+                ? "Essential HSK 1 words with toned Pinyin & example sentences — click \"+ SRS\" to save to deck"
+                : "Kosakata esensial HSK 1 lengkap dengan Pinyin bernada & contoh kalimat — klik \"+ SRS\" untuk simpan ke deck"}
             </p>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {["Semua", "Kata Ganti & Orang", "Kata Kerja", "Benda & Makanan", "Waktu & Tanya"].map((cat) => (
+            {HSK_CATEGORIES.map((cat) => (
               <button
-                key={cat}
+                key={cat.key}
                 type="button"
-                onClick={() => setHskCategory(cat)}
+                onClick={() => setHskCategory(cat.key)}
                 className={`px-2.5 py-1 rounded-lg text-xs font-medium transition ${
-                  hskCategory === cat
+                  hskCategory === cat.key
                     ? `${accentBg} text-zinc-950 font-semibold`
                     : "bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-zinc-200"
                 }`}
               >
-                {cat}
+                {isEn ? cat.en : cat.id}
               </button>
             ))}
           </div>
@@ -428,7 +486,7 @@ export default function FoundationModule({
                         type="button"
                         onClick={() => onSpeak(item.example, "HSK")}
                         className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300"
-                        title="Putar contoh kalimat"
+                        title={isEn ? "Play example sentence" : "Putar contoh kalimat"}
                       >
                         <Volume2 className="w-3.5 h-3.5" />
                       </button>
@@ -452,7 +510,7 @@ export default function FoundationModule({
                         }`}
                       >
                         {inDeck ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
-                        {inDeck ? "Di SRS" : "SRS"}
+                        {inDeck ? (isEn ? "In SRS" : "Di SRS") : "SRS"}
                       </button>
                     </div>
                   </div>

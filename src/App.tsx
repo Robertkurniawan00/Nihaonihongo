@@ -547,7 +547,7 @@ export default function App() {
     speakText(track.audioText, track.program, track.id);
   };
 
-  const handleCheckGoService = async () => {
+  const handleCheckGoService = useCallback(async () => {
     try {
       const controller = new AbortController();
       const timeout = window.setTimeout(() => controller.abort(), 1500);
@@ -557,7 +557,12 @@ export default function App() {
     } catch {
       setGoServiceStatus("offline");
     }
-  };
+  }, []);
+
+  // Quietly detect Go audio service once on startup
+  useEffect(() => {
+    void handleCheckGoService();
+  }, [handleCheckGoService]);
 
   const handleResetAll = () => {
     resetAllLocalProgress(todayStr);
@@ -996,6 +1001,7 @@ export default function App() {
               onCompleteModule={handleCompleteModule}
               onResolveMistake={handleResolveMistake}
               onClearAllMistakes={handleClearAllMistakes}
+              onAwardXp={awardXp}
               onNavigateTab={(tab) => setActiveTab(tab)}
               onSpeak={(txt, prog) => speakText(txt, prog)}
             />

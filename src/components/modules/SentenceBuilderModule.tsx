@@ -2,6 +2,7 @@ import { useState, useMemo } from "react";
 import { Shuffle, RotateCcw, Volume2, CheckCircle2, XCircle, Sparkles } from "lucide-react";
 import type { ProgramType } from "../../data/curriculumData";
 import { SENTENCE_SCRAMBLE_ITEMS } from "../../data/sentenceScrambleData";
+import { useI18n } from "../../i18n/I18nContext";
 import type { MistakeEntry } from "../../utils/storage";
 
 interface SentenceBuilderModuleProps {
@@ -25,6 +26,8 @@ export default function SentenceBuilderModule({
   onRecordMistakes,
   onSpeak,
 }: SentenceBuilderModuleProps) {
+  const { lang } = useI18n();
+  const isEn = lang === "en";
   const items = useMemo(
     () => SENTENCE_SCRAMBLE_ITEMS.filter((item) => item.program === program),
     [program]
@@ -63,7 +66,7 @@ export default function SentenceBuilderModule({
       onRecordMistakes?.([
         {
           program: current.program,
-          source: `Susun Kalimat (${current.level})`,
+          source: isEn ? `Sentence Builder (${current.level})` : `Susun Kalimat (${current.level})`,
           prompt: current.meaningId,
           userAnswer: builtTokens.join(" "),
           correctAnswer: current.correctTokens.join(" "),
@@ -90,10 +93,14 @@ export default function SentenceBuilderModule({
         <div>
           <h3 className="font-bold text-base flex items-center gap-2">
             <Shuffle className={`w-4 h-4 ${accentText}`} />
-            Latihan Susun Kalimat ({program === "JLPT" ? "Mondai ★ Urutan Kata" : "HSK 连词成句"})
+            {isEn
+              ? `Sentence Builder (${program === "JLPT" ? "Mondai ★ Word Order" : "HSK 连词成句"})`
+              : `Latihan Susun Kalimat (${program === "JLPT" ? "Mondai ★ Urutan Kata" : "HSK 连词成句"})`}
           </h3>
           <p className="text-xs text-zinc-400">
-            Klik potongan kata secara berurutan untuk membentuk kalimat yang benar (+25 XP)
+            {isEn
+              ? "Click word tokens in order to build the correct sentence (+25 XP)"
+              : "Klik potongan kata secara berurutan untuk membentuk kalimat yang benar (+25 XP)"}
           </p>
         </div>
 
@@ -136,12 +143,12 @@ export default function SentenceBuilderModule({
               {current.level}
             </span>
             <p className="text-base font-semibold text-zinc-100 mt-2">
-              Arti Target: &ldquo;{current.meaningId}&rdquo;
+              {isEn ? "Target Meaning:" : "Arti Target:"} &ldquo;{current.meaningId}&rdquo;
             </p>
           </div>
           {completedIds.has(current.id) && (
             <span className="text-xs font-mono text-emerald-400 flex items-center gap-1">
-              <Sparkles className="w-3.5 h-3.5" /> Dikuasai
+              <Sparkles className="w-3.5 h-3.5" /> {isEn ? "Mastered" : "Dikuasai"}
             </span>
           )}
         </div>
@@ -150,7 +157,9 @@ export default function SentenceBuilderModule({
         <div className="min-h-[76px] bg-zinc-950 border border-dashed border-zinc-700 rounded-2xl p-4 flex flex-wrap items-center gap-2">
           {builtTokens.length === 0 ? (
             <span className="text-xs text-zinc-500">
-              Klik kata-kata di bawah ini untuk menyusun kalimat...
+              {isEn
+                ? "Click the tokens below to assemble the sentence..."
+                : "Klik kata-kata di bawah ini untuk menyusun kalimat..."}
             </span>
           ) : (
             builtTokens.map((tok, pos) => (
@@ -159,7 +168,7 @@ export default function SentenceBuilderModule({
                 type="button"
                 onClick={() => handleRemoveToken(pos)}
                 className={`px-3.5 py-2 rounded-xl text-sm font-semibold border transition hover:opacity-80 ${accentBg} text-zinc-950 border-transparent animate-scalePop`}
-                title="Klik untuk melepas"
+                title={isEn ? "Click to remove" : "Klik untuk melepas"}
               >
                 {tok}
               </button>
@@ -194,14 +203,15 @@ export default function SentenceBuilderModule({
           <div className="bg-emerald-950/40 border border-emerald-700/60 rounded-xl p-4 space-y-1.5 animate-fadeIn">
             <div className="flex items-center justify-between">
               <span className="text-sm font-bold text-emerald-300 flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4" /> Susunan Kalimat Tepat!
+                <CheckCircle2 className="w-4 h-4" />{" "}
+                {isEn ? "Correct Sentence Order!" : "Susunan Kalimat Tepat!"}
               </span>
               <button
                 type="button"
                 onClick={() => onSpeak(current.correctTokens.join(""), program)}
                 className="text-xs px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-200 flex items-center gap-1"
               >
-                <Volume2 className="w-3.5 h-3.5" /> Putar
+                <Volume2 className="w-3.5 h-3.5" /> {isEn ? "Play" : "Putar"}
               </button>
             </div>
             <p className="text-xs font-mono text-amber-300">{current.reading}</p>
@@ -212,7 +222,7 @@ export default function SentenceBuilderModule({
         {status === "wrong" && (
           <div className="bg-rose-950/40 border border-rose-700/60 rounded-xl p-3.5 text-xs text-rose-300 flex items-center gap-2 animate-fadeIn">
             <XCircle className="w-4 h-4 shrink-0" />
-            Urutan belum tepat. Petunjuk: {current.grammarNote}
+            {isEn ? `Incorrect order. Hint: ${current.grammarNote}` : `Urutan belum tepat. Petunjuk: ${current.grammarNote}`}
           </div>
         )}
 
@@ -228,21 +238,21 @@ export default function SentenceBuilderModule({
                 : "bg-zinc-800 text-zinc-500 cursor-not-allowed"
             }`}
           >
-            Periksa Susunan
+            {isEn ? "Check Order" : "Periksa Susunan"}
           </button>
           <button
             type="button"
             onClick={handleReset}
             className="px-4 py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-sm font-semibold flex items-center gap-1.5"
           >
-            <RotateCcw className="w-4 h-4" /> Ulang
+            <RotateCcw className="w-4 h-4" /> {isEn ? "Reset" : "Ulang"}
           </button>
           <button
             type="button"
             onClick={handleNext}
             className="px-4 py-3 rounded-xl bg-zinc-950 border border-zinc-700 hover:border-zinc-500 text-zinc-200 text-sm font-semibold"
           >
-            Soal Berikutnya →
+            {isEn ? "Next Prompt →" : "Soal Berikutnya →"}
           </button>
         </div>
       </div>

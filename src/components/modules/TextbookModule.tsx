@@ -6,6 +6,7 @@ import {
   TEXTBOOK_UNITS,
   TextbookSeriesId,
 } from "../../data/textbookModules";
+import { useI18n } from "../../i18n/I18nContext";
 import type { MistakeEntry } from "../../utils/storage";
 
 interface TextbookModuleProps {
@@ -40,6 +41,8 @@ export default function TextbookModule({
   onImportToSrs,
   onSpeak,
 }: TextbookModuleProps) {
+  const { lang } = useI18n();
+  const isEn = lang === "en";
   const seriesList = useMemo(
     () => TEXTBOOK_SERIES.filter((s) => s.program === program),
     [program]
@@ -74,7 +77,7 @@ export default function TextbookModule({
         onRecordMistakes?.([
           {
             program: unit.program,
-            source: `Buku Teks (${unit.levelTag})`,
+            source: isEn ? `Textbook (${unit.levelTag})` : `Buku Teks (${unit.levelTag})`,
             prompt: unit.drill.question,
             userAnswer: unit.drill.options[optIdx] ?? "-",
             correctAnswer: unit.drill.options[correctIdx],
@@ -131,7 +134,8 @@ export default function TextbookModule({
               <p className="text-xs text-zinc-400 mt-0.5">{activeSeriesMeta.description}</p>
             </div>
             <span className="text-xs font-mono px-3 py-1 rounded-full bg-zinc-950 border border-zinc-800 text-zinc-300">
-              {units.filter((u) => completedIds.has(u.id)).length} / {units.length} Bab Selesai
+              {units.filter((u) => completedIds.has(u.id)).length} / {units.length}{" "}
+              {isEn ? "Units Done" : "Bab Selesai"}
             </span>
           </div>
         </div>
@@ -163,7 +167,7 @@ export default function TextbookModule({
                     </span>
                     {isDone && (
                       <span className="text-xs font-mono text-emerald-400 flex items-center gap-1 animate-scalePop">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Dikuasai (+25 XP)
+                        <CheckCircle2 className="w-3.5 h-3.5" /> {isEn ? "Mastered (+25 XP)" : "Dikuasai (+25 XP)"}
                       </span>
                     )}
                   </div>
@@ -193,11 +197,15 @@ export default function TextbookModule({
                   >
                     {existingCharacters.has(unit.vocabImport.character) ? (
                       <>
-                        <Check className="w-3.5 h-3.5" /> {unit.vocabImport.character} di SRS
+                        <Check className="w-3.5 h-3.5" />{" "}
+                        {isEn ? `${unit.vocabImport.character} in SRS` : `${unit.vocabImport.character} di SRS`}
                       </>
                     ) : (
                       <>
-                        <Plus className="w-3.5 h-3.5" /> Simpan &ldquo;{unit.vocabImport.character}&rdquo; ke SRS
+                        <Plus className="w-3.5 h-3.5" />{" "}
+                        {isEn
+                          ? `Save "${unit.vocabImport.character}" to SRS`
+                          : `Simpan "${unit.vocabImport.character}" ke SRS`}
                       </>
                     )}
                   </button>
@@ -227,7 +235,7 @@ export default function TextbookModule({
                   type="button"
                   onClick={() => onSpeak(unit.example, unit.program)}
                   className="p-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-200 shrink-0 transition"
-                  title="Putar contoh kalimat"
+                  title={isEn ? "Play example sentence" : "Putar contoh kalimat"}
                 >
                   <Volume2 className="w-4 h-4" />
                 </button>
@@ -265,7 +273,8 @@ export default function TextbookModule({
                 </div>
                 {chosen !== undefined && (
                   <p className="text-xs text-zinc-400 bg-zinc-950/70 border border-zinc-800 rounded-xl px-3 py-2 animate-fadeIn">
-                    <strong className="text-zinc-200">Penjelasan:</strong> {unit.drill.explanation}
+                    <strong className="text-zinc-200">{isEn ? "Explanation:" : "Penjelasan:"}</strong>{" "}
+                    {unit.drill.explanation}
                   </p>
                 )}
               </div>
