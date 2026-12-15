@@ -40,10 +40,7 @@
 │   ├── App.tsx                # Shell aplikasi dengan code splitting (React.lazy)
 │   └── main.tsx               # Entry point React + ErrorBoundary
 ├── src-tauri/                 # Aplikasi desktop Tauri 2.0 (Rust + SQLite + ikon .ico/.png)
-├── tests/                     # Unit test Node.js (node --test)
-├── ONE_CLICK_OPEN.bat         # Launcher 1-klik Windows (mode Web)
-├── OPEN_PROJECT.bat           # Menu launcher interaktif Windows
-└── BUILD_WINDOWS_APP.bat      # Script build produksi frontend & Tauri desktop
+└── tests/                     # Unit test Node.js (node --test)
 ```
 
 ## Prasyarat & Cara Menjalankan
@@ -77,8 +74,6 @@ Menjalankan **Desktop App (Tauri)** jika Rust & Cargo tersedia:
 ```bash
 npm run tauri dev
 ```
-
-Pengguna Windows juga dapat mengklik ganda **`ONE_CLICK_OPEN.bat`** untuk langsung menyalakan aplikasi web di browser.
 
 ## Lisensi
 

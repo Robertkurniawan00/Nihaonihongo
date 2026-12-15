@@ -387,7 +387,7 @@ test("UserPreferences and BattleStats persist and validate cleanly", () => {
   }
 });
 
-test("Web/Tauri icon assets exist and launcher scripts contain no stale references", () => {
+test("Web/Tauri icon assets and NihaoNihongo brand metadata are consistent", () => {
   const root = path.resolve(import.meta.dirname, "..");
   for (const relPath of [
     "public/app-icon.svg",
@@ -405,15 +405,7 @@ test("Web/Tauri icon assets exist and launcher scripts contain no stale referenc
   }
 
   for (const bat of ["ONE_CLICK_OPEN.bat", "OPEN_PROJECT.bat", "BUILD_WINDOWS_APP.bat"]) {
-    const text = fs.readFileSync(path.join(root, bat), "utf8");
-    assert.ok(
-      !text.includes("python_standalone"),
-      `Stale python_standalone reference found in ${bat}`
-    );
-    assert.ok(
-      !/speedrun|polyglot/i.test(text),
-      `Stale old brand reference found in ${bat}`
-    );
+    assert.ok(!fs.existsSync(path.join(root, bat)), `Unexpected .bat script in root: ${bat}`);
   }
 
   for (const rel of [
