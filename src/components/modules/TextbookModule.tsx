@@ -1,0 +1,278 @@
+import { useState, useMemo } from "react";
+import { BookOpen, Volume2, Plus, Check, CheckCircle2, XCircle } from "lucide-react";
+import { ProgramType } from "../../data/curriculumData";
+import {
+  TEXTBOOK_SERIES,
+  TEXTBOOK_UNITS,
+  TextbookSeriesId,
+} from "../../data/textbookModules";
+import type { MistakeEntry } from "../../utils/storage";
+
+interface TextbookModuleProps {
+  program: ProgramType;
+  accentBg: string;
+  accentBorder: string;
+  accentText: string;
+  existingCharacters: Set<string>;
+  completedIds: Set<string>;
+  onCompleteModule: (moduleId: string, xpReward: number) => void;
+  onRecordMistakes?: (mistakes: Omit<MistakeEntry, "id" | "recordedAt">[]) => void;
+  onImportToSrs: (item: {
+    program: ProgramType;
+    level: string;
+    character: string;
+    reading: string;
+    meaning: string;
+    example: string;
+  }) => void;
+  onSpeak: (text: string, prog: ProgramType) => void;
+}
+
+export default function TextbookModule({
+  program,
+  accentBg,
+  accentBorder,
+  accentText,
+  existingCharacters,
+  completedIds,
+  onCompleteModule,
+  onRecordMistakes,
+  onImportToSrs,
+  onSpeak,
+}: TextbookModuleProps) {
+  const seriesList = useMemo(
+    () => TEXTBOOK_SERIES.filter((s) => s.program === program),
+    [program]
+  );
+
+  const [selectedSeries, setSelectedSeries] = useState<TextbookSeriesId>(
+    seriesList[0]?.id ?? "marugoto"
+  );
+  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [shakeUnitId, setShakeUnitId] = useState<string | null>(null);
+
+  const activeSeriesMeta =
+    seriesList.find((s) => s.id === selectedSeries) ?? seriesList[0];
+
+  const units = useMemo(
+    () =>
+      TEXTBOOK_UNITS.filter(
+        (u) => u.program === program && u.series === (activeSeriesMeta?.id ?? selectedSeries)
+      ),
+    [program, activeSeriesMeta, selectedSeries]
+  );
+
+  const handleAnswer = (unitId: string, optIdx: number, correctIdx: number) => {
+    setAnswers((prev) => ({ ...prev, [unitId]: optIdx }));
+    if (optIdx === correctIdx) {
+      onCompleteModule(unitId, 25);
+    } else {
+      setShakeUnitId(unitId);
+      window.setTimeout(() => setShakeUnitId(null), 400);
+      const unit = units.find((u) => u.id === unitId);
+      if (unit) {
+        onRecordMistakes?.([
+          {
+            program: unit.program,
+            source: `Buku Teks (${unit.levelTag})`,
+            prompt: unit.drill.question,
+            userAnswer: unit.drill.options[optIdx] ?? "-",
+            correctAnswer: unit.drill.options[correctIdx],
+            explanation: unit.drill.explanation,
+          },
+        ]);
+      }
+    }
+  };
+
+  return (
+    <div className="space-y-6 animate-fadeIn">
+      {/* Series Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        {seriesList.map((series) => {
+          const active = series.id === activeSeriesMeta?.id;
+          const seriesUnits = TEXTBOOK_UNITS.filter((u) => u.series === series.id);
+          const doneCount = seriesUnits.filter((u) => completedIds.has(u.id)).length;
+          return (
+            <button
+              key={series.id}
+              type="button"
+              onClick={() => setSelectedSeries(series.id)}
+              className={`text-left rounded-2xl p-4 border transition-all duration-200 hover:-translate-y-0.5 ${
+                active
+                  ? `bg-zinc-900 ${accentBorder} shadow-lg`
+                  : "bg-zinc-900/60 border-zinc-800 hover:border-zinc-600"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-300 truncate">
+                  {series.publisher}
+                </span>
+                <span className="text-[11px] font-mono text-zinc-400 flex items-center gap-1 shrink-0">
+                  {doneCount}/{seriesUnits.length}
+                  <BookOpen className={`w-3.5 h-3.5 ${active ? accentText : "text-zinc-500"}`} />
+                </span>
+              </div>
+              <h3 className={`font-bold text-sm mt-2.5 ${active ? accentText : "text-zinc-100"}`}>
+                {series.name}
+              </h3>
+              <p className="text-[11px] font-mono text-zinc-400 mt-0.5">{series.levels}</p>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Selected Series Banner */}
+      {activeSeriesMeta && (
+        <div className={`bg-zinc-900/80 border ${accentBorder} rounded-2xl p-5 animate-slideUp`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-lg font-bold">{activeSeriesMeta.name}</h3>
+              <p className="text-xs text-zinc-400 mt-0.5">{activeSeriesMeta.description}</p>
+            </div>
+            <span className="text-xs font-mono px-3 py-1 rounded-full bg-zinc-950 border border-zinc-800 text-zinc-300">
+              {units.filter((u) => completedIds.has(u.id)).length} / {units.length} Bab Selesai
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Lesson Units */}
+      <div className="space-y-4">
+        {units.map((unit) => {
+          const isDone = completedIds.has(unit.id);
+          const chosen = answers[unit.id];
+          const isCorrect = chosen === unit.drill.correct;
+          const isShaking = shakeUnitId === unit.id;
+
+          return (
+            <div
+              key={unit.id}
+              className={`bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4 transition-all animate-slideUp ${
+                isShaking ? "animate-shake border-rose-500/70" : ""
+              }`}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-mono px-2.5 py-0.5 rounded-full bg-zinc-800 text-zinc-200">
+                      {unit.volume}
+                    </span>
+                    <span className={`text-xs font-mono font-semibold ${accentText}`}>
+                      {unit.levelTag}
+                    </span>
+                    {isDone && (
+                      <span className="text-xs font-mono text-emerald-400 flex items-center gap-1 animate-scalePop">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Dikuasai (+25 XP)
+                      </span>
+                    )}
+                  </div>
+                  <h4 className="text-base font-bold mt-2">{unit.topic}</h4>
+                  <p className="text-xs text-zinc-400 mt-1">{unit.canDoOrFocus}</p>
+                </div>
+
+                {unit.vocabImport && (
+                  <button
+                    type="button"
+                    disabled={existingCharacters.has(unit.vocabImport.character)}
+                    onClick={() =>
+                      onImportToSrs({
+                        program: unit.program,
+                        level: unit.levelTag,
+                        character: unit.vocabImport!.character,
+                        reading: unit.vocabImport!.reading,
+                        meaning: unit.vocabImport!.meaning,
+                        example: `${unit.example} (${unit.meaning})`,
+                      })
+                    }
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0 transition ${
+                      existingCharacters.has(unit.vocabImport.character)
+                        ? "bg-emerald-950/60 text-emerald-400 border border-emerald-800/50"
+                        : `${accentBg} text-zinc-950 hover:opacity-90`
+                    }`}
+                  >
+                    {existingCharacters.has(unit.vocabImport.character) ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" /> {unit.vocabImport.character} di SRS
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="w-3.5 h-3.5" /> Simpan &ldquo;{unit.vocabImport.character}&rdquo; ke SRS
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+
+              {/* Patterns Pills */}
+              <div className="flex flex-wrap gap-2">
+                {unit.keyPatterns.map((pat) => (
+                  <span
+                    key={pat}
+                    className="text-xs font-mono px-2.5 py-1 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-200"
+                  >
+                    {pat}
+                  </span>
+                ))}
+              </div>
+
+              {/* Example Sentence */}
+              <div className="bg-zinc-950 border border-zinc-800/80 rounded-xl p-4 flex items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <p className="text-sm sm:text-base font-medium text-zinc-100">{unit.example}</p>
+                  <p className="text-xs font-mono text-amber-400">{unit.reading}</p>
+                  <p className="text-xs text-zinc-400">{unit.meaning}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onSpeak(unit.example, unit.program)}
+                  className="p-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-200 shrink-0 transition"
+                  title="Putar contoh kalimat"
+                >
+                  <Volume2 className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Unit Mini Drill */}
+              <div className="border-t border-zinc-800 pt-3.5 space-y-2.5">
+                <p className="text-xs font-semibold text-zinc-300">{unit.drill.question}</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {unit.drill.options.map((opt, optIdx) => {
+                    const selected = chosen === optIdx;
+                    let cls = "bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-zinc-600";
+                    if (selected) {
+                      cls = isCorrect
+                        ? "bg-emerald-950/50 border-emerald-500/70 text-emerald-200"
+                        : "bg-rose-950/50 border-rose-500/70 text-rose-200";
+                    }
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => handleAnswer(unit.id, optIdx, unit.drill.correct)}
+                        className={`px-3 py-2.5 rounded-xl border text-xs font-medium text-left flex items-center justify-between transition ${cls}`}
+                      >
+                        <span>{opt}</span>
+                        {selected &&
+                          (isCorrect ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                          ) : (
+                            <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                          ))}
+                      </button>
+                    );
+                  })}
+                </div>
+                {chosen !== undefined && (
+                  <p className="text-xs text-zinc-400 bg-zinc-950/70 border border-zinc-800 rounded-xl px-3 py-2 animate-fadeIn">
+                    <strong className="text-zinc-200">Penjelasan:</strong> {unit.drill.explanation}
+                  </p>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

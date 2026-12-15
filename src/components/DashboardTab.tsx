@@ -1,0 +1,352 @@
+import {
+  CheckCircle2,
+  ChevronRight,
+  Circle,
+  Clock,
+  GraduationCap,
+  Pause,
+  Play,
+  RotateCcw,
+  StickyNote,
+  Swords,
+  UserCheck,
+} from "lucide-react";
+import { DAILY_BLOCKS, DailyTarget, ProgramType } from "../data/curriculumData";
+import { useI18n } from "../i18n/I18nContext";
+import MascotBuddy, { MascotMood } from "./MascotBuddy";
+
+interface DashboardTabProps {
+  program: ProgramType;
+  month: number;
+  recommendedLevel: string;
+  target: DailyTarget;
+  checked: boolean[];
+  completedHours: number;
+  progress: number;
+  xp: number;
+  rankInfo: {
+    rank: string;
+    nextRank: string | null;
+    nextThreshold: number;
+    progressPct: number;
+  };
+  mascotMood: MascotMood;
+  equippedItems: string[];
+  points: number;
+  sessionsDone: number;
+  timerRunning: boolean;
+  mins: string;
+  secs: string;
+  studyNotes: string;
+  accentBg: string;
+  accentBorder: string;
+  accentText: string;
+  onChangeMonth: (m: number) => void;
+  onToggleBlock: (idx: number) => void;
+  onToggleTimer: () => void;
+  onResetTimer: () => void;
+  onChangeNotes: (notes: string) => void;
+  onNavigateTab: (tab: "teacher" | "modules" | "battle") => void;
+  onSpeak: (text: string, prog: ProgramType) => void;
+}
+
+export default function DashboardTab({
+  program,
+  month,
+  recommendedLevel,
+  target,
+  checked,
+  completedHours,
+  progress,
+  xp,
+  rankInfo,
+  mascotMood,
+  equippedItems,
+  points,
+  sessionsDone,
+  timerRunning,
+  mins,
+  secs,
+  studyNotes,
+  accentBg,
+  accentBorder,
+  accentText,
+  onChangeMonth,
+  onToggleBlock,
+  onToggleTimer,
+  onResetTimer,
+  onChangeNotes,
+  onNavigateTab,
+  onSpeak,
+}: DashboardTabProps) {
+  const { t } = useI18n();
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-fadeIn">
+      {/* Left Column: Target & Checklist */}
+      <div className="lg:col-span-2 space-y-6">
+        <section className={`bg-zinc-900/80 border ${accentBorder} rounded-2xl p-5 shadow-lg`}>
+          <div className="flex flex-wrap justify-between items-center gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs uppercase tracking-wider text-zinc-400 font-semibold">
+                  {t("activePhaseTarget")}
+                </span>
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-200">
+                  {t("targetLevelLabel")}: {recommendedLevel}
+                </span>
+              </div>
+              <h2 className={`text-xl font-bold mt-0.5 ${accentText}`}>{target.phase}</h2>
+            </div>
+            <select
+              value={month}
+              onChange={(e) => onChangeMonth(Number(e.target.value))}
+              className="bg-zinc-800 text-sm rounded-xl px-3.5 py-2 border border-zinc-700 focus:outline-none focus:border-zinc-500"
+            >
+              {Array.from({ length: program === "JLPT" ? 5 : 6 }, (_, i) => i + 1).map((m) => (
+                <option key={m} value={m}>
+                  {t("monthWord")} {m}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="mt-4 p-3.5 rounded-xl bg-zinc-950/70 border border-zinc-800/80">
+            <p className="font-mono text-sm text-zinc-100">
+              <span className="text-zinc-400">{t("quotaLabel")}:</span> {target.quota}
+            </p>
+            <p className="mt-1.5 text-sm text-zinc-300 leading-relaxed">
+              <span className="text-zinc-400">{t("focusLabel")}:</span> {target.focus}
+            </p>
+          </div>
+        </section>
+
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-400">
+              {t("dailyBlocksHeading")}
+            </h3>
+            <span className="text-xs font-mono text-zinc-400">
+              {completedHours} / 10 {t("hoursDoneLabel")}
+            </span>
+          </div>
+
+          {DAILY_BLOCKS.map((block, i) => {
+            const isDone = checked[i];
+            return (
+              <div
+                key={block.id}
+                onClick={() => onToggleBlock(i)}
+                className={`group flex items-center justify-between gap-4 p-4 rounded-xl border cursor-pointer transition ${
+                  isDone
+                    ? "bg-zinc-900/40 border-zinc-800/60 opacity-75"
+                    : "bg-zinc-900 border-zinc-800 hover:border-zinc-600"
+                }`}
+              >
+                <div className="flex items-center gap-3.5">
+                  {isDone ? (
+                    <CheckCircle2 className={`w-6 h-6 shrink-0 ${accentText}`} />
+                  ) : (
+                    <Circle className="w-6 h-6 shrink-0 text-zinc-600 group-hover:text-zinc-400" />
+                  )}
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-300">
+                        {block.time}
+                      </span>
+                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-zinc-800/70 text-zinc-400">
+                        {block.category}
+                      </span>
+                    </div>
+                    <p
+                      className={`mt-1 font-medium ${
+                        isDone ? "line-through text-zinc-500" : "text-zinc-100"
+                      }`}
+                    >
+                      {block.title}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="text-right shrink-0">
+                  <span className="text-xs font-mono text-zinc-400 block">
+                    {block.durationHours} {t("hourUnit")}
+                  </span>
+                  <span className="text-xs font-mono text-yellow-500/90">+{block.xp} XP</span>
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      </div>
+
+      {/* Right Column: Mascot Buddy, Progress, Quick Timer & Shortcuts */}
+      <div className="space-y-6">
+        <MascotBuddy
+          program={program}
+          mood={mascotMood}
+          equippedItems={equippedItems}
+          points={points}
+          accentBorder={accentBorder}
+          accentText={accentText}
+          onSpeakCheer={onSpeak}
+        />
+
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+          <div className="flex justify-between items-center mb-2">
+            <span className="text-sm font-medium text-zinc-300">{t("dailyProgress")}</span>
+            <span className={`text-lg font-bold font-mono ${accentText}`}>{progress}%</span>
+          </div>
+          <div className="w-full bg-zinc-800 h-3 rounded-full overflow-hidden">
+            <div
+              className={`${accentBg} h-full transition-all duration-500`}
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+          <p className="mt-3 text-xs text-zinc-400">
+            {progress === 100
+              ? t("targetReachedMsg")
+              : `${t("remainingHoursPrefix") ? `${t("remainingHoursPrefix")} ` : ""}${10 - completedHours} ${t("remainingHoursSuffix")}`}
+          </p>
+
+          <div className="mt-4 pt-4 border-t border-zinc-800/80 space-y-1.5">
+            <div className="flex justify-between items-center text-xs">
+              <span className="font-semibold text-yellow-400">{rankInfo.rank}</span>
+              <span className="font-mono text-zinc-400">
+                {rankInfo.nextRank ? `${xp} / ${rankInfo.nextThreshold} XP` : `${xp} XP (MAX)`}
+              </span>
+            </div>
+            <div className="w-full bg-zinc-800 h-2 rounded-full overflow-hidden">
+              <div
+                className="bg-yellow-400 h-full transition-all duration-500"
+                style={{ width: `${rankInfo.progressPct}%` }}
+              />
+            </div>
+            {rankInfo.nextRank && (
+              <p className="text-[11px] text-zinc-500">
+                {t("nextRankLabel")}: {rankInfo.nextRank}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-sm font-medium text-zinc-300 flex items-center gap-2">
+              <Clock className="w-4 h-4 text-amber-400" /> {t("quickFocus")}
+            </span>
+            <span className="text-xs font-mono text-zinc-400">
+              {t("sessionsLabel")}: {sessionsDone}
+            </span>
+          </div>
+          <div className="text-center py-4 bg-zinc-950 rounded-xl border border-zinc-800/80">
+            <div className="font-mono text-4xl font-bold tracking-wider text-amber-400">
+              {mins}:{secs}
+            </div>
+          </div>
+          <div className="mt-4 flex gap-2">
+            <button
+              type="button"
+              onClick={onToggleTimer}
+              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl font-semibold text-sm transition ${
+                timerRunning
+                  ? "bg-zinc-700 hover:bg-zinc-600 text-white"
+                  : `${accentBg} text-zinc-950 hover:opacity-90`
+              }`}
+            >
+              {timerRunning ? (
+                <>
+                  <Pause className="w-4 h-4" /> {t("pause")}
+                </>
+              ) : (
+                <>
+                  <Play className="w-4 h-4" /> {t("start")}
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={onResetTimer}
+              className="px-3 py-2.5 bg-zinc-800 hover:bg-zinc-700 rounded-xl text-zinc-300"
+              title={t("resetTimerTooltip")}
+            >
+              <RotateCcw className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        <div
+          onClick={() => onNavigateTab("teacher")}
+          className={`bg-zinc-900 border ${accentBorder} hover:border-zinc-500 rounded-2xl p-5 cursor-pointer transition group`}
+        >
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-zinc-800 text-zinc-200">
+                <UserCheck className={`w-5 h-5 ${accentText}`} />
+              </div>
+              <div>
+                <h4 className="font-semibold text-sm">
+                  {program === "JLPT" ? "Virtual Sensei (先生)" : "Virtual Lǎoshī (老师)"}
+                </h4>
+                <p className="text-xs text-zinc-400">{t("quickTeacherDesc")}</p>
+              </div>
+            </div>
+            <ChevronRight className="w-5 h-5 text-zinc-500 group-hover:translate-x-1 transition" />
+          </div>
+        </div>
+
+        <div
+          onClick={() => onNavigateTab("modules")}
+          className="bg-zinc-900 border border-zinc-800 hover:border-zinc-600 rounded-2xl p-5 cursor-pointer transition group"
+        >
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-zinc-800 text-zinc-200">
+                <GraduationCap className={`w-5 h-5 ${accentText}`} />
+              </div>
+              <div>
+                <h4 className="font-semibold text-sm">{t("quickModulesTitle")}</h4>
+                <p className="text-xs text-zinc-400">{t("quickModulesDesc")}</p>
+              </div>
+            </div>
+            <ChevronRight className="w-5 h-5 text-zinc-500 group-hover:translate-x-1 transition" />
+          </div>
+        </div>
+
+        <div
+          onClick={() => onNavigateTab("battle")}
+          className="bg-zinc-900 border border-zinc-800 hover:border-zinc-600 rounded-2xl p-5 cursor-pointer transition group"
+        >
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-zinc-800 text-zinc-200">
+                <Swords className={`w-5 h-5 ${accentText}`} />
+              </div>
+              <div>
+                <h4 className="font-semibold text-sm">{t("quickBattleTitle")}</h4>
+                <p className="text-xs text-zinc-400">{t("quickBattleDesc")}</p>
+              </div>
+            </div>
+            <ChevronRight className="w-5 h-5 text-zinc-500 group-hover:translate-x-1 transition" />
+          </div>
+        </div>
+
+        {/* Quick Study Notes */}
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium text-zinc-300 flex items-center gap-2">
+              <StickyNote className={`w-4 h-4 ${accentText}`} /> {t("studyNotesTitle")}
+            </span>
+            <span className="text-[11px] font-mono text-zinc-500">{t("autoSave")}</span>
+          </div>
+          <textarea
+            rows={4}
+            value={studyNotes}
+            onChange={(e) => onChangeNotes(e.target.value)}
+            placeholder={t("studyNotesPlaceholder")}
+            className="w-full bg-zinc-950 border border-zinc-800 rounded-xl p-3 text-xs text-zinc-200 leading-relaxed focus:outline-none focus:border-zinc-600 resize-y"
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

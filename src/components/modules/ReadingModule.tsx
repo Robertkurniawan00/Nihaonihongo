@@ -1,0 +1,259 @@
+import { useState, useMemo } from "react";
+import { Volume2, Eye, EyeOff, Check, X, CheckCircle2 } from "lucide-react";
+import { ProgramType } from "../../data/curriculumData";
+import { READING_PASSAGES } from "../../data/authenticModules";
+import type { MistakeEntry } from "../../utils/storage";
+
+interface ReadingModuleProps {
+  program: ProgramType;
+  accentBg: string;
+  accentBorder: string;
+  accentText: string;
+  completedIds: Set<string>;
+  onCompleteModule: (moduleId: string, xpReward: number) => void;
+  onRecordMistakes?: (mistakes: Omit<MistakeEntry, "id" | "recordedAt">[]) => void;
+  onSpeak: (text: string, prog: ProgramType) => void;
+}
+
+export default function ReadingModule({
+  program,
+  accentBg,
+  accentBorder,
+  accentText,
+  completedIds,
+  onCompleteModule,
+  onRecordMistakes,
+  onSpeak,
+}: ReadingModuleProps) {
+  const passages = useMemo(
+    () => READING_PASSAGES.filter((r) => r.program === program),
+    [program]
+  );
+
+  const [selectedId, setSelectedId] = useState<string>(passages[0]?.id ?? "");
+  const [showReadingAid, setShowReadingAid] = useState<boolean>(false);
+  const [showTranslation, setShowTranslation] = useState<boolean>(false);
+  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [checkedPassageIds, setCheckedPassageIds] = useState<Record<string, boolean>>({});
+
+  const activePassage =
+    passages.find((p) => p.id === selectedId) ?? passages[0];
+
+  if (!activePassage) {
+    return (
+      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-8 text-center text-sm text-zinc-400">
+        Belum ada bacaan untuk program ini.
+      </div>
+    );
+  }
+
+  const isChecked = Boolean(checkedPassageIds[activePassage.id]);
+  const isModuleCompleted = completedIds.has(activePassage.id);
+
+  const handleEvaluate = () => {
+    setCheckedPassageIds((prev) => ({ ...prev, [activePassage.id]: true }));
+    const wrongList: Omit<MistakeEntry, "id" | "recordedAt">[] = [];
+    let correctCount = 0;
+
+    activePassage.questions.forEach((q, idx) => {
+      const userChoice = answers[`${activePassage.id}-${idx}`];
+      if (userChoice === q.correct) {
+        correctCount += 1;
+      } else {
+        wrongList.push({
+          program: activePassage.program,
+          source: `Bacaan (${activePassage.level})`,
+          prompt: q.q,
+          userAnswer: userChoice !== undefined ? q.options[userChoice] : "(Belum dijawab)",
+          correctAnswer: q.options[q.correct],
+          explanation: q.explanation,
+        });
+      }
+    });
+
+    if (wrongList.length > 0) {
+      onRecordMistakes?.(wrongList);
+    }
+    if (correctCount === activePassage.questions.length) {
+      onCompleteModule(activePassage.id, correctCount * 30);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Passage Selector */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-zinc-900/70 border border-zinc-800 rounded-2xl px-4 py-3">
+        <div>
+          <h3 className="font-bold text-base">
+            Latihan Membaca Otentik ({program === "JLPT" ? "Dokkai" : "Yuedu"})
+          </h3>
+          <p className="text-xs text-zinc-400">
+            Baca teks tanpa terjemahan dulu, dengarkan audio narasi, lalu jawab soal pemahaman
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {passages.map((p) => {
+            const active = p.id === activePassage.id;
+            const done = completedIds.has(p.id);
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  setSelectedId(p.id);
+                  setShowReadingAid(false);
+                  setShowTranslation(false);
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${
+                  active
+                    ? `${accentBg} text-zinc-950`
+                    : "bg-zinc-950 border border-zinc-800 text-zinc-300 hover:border-zinc-600"
+                }`}
+              >
+                <span>{p.level}</span>
+                {done && <CheckCircle2 className="w-3.5 h-3.5" />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Passage Card */}
+      <div className={`bg-zinc-900 border ${accentBorder} rounded-2xl p-6 space-y-4`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-mono px-2.5 py-0.5 rounded-full bg-zinc-800 text-zinc-200">
+              {activePassage.level}
+            </span>
+            <h4 className="font-bold text-base">{activePassage.title}</h4>
+            {isModuleCompleted && (
+              <span className={`text-xs font-mono ${accentText}`}>• Lulus</span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onSpeak(activePassage.passage, program)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 ${accentBg} text-zinc-950 hover:opacity-90`}
+            >
+              <Volume2 className="w-3.5 h-3.5" /> Dengarkan Teks
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowReadingAid((v) => !v)}
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-zinc-950 border border-zinc-800 hover:border-zinc-600 text-zinc-300 flex items-center gap-1.5"
+            >
+              {showReadingAid ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              {program === "JLPT" ? "Romaji" : "Pinyin"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowTranslation((v) => !v)}
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-zinc-950 border border-zinc-800 hover:border-zinc-600 text-zinc-300"
+            >
+              {showTranslation ? "Sembunyikan Arti" : "Lihat Terjemahan"}
+            </button>
+          </div>
+        </div>
+
+        <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-5 text-base sm:text-lg leading-loose whitespace-pre-line font-medium text-zinc-100">
+          {activePassage.passage}
+        </div>
+
+        {showReadingAid && (
+          <div className="bg-zinc-950/70 border border-amber-500/30 rounded-xl p-4 text-xs font-mono text-amber-300 leading-relaxed">
+            {activePassage.readingAid}
+          </div>
+        )}
+
+        {showTranslation && (
+          <div className="bg-zinc-950/70 border border-zinc-800 rounded-xl p-4 text-sm text-zinc-300 leading-relaxed">
+            {activePassage.translation}
+          </div>
+        )}
+      </div>
+
+      {/* Comprehension Questions */}
+      <div className="space-y-4">
+        {activePassage.questions.map((q, qIdx) => {
+          const key = `${activePassage.id}-${qIdx}`;
+          const chosen = answers[key];
+          return (
+            <div key={key} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-3">
+              <h5 className="font-semibold text-sm">
+                {qIdx + 1}. {q.q}
+              </h5>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {q.options.map((opt, optIdx) => {
+                  const selected = chosen === optIdx;
+                  const isCorrectOpt = optIdx === q.correct;
+
+                  let cls = "border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-600";
+                  if (isChecked) {
+                    if (isCorrectOpt) {
+                      cls = "border-emerald-500/60 bg-emerald-950/40 text-emerald-200";
+                    } else if (selected) {
+                      cls = "border-rose-500/60 bg-rose-950/40 text-rose-200";
+                    }
+                  } else if (selected) {
+                    cls = `${accentBorder} bg-zinc-800 text-white`;
+                  }
+
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => {
+                        if (isChecked) return;
+                        setAnswers((prev) => ({ ...prev, [key]: optIdx }));
+                      }}
+                      className={`p-3 rounded-xl border text-left text-xs sm:text-sm font-medium flex items-center justify-between transition ${cls}`}
+                    >
+                      <span>{opt}</span>
+                      {isChecked && isCorrectOpt && <Check className="w-4 h-4 text-emerald-400 shrink-0" />}
+                      {isChecked && selected && !isCorrectOpt && <X className="w-4 h-4 text-rose-400 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {isChecked && (
+                <p className="text-xs text-zinc-300 bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2.5">
+                  <span className="font-semibold">Pembahasan:</span> {q.explanation}
+                </p>
+              )}
+            </div>
+          );
+        })}
+
+        <div className="flex gap-3">
+          <button
+            type="button"
+            disabled={isChecked}
+            onClick={handleEvaluate}
+            className={`flex-1 py-3 rounded-xl font-bold text-sm transition ${
+              isChecked
+                ? "bg-zinc-800 text-zinc-500 cursor-not-allowed"
+                : `${accentBg} text-zinc-950 hover:opacity-90`
+            }`}
+          >
+            {isChecked ? "Sudah Dievaluasi" : "Periksa Jawaban Bacaan"}
+          </button>
+          {isChecked && (
+            <button
+              type="button"
+              onClick={() => {
+                setCheckedPassageIds((prev) => ({ ...prev, [activePassage.id]: false }));
+              }}
+              className="px-5 py-3 rounded-xl font-bold text-sm bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
+            >
+              Coba Lagi
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

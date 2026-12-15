@@ -1,0 +1,1125 @@
+import { useState, useEffect, useCallback, useMemo, lazy, Suspense } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import {
+  Flame,
+  Trophy,
+  Clock,
+  BookOpen,
+  Layers,
+  BarChart3,
+  Radio,
+  FileText,
+  Swords,
+  GraduationCap,
+  Sparkles,
+  Coins,
+  UserCheck,
+} from "lucide-react";
+import {
+  DAILY_BLOCKS,
+  FALLBACK_TARGETS,
+  DailyTarget,
+  Flashcard,
+  ProgramType,
+  createInitialFlashcards,
+} from "./data/curriculumData";
+import { VocabularyItem } from "./data/listeningData";
+import { FORTUNE_GACHA_POOL, FortuneQuote, MASCOT_SHOP_ITEMS } from "./data/rewardsData";
+import { calculateSm2, getLocalDateISO, ReviewQuality } from "./utils/sm2";
+import { playCompletionChime } from "./utils/sound";
+import {
+  buildLast7DaysChart,
+  buildLast14DaysHeatmap,
+  computeStreak,
+  createDefaultPointsState,
+  getRecommendedLevelForMonth,
+  getXpRankProgress,
+  loadDailyState,
+  loadFlashcards,
+  loadHistory,
+  loadPointsState,
+  loadXp,
+  loadCompletedModules,
+  loadPreferences,
+  loadStudyNotes,
+  loadMistakes,
+  exportAllBackupJson,
+  importAllBackupJson,
+  resetAllLocalProgress,
+  saveCompletedModules,
+  saveDailyState,
+  saveFlashcards,
+  saveHistory,
+  saveMistakes,
+  savePointsState,
+  savePreferences,
+  saveStudyNotes,
+  saveXp,
+  DailyHistoryEntry,
+  MistakeEntry,
+  PointsState,
+} from "./utils/storage";
+import { I18nProvider } from "./i18n/I18nContext";
+import { TRANSLATIONS, type AppLang, type TranslationKey } from "./i18n/translations";
+import AppIcon from "./components/AppIcon";
+import DashboardTab from "./components/DashboardTab";
+import type { MascotMood } from "./components/MascotBuddy";
+import SparkleBurst from "./components/SparkleBurst";
+
+const VirtualTeacherTab = lazy(() => import("./components/VirtualTeacherTab"));
+const PracticeModulesTab = lazy(() => import("./components/PracticeModulesTab"));
+const SrsFlashcardTab = lazy(() => import("./components/SrsFlashcardTab"));
+const ListeningTab = lazy(() => import("./components/ListeningTab"));
+const MockTestTab = lazy(() => import("./components/MockTestTab"));
+const BattleDrillRPG = lazy(() => import("./components/BattleDrillRPG"));
+const PointsQuestsShopTab = lazy(() => import("./components/PointsQuestsShopTab"));
+const FocusTimerTab = lazy(() => import("./components/FocusTimerTab"));
+const AnalyticsTab = lazy(() => import("./components/AnalyticsTab"));
+
+type TabType =
+  | "dashboard"
+  | "teacher"
+  | "modules"
+  | "srs"
+  | "listening"
+  | "mocktest"
+  | "battle"
+  | "rewards"
+  | "timer"
+  | "analytics";
+
+export default function App() {
+  const todayStr = getLocalDateISO();
+  const initialPrefs = useMemo(() => loadPreferences(), []);
+
+  const [program, setProgram] = useState<ProgramType>(initialPrefs.program);
+  const [month, setMonth] = useState<number>(initialPrefs.month);
+  const [lang, setLang] = useState<AppLang>(initialPrefs.lang);
+  const [activeTab, setActiveTab] = useState<TabType>("dashboard");
+  const [target, setTarget] = useState<DailyTarget>(
+    FALLBACK_TARGETS[`${initialPrefs.program}-${initialPrefs.month}`] || FALLBACK_TARGETS["JLPT-1"]
+  );
+  const [isTauri, setIsTauri] = useState<boolean>(false);
+
+  const t = useCallback((key: TranslationKey) => TRANSLATIONS[lang][key], [lang]);
+
+  // Persisted Daily Checklist & Session Counter (auto-resets on a new calendar day)
+  const initialDaily = useMemo(() => loadDailyState(todayStr), [todayStr]);
+  const [checked, setChecked] = useState<boolean[]>(initialDaily.checked);
+  const [sessionsDone, setSessionsDone] = useState<number>(initialDaily.sessionsDone);
+  const [history, setHistory] = useState<Record<string, DailyHistoryEntry>>(() => loadHistory());
+
+  // Persisted XP, Points, Flashcards, Notes & Completed Modules
+  const [xp, setXp] = useState<number>(() => loadXp());
+  const [pointsState, setPointsState] = useState<PointsState>(() => loadPointsState(todayStr));
+  const [cards, setCards] = useState<Flashcard[]>(() => loadFlashcards(todayStr));
+  const [completedModuleIds, setCompletedModuleIds] = useState<string[]>(() =>
+    loadCompletedModules()
+  );
+  const [studyNotes, setStudyNotes] = useState<string>(() => loadStudyNotes());
+  const [mistakes, setMistakes] = useState<MistakeEntry[]>(() => loadMistakes());
+  const [xpToast, setXpToast] = useState<{ id: number; amount: number } | null>(null);
+  const [burstKey, setBurstKey] = useState<number>(0);
+  const [mascotCelebrate, setMascotCelebrate] = useState<boolean>(false);
+
+  // Focus Timer state
+  const [timerPreset, setTimerPreset] = useState<number>(25 * 60);
+  const [secondsLeft, setSecondsLeft] = useState<number>(25 * 60);
+  const [timerRunning, setTimerRunning] = useState<boolean>(false);
+  const [timerSoundEnabled, setTimerSoundEnabled] = useState<boolean>(
+    initialPrefs.timerSoundEnabled
+  );
+
+  // Audio Shadowing state
+  const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
+  const [speechRate, setSpeechRate] = useState<number>(initialPrefs.speechRate);
+  const [goServiceStatus, setGoServiceStatus] = useState<"unknown" | "online" | "offline">("unknown");
+  const [backupMessage, setBackupMessage] = useState<string | null>(null);
+
+  // Persist XP, daily state, and flashcards
+  useEffect(() => {
+    saveXp(xp);
+  }, [xp]);
+
+  useEffect(() => {
+    saveDailyState({ date: todayStr, checked, sessionsDone });
+  }, [todayStr, checked, sessionsDone]);
+
+  useEffect(() => {
+    saveFlashcards(cards);
+  }, [cards]);
+
+  useEffect(() => {
+    saveCompletedModules(completedModuleIds);
+  }, [completedModuleIds]);
+
+  useEffect(() => {
+    saveStudyNotes(studyNotes);
+  }, [studyNotes]);
+
+  useEffect(() => {
+    savePointsState(pointsState);
+  }, [pointsState]);
+
+  useEffect(() => {
+    saveMistakes(mistakes);
+  }, [mistakes]);
+
+  useEffect(() => {
+    savePreferences({ program, month, speechRate, timerSoundEnabled, lang });
+  }, [program, month, speechRate, timerSoundEnabled, lang]);
+
+  // Two-way Tauri SQLite hydration on startup (graceful fallback in Web Mode)
+  useEffect(() => {
+    let active = true;
+
+    invoke<Array<{ log_date: string; program: string; total_minutes: number }>>("get_weekly_logs")
+      .then((logs) => {
+        if (!active || !Array.isArray(logs) || logs.length === 0) return;
+        setHistory((prev) => {
+          let changed = false;
+          const next = { ...prev };
+          logs.forEach((row) => {
+            if (!row.log_date || next[row.log_date]) return;
+            const prog: ProgramType = row.program === "HSK" ? "HSK" : "JLPT";
+            next[row.log_date] = {
+              hours: Number((row.total_minutes / 60).toFixed(1)),
+              program: prog,
+              blocksDone: Math.min(5, Math.max(0, Math.round(row.total_minutes / 120))),
+            };
+            changed = true;
+          });
+          if (changed) saveHistory(next);
+          return changed ? next : prev;
+        });
+      })
+      .catch(() => {
+        // Web preview fallback
+      });
+
+    invoke<
+      Array<{
+        id: number;
+        program: string;
+        level: string;
+        character: string;
+        reading: string;
+        meaning: string;
+        example: string;
+        ease_factor: number;
+        interval_days: number;
+        repetitions: number;
+      }>
+    >("get_flashcards")
+      .then((dbCards) => {
+        if (!active || !Array.isArray(dbCards) || dbCards.length === 0) return;
+        setCards((prev) => {
+          const existingKeys = new Set(prev.map((c) => `${c.program}:${c.character}`));
+          let maxId = prev.reduce((m, c) => Math.max(m, c.id), 0);
+          const additions: Flashcard[] = [];
+          dbCards.forEach((c) => {
+            const prog: ProgramType = c.program === "HSK" ? "HSK" : "JLPT";
+            const key = `${prog}:${c.character}`;
+            if (!existingKeys.has(key)) {
+              existingKeys.add(key);
+              maxId += 1;
+              additions.push({
+                id: maxId,
+                program: prog,
+                level: c.level,
+                character: c.character,
+                reading: c.reading,
+                meaning: c.meaning,
+                example: c.example,
+                easeFactor: c.ease_factor || 2.5,
+                intervalDays: c.interval_days || 1,
+                repetitions: c.repetitions || 0,
+                nextReview: todayStr,
+                isCustom: true,
+              });
+            }
+          });
+          return additions.length > 0 ? [...prev, ...additions] : prev;
+        });
+      })
+      .catch(() => {
+        // Web preview fallback
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [todayStr]);
+
+  // Fetch phase target from Tauri Rust backend with graceful web fallback
+  useEffect(() => {
+    const key = `${program}-${month}`;
+    invoke<DailyTarget>("get_phase_target", { program, month })
+      .then((res) => {
+        setTarget(res);
+        setIsTauri(true);
+      })
+      .catch(() => {
+        setTarget(
+          FALLBACK_TARGETS[key] || {
+            phase: `${program} - Bulan ${month}`,
+            quota: "Ikuti kuota intensif harian",
+            focus: "Drilling buku teks, membaca teks asli, dan shadowing audio.",
+          }
+        );
+        setIsTauri(false);
+      });
+  }, [program, month]);
+
+  // Countdown tick (pure updater; completion handled separately so StrictMode never double-awards)
+  useEffect(() => {
+    if (!timerRunning) return;
+    const id = window.setInterval(() => {
+      setSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [timerRunning]);
+
+  const triggerCelebrate = useCallback(() => {
+    setBurstKey((k) => k + 1);
+    setMascotCelebrate(true);
+    window.setTimeout(() => setMascotCelebrate(false), 1200);
+  }, []);
+
+  const awardXp = useCallback((amount: number) => {
+    setXp((x) => Math.max(0, x + amount));
+    if (amount > 0) {
+      setPointsState((prev) => ({
+        ...prev,
+        points: prev.points + amount,
+        pointLog:
+          amount >= 15
+            ? [
+                {
+                  id: `${Date.now()}-${Math.random()}`,
+                  label: "Aktivitas Belajar & Latihan",
+                  delta: amount,
+                  timestamp: todayStr,
+                },
+                ...prev.pointLog,
+              ].slice(0, 30)
+            : prev.pointLog,
+      }));
+      const id = Date.now();
+      setXpToast({ id, amount });
+      if (amount >= 20) {
+        triggerCelebrate();
+      }
+      window.setTimeout(() => {
+        setXpToast((curr) => (curr?.id === id ? null : curr));
+      }, 2200);
+    }
+  }, [todayStr, triggerCelebrate]);
+
+  useEffect(() => {
+    if (timerRunning && secondsLeft === 0) {
+      setTimerRunning(false);
+      setSessionsDone((s) => s + 1);
+      awardXp(100);
+      if (timerSoundEnabled) {
+        playCompletionChime();
+      }
+      const focusHours = timerPreset / 3600;
+      const checkedHours = checked.reduce(
+        (acc, val, i) => (val ? acc + DAILY_BLOCKS[i].durationHours : acc),
+        0
+      );
+      setHistory((prev) => {
+        const currentHours = Math.max(checkedHours, prev[todayStr]?.hours ?? 0);
+        const updatedHours = Math.min(14, Number((currentHours + focusHours).toFixed(1)));
+        const next = {
+          ...prev,
+          [todayStr]: {
+            hours: updatedHours,
+            program,
+            blocksDone: checked.filter(Boolean).length,
+          },
+        };
+        saveHistory(next);
+        invoke("save_daily_progress", {
+          date: todayStr,
+          program,
+          minutes: Math.round(updatedHours * 60),
+        }).catch(() => {});
+        return next;
+      });
+    }
+  }, [timerRunning, secondsLeft, timerSoundEnabled, awardXp, timerPreset, checked, todayStr, program]);
+
+  // Live countdown in window/tab title while Deep Work timer is running
+  useEffect(() => {
+    if (timerRunning) {
+      const m = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
+      const s = String(secondsLeft % 60).padStart(2, "0");
+      document.title = `[${m}:${s}] NihaoNihongo`;
+    } else {
+      document.title = "NihaoNihongo - JLPT & HSK";
+    }
+    return () => {
+      document.title = "NihaoNihongo - JLPT & HSK";
+    };
+  }, [timerRunning, secondsLeft]);
+
+  // Cancel speech synthesis cleanly on unmount
+  useEffect(() => {
+    return () => {
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  const completedHours = checked.reduce(
+    (acc, val, i) => (val ? acc + DAILY_BLOCKS[i].durationHours : acc),
+    0
+  );
+  const todayLoggedHours = Math.max(completedHours, history[todayStr]?.hours ?? 0);
+  const progress = Math.round((completedHours / 10) * 100);
+  const streak = useMemo(
+    () => computeStreak(history, todayLoggedHours, todayStr),
+    [history, todayLoggedHours, todayStr]
+  );
+  const weeklyChart = useMemo(
+    () => buildLast7DaysChart(history, todayLoggedHours, todayStr, lang),
+    [history, todayLoggedHours, todayStr, lang]
+  );
+  const heatmap14 = useMemo(
+    () => buildLast14DaysHeatmap(history, todayLoggedHours, todayStr),
+    [history, todayLoggedHours, todayStr]
+  );
+  const rankInfo = useMemo(() => getXpRankProgress(xp), [xp]);
+  const recommendedLevel = useMemo(
+    () => getRecommendedLevelForMonth(program, month),
+    [program, month]
+  );
+  const weeklyTotalHours = useMemo(
+    () => weeklyChart.reduce((sum, point) => sum + point.hours, 0),
+    [weeklyChart]
+  );
+
+  const toggleBlock = (idx: number) => {
+    const updated = [...checked];
+    updated[idx] = !updated[idx];
+    setChecked(updated);
+
+    const blockXp = DAILY_BLOCKS[idx].xp;
+    if (updated[idx]) {
+      awardXp(blockXp);
+    } else {
+      setXp((prev) => Math.max(0, prev - blockXp));
+    }
+
+    const newHours = updated.reduce(
+      (acc, val, i) => (val ? acc + DAILY_BLOCKS[i].durationHours : acc),
+      0
+    );
+    const blocksDone = updated.filter(Boolean).length;
+
+    setHistory((prev) => {
+      const next = {
+        ...prev,
+        [todayStr]: { hours: newHours, program, blocksDone },
+      };
+      saveHistory(next);
+      return next;
+    });
+
+    const minutes = Math.round(newHours * 60);
+    invoke("save_daily_progress", { date: todayStr, program, minutes }).catch(() => {
+      // Web preview fallback
+    });
+  };
+
+  const handleToggleTimer = () => {
+    if (timerRunning) {
+      setTimerRunning(false);
+    } else {
+      if (secondsLeft <= 0) {
+        setSecondsLeft(timerPreset);
+      }
+      setTimerRunning(true);
+    }
+  };
+
+  const handleResetTimer = (presetSec: number = timerPreset) => {
+    setTimerRunning(false);
+    setTimerPreset(presetSec);
+    setSecondsLeft(presetSec);
+  };
+
+  const handleRateCard = (cardId: number, quality: ReviewQuality) => {
+    setCards((prev) =>
+      prev.map((c) => {
+        if (c.id !== cardId) return c;
+        const result = calculateSm2(quality, c, todayStr);
+        return {
+          ...c,
+          easeFactor: result.easeFactor,
+          intervalDays: result.intervalDays,
+          repetitions: result.repetitions,
+          nextReview: result.nextReview,
+        };
+      })
+    );
+    awardXp(quality === "again" ? 5 : 25);
+  };
+
+  const handleAddCard = (
+    card: Omit<Flashcard, "id" | "easeFactor" | "intervalDays" | "repetitions" | "nextReview">
+  ) => {
+    setCards((prev) => {
+      const nextId = prev.reduce((maxId, c) => Math.max(maxId, c.id), 0) + 1;
+      return [
+        ...prev,
+        {
+          ...card,
+          id: nextId,
+          easeFactor: 2.5,
+          intervalDays: 1,
+          repetitions: 0,
+          nextReview: todayStr,
+        },
+      ];
+    });
+    awardXp(10);
+  };
+
+  const handleDeleteCard = (cardId: number) => {
+    setCards((prev) => prev.filter((c) => c.id !== cardId));
+  };
+
+  const handleResetDeck = () => {
+    setCards(createInitialFlashcards(todayStr));
+  };
+
+  const speakText = useCallback(
+    (text: string, prog: ProgramType, trackId?: string) => {
+      if (!("speechSynthesis" in window)) {
+        return;
+      }
+      if (trackId && playingAudioId === trackId) {
+        window.speechSynthesis.cancel();
+        setPlayingAudioId(null);
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = prog === "JLPT" ? "ja-JP" : "zh-CN";
+      utterance.rate = speechRate;
+      if (trackId) {
+        utterance.onstart = () => setPlayingAudioId(trackId);
+        utterance.onend = () => setPlayingAudioId(null);
+        utterance.onerror = () => setPlayingAudioId(null);
+      }
+      window.speechSynthesis.speak(utterance);
+    },
+    [playingAudioId, speechRate]
+  );
+
+  const handleTogglePlayTrack = (track: VocabularyItem) => {
+    speakText(track.audioText, track.program, track.id);
+  };
+
+  const handleCheckGoService = async () => {
+    try {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 1500);
+      const res = await fetch("http://localhost:8080/health", { signal: controller.signal });
+      window.clearTimeout(timeout);
+      setGoServiceStatus(res.ok ? "online" : "offline");
+    } catch {
+      setGoServiceStatus("offline");
+    }
+  };
+
+  const handleResetAll = () => {
+    resetAllLocalProgress(todayStr);
+    setChecked(Array(DAILY_BLOCKS.length).fill(false));
+    setSessionsDone(0);
+    setHistory({});
+    setXp(0);
+    setPointsState(createDefaultPointsState(todayStr));
+    setCompletedModuleIds([]);
+    setStudyNotes("");
+    setMistakes([]);
+    setCards(createInitialFlashcards(todayStr));
+  };
+
+  const handleRecordMistakes = useCallback(
+    (items: Omit<MistakeEntry, "id" | "recordedAt">[]) => {
+      if (items.length === 0) return;
+      setMistakes((prev) => {
+        const existingPrompts = new Set(prev.map((m) => `${m.program}:${m.prompt}`));
+        const additions: MistakeEntry[] = [];
+        items.forEach((it, idx) => {
+          if (!existingPrompts.has(`${it.program}:${it.prompt}`)) {
+            additions.push({
+              ...it,
+              id: `${Date.now()}-${idx}`,
+              recordedAt: todayStr,
+            });
+          }
+        });
+        return [...additions, ...prev].slice(0, 25);
+      });
+    },
+    [todayStr]
+  );
+
+  const handleResolveMistake = useCallback((mistakeId: string) => {
+    setMistakes((prev) => prev.filter((m) => m.id !== mistakeId));
+  }, []);
+
+  const handleClearAllMistakes = useCallback(() => {
+    setMistakes((prev) => prev.filter((m) => m.program !== program));
+  }, [program]);
+
+  const handleClaimQuest = (questId: string, reward: number, label: string) => {
+    setPointsState((prev) => {
+      if (prev.claimedQuests.includes(questId)) return prev;
+      return {
+        ...prev,
+        points: prev.points + reward,
+        claimedQuestsDate: todayStr,
+        claimedQuests: [...prev.claimedQuests, questId],
+        pointLog: [
+          { id: `${Date.now()}`, label, delta: reward, timestamp: todayStr },
+          ...prev.pointLog,
+        ].slice(0, 30),
+      };
+    });
+    triggerCelebrate();
+  };
+
+  const handleBuyOrToggleItem = (itemId: string) => {
+    const item = MASCOT_SHOP_ITEMS.find((x) => x.id === itemId);
+    if (!item) return;
+
+    setPointsState((prev) => {
+      const alreadyUnlocked = prev.unlockedItems.includes(itemId);
+      if (alreadyUnlocked) {
+        const isEquipped = prev.equippedItems.includes(itemId);
+        return {
+          ...prev,
+          equippedItems: isEquipped
+            ? prev.equippedItems.filter((id) => id !== itemId)
+            : [...prev.equippedItems, itemId],
+        };
+      }
+      if (prev.points < item.cost) return prev;
+      return {
+        ...prev,
+        points: prev.points - item.cost,
+        unlockedItems: [...prev.unlockedItems, itemId],
+        equippedItems: [...prev.equippedItems, itemId],
+        pointLog: [
+          {
+            id: `${Date.now()}`,
+            label: `Beli: ${item.name}`,
+            delta: -item.cost,
+            timestamp: todayStr,
+          },
+          ...prev.pointLog,
+        ].slice(0, 30),
+      };
+    });
+    triggerCelebrate();
+  };
+
+  const handleSpinFortune = (): FortuneQuote | null => {
+    if (pointsState.points < 50) return null;
+    const picked = FORTUNE_GACHA_POOL[Math.floor(Math.random() * FORTUNE_GACHA_POOL.length)];
+    setPointsState((prev) => {
+      if (prev.points < 50) return prev;
+      return {
+        ...prev,
+        points: prev.points - 50,
+        pointLog: [
+          {
+            id: `${Date.now()}`,
+            label: `Gacha Omikuji (${picked.japaneseOrChinese})`,
+            delta: -50,
+            timestamp: todayStr,
+          },
+          ...prev.pointLog,
+        ].slice(0, 30),
+      };
+    });
+    triggerCelebrate();
+    return picked;
+  };
+
+  const handleCompleteModule = useCallback((moduleId: string, xpReward: number) => {
+    setCompletedModuleIds((prev) => {
+      if (prev.includes(moduleId)) return prev;
+      awardXp(xpReward);
+      return [...prev, moduleId];
+    });
+  }, [awardXp]);
+
+  const handleImportToSrs = (item: {
+    program: ProgramType;
+    level: string;
+    character: string;
+    reading: string;
+    meaning: string;
+    example: string;
+  }) => {
+    const exists = cards.some(
+      (c) => c.program === item.program && c.character === item.character
+    );
+    if (exists) return;
+    handleAddCard({ ...item, isCustom: true });
+    invoke("save_flashcard", {
+      program: item.program,
+      level: item.level,
+      character: item.character,
+      reading: item.reading,
+      meaning: item.meaning,
+      example: item.example,
+    }).catch(() => {
+      // Web mode fallback
+    });
+  };
+
+  const handleImportCards = (
+    imported: Omit<Flashcard, "id" | "easeFactor" | "intervalDays" | "repetitions" | "nextReview">[]
+  ): number => {
+    let addedCount = 0;
+    setCards((prev) => {
+      const existingSet = new Set(prev.map((c) => `${c.program}:${c.character}`));
+      let maxId = prev.reduce((m, c) => Math.max(m, c.id), 0);
+      const next = [...prev];
+      imported.forEach((item) => {
+        const key = `${item.program}:${item.character}`;
+        if (!existingSet.has(key)) {
+          existingSet.add(key);
+          maxId += 1;
+          addedCount += 1;
+          next.push({
+            ...item,
+            id: maxId,
+            easeFactor: 2.5,
+            intervalDays: 1,
+            repetitions: 0,
+            nextReview: todayStr,
+          });
+        }
+      });
+      return next;
+    });
+    if (addedCount > 0) awardXp(addedCount * 5);
+    return addedCount;
+  };
+
+  const handleExportBackup = () => {
+    const json = exportAllBackupJson(todayStr);
+    const blob = new Blob([json], { type: "application/json;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `nihaonihongo_backup_${todayStr}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setBackupMessage(t("backupDownloaded"));
+  };
+
+  const handleImportBackupFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const raw = await file.text();
+      const restored = importAllBackupJson(raw);
+      setXp(restored.xp);
+      setHistory(restored.history);
+      setCards(restored.cards);
+      setCompletedModuleIds(restored.completedModules);
+      setStudyNotes(restored.studyNotes ?? "");
+      if (restored.pointsState) {
+        setPointsState(restored.pointsState);
+      }
+      if (restored.mistakes) {
+        setMistakes(restored.mistakes);
+      }
+      if (restored.dailyState.date === todayStr) {
+        setChecked(restored.dailyState.checked);
+        setSessionsDone(restored.dailyState.sessionsDone);
+      }
+      setBackupMessage(t("backupRestored"));
+    } catch {
+      setBackupMessage(t("backupInvalid"));
+    } finally {
+      e.target.value = "";
+    }
+  };
+
+  const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
+  const secs = String(secondsLeft % 60).padStart(2, "0");
+
+  const accentBg = program === "JLPT" ? "bg-emerald-500" : "bg-amber-500";
+  const accentText = program === "JLPT" ? "text-emerald-400" : "text-amber-400";
+  const accentBorder = program === "JLPT" ? "border-emerald-500/40" : "border-amber-500/40";
+  const mascotMood: MascotMood = mascotCelebrate
+    ? "celebrate"
+    : timerRunning
+    ? "focused"
+    : "idle";
+
+  return (
+    <I18nProvider lang={lang} onChangeLang={setLang}>
+      <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
+        <SparkleBurst burstKey={burstKey} />
+        {xpToast && (
+          <div
+            key={xpToast.id}
+            className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-2xl bg-zinc-900 border border-yellow-500/60 shadow-2xl text-yellow-300 font-mono text-sm font-bold flex items-center gap-2 animate-bounceJoy"
+          >
+            <Sparkles className="w-4 h-4 text-yellow-400" /> +{xpToast.amount} XP &amp; 🪙{" "}
+            {t("xpToastSuffix")}
+          </div>
+        )}
+
+        {/* Top Header */}
+        <header className="border-b border-zinc-800/80 bg-zinc-900/60 backdrop-blur-md sticky top-0 z-20">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <AppIcon program={program} size={42} />
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-lg sm:text-xl font-bold tracking-tight">
+                    {t("appTitle")}
+                  </h1>
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-zinc-800 border border-zinc-700 text-zinc-300 font-mono">
+                    {isTauri ? t("tauriSqlite") : t("webMode")}
+                  </span>
+                </div>
+                <p className="text-xs text-zinc-400">
+                  {t("appSubtitlePrefix")} • {rankInfo.rank}
+                </p>
+              </div>
+            </div>
+
+            {/* Stats, Language Switcher & Program Switcher */}
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <div className="flex items-center gap-3 bg-zinc-900 border border-zinc-800 px-3 py-1.5 rounded-xl text-xs font-mono">
+                <span className="flex items-center gap-1 text-orange-400 font-semibold">
+                  <Flame className="w-4 h-4" /> {streak}
+                  {t("streakSuffix")}
+                </span>
+                <span className="text-zinc-700">|</span>
+                <span className="flex items-center gap-1 text-yellow-400 font-semibold">
+                  <Trophy className="w-4 h-4" /> {xp} XP
+                </span>
+                <span className="text-zinc-700">|</span>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("rewards")}
+                  className="flex items-center gap-1 text-amber-300 hover:text-amber-200 font-semibold transition"
+                  title={t("openShopTooltip")}
+                >
+                  <Coins className="w-4 h-4 text-amber-400" /> {pointsState.points}{" "}
+                  {t("pointsUnit")}
+                </button>
+              </div>
+
+              {/* Language Switcher (ID / EN) */}
+              <div
+                className="flex bg-zinc-900 p-1 rounded-xl border border-zinc-800"
+                role="group"
+                aria-label="Language switcher"
+              >
+                <button
+                  type="button"
+                  onClick={() => setLang("id")}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold transition ${
+                    lang === "id"
+                      ? "bg-zinc-700 text-white shadow"
+                      : "text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  ID
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLang("en")}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold transition ${
+                    lang === "en"
+                      ? "bg-zinc-700 text-white shadow"
+                      : "text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  EN
+                </button>
+              </div>
+
+              <div className="flex bg-zinc-900 p-1 rounded-xl border border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProgram("JLPT");
+                    setMonth(1);
+                  }}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                    program === "JLPT"
+                      ? "bg-emerald-600 text-white shadow"
+                      : "text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  {t("jlptBtn")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProgram("HSK");
+                    setMonth(1);
+                  }}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                    program === "HSK"
+                      ? "bg-amber-600 text-white shadow"
+                      : "text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  {t("hskBtn")}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Navigation Tabs */}
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 flex gap-1 overflow-x-auto">
+            {[
+              { id: "dashboard", label: t("tabDashboard"), icon: BookOpen },
+              { id: "teacher", label: t("tabTeacher"), icon: UserCheck },
+              { id: "modules", label: t("tabModules"), icon: GraduationCap },
+              { id: "srs", label: t("tabSrs"), icon: Layers },
+              { id: "listening", label: t("tabListening"), icon: Radio },
+              { id: "mocktest", label: t("tabMocktest"), icon: FileText },
+              { id: "battle", label: t("tabBattle"), icon: Swords },
+              { id: "rewards", label: t("tabRewards"), icon: Coins },
+              { id: "timer", label: t("tabTimer"), icon: Clock },
+              { id: "analytics", label: t("tabAnalytics"), icon: BarChart3 },
+            ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id as TabType)}
+                className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition whitespace-nowrap ${
+                  active
+                    ? `${accentText} ${
+                        program === "JLPT" ? "border-emerald-500" : "border-amber-500"
+                      }`
+                    : "border-transparent text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6">
+        {activeTab === "dashboard" && (
+          <DashboardTab
+            program={program}
+            month={month}
+            recommendedLevel={recommendedLevel}
+            target={target}
+            checked={checked}
+            completedHours={completedHours}
+            progress={progress}
+            xp={xp}
+            rankInfo={rankInfo}
+            mascotMood={mascotMood}
+            equippedItems={pointsState.equippedItems}
+            points={pointsState.points}
+            sessionsDone={sessionsDone}
+            timerRunning={timerRunning}
+            mins={mins}
+            secs={secs}
+            studyNotes={studyNotes}
+            accentBg={accentBg}
+            accentBorder={accentBorder}
+            accentText={accentText}
+            onChangeMonth={setMonth}
+            onToggleBlock={toggleBlock}
+            onToggleTimer={handleToggleTimer}
+            onResetTimer={() => handleResetTimer(timerPreset)}
+            onChangeNotes={setStudyNotes}
+            onNavigateTab={(tab) => setActiveTab(tab)}
+            onSpeak={(txt, prog) => speakText(txt, prog)}
+          />
+        )}
+
+        <Suspense
+          fallback={
+            <div className="bg-zinc-900/70 border border-zinc-800 rounded-2xl p-10 text-center text-sm font-mono text-zinc-400 animate-pulse">
+              {t("loadingModule")}
+            </div>
+          }
+        >
+          {activeTab === "teacher" && (
+            <VirtualTeacherTab
+              key={`teacher-${program}`}
+              program={program}
+              month={month}
+              recommendedLevel={recommendedLevel}
+              cards={cards}
+              checkedBlocks={checked}
+              completedModuleIds={completedModuleIds}
+              mistakes={mistakes}
+              accentBg={accentBg}
+              accentBorder={accentBorder}
+              accentText={accentText}
+              onCompleteModule={handleCompleteModule}
+              onResolveMistake={handleResolveMistake}
+              onClearAllMistakes={handleClearAllMistakes}
+              onNavigateTab={(tab) => setActiveTab(tab)}
+              onSpeak={(txt, prog) => speakText(txt, prog)}
+            />
+          )}
+
+          {activeTab === "modules" && (
+            <PracticeModulesTab
+              key={`modules-${program}`}
+              program={program}
+              recommendedLevel={recommendedLevel}
+              cards={cards}
+              completedModuleIds={completedModuleIds}
+              accentBg={accentBg}
+              accentBorder={accentBorder}
+              accentText={accentText}
+              onCompleteModule={handleCompleteModule}
+              onImportToSrs={handleImportToSrs}
+              onRecordMistakes={handleRecordMistakes}
+              onSpeak={(txt, prog) => speakText(txt, prog)}
+              onAwardXp={awardXp}
+            />
+          )}
+
+          {activeTab === "srs" && (
+            <SrsFlashcardTab
+              key={`srs-${program}`}
+              program={program}
+              recommendedLevel={recommendedLevel}
+              cards={cards}
+              accentBg={accentBg}
+              accentBorder={accentBorder}
+              accentText={accentText}
+              onRateCard={handleRateCard}
+              onAddCard={handleAddCard}
+              onImportCards={handleImportCards}
+              onDeleteCard={handleDeleteCard}
+              onResetDeck={handleResetDeck}
+              onSpeak={(txt, prog) => speakText(txt, prog)}
+            />
+          )}
+
+          {activeTab === "listening" && (
+            <ListeningTab
+              key={`listening-${program}`}
+              program={program}
+              accentBg={accentBg}
+              accentBorder={accentBorder}
+              playingAudioId={playingAudioId}
+              speechRate={speechRate}
+              onChangeSpeechRate={setSpeechRate}
+              onTogglePlay={handleTogglePlayTrack}
+              goServiceStatus={goServiceStatus}
+              onCheckGoService={handleCheckGoService}
+              onAwardXp={awardXp}
+            />
+          )}
+
+          {activeTab === "mocktest" && (
+            <MockTestTab
+              key={`mock-${program}`}
+              program={program}
+              recommendedLevel={recommendedLevel}
+              accentBg={accentBg}
+              accentBorder={accentBorder}
+              onAwardXp={awardXp}
+              onRecordMistakes={handleRecordMistakes}
+            />
+          )}
+
+          {activeTab === "battle" && (
+            <BattleDrillRPG
+              key={`battle-${program}`}
+              program={program}
+              accentBg={accentBg}
+              accentBorder={accentBorder}
+              accentText={accentText}
+              onAwardXp={awardXp}
+              onRecordMistakes={handleRecordMistakes}
+              onSpeak={(txt, prog) => speakText(txt, prog)}
+            />
+          )}
+
+          {activeTab === "rewards" && (
+            <PointsQuestsShopTab
+              program={program}
+              pointsState={pointsState}
+              blocksDoneToday={checked.filter(Boolean).length}
+              sessionsDoneToday={sessionsDone}
+              completedModulesCount={completedModuleIds.length}
+              accentBg={accentBg}
+              accentBorder={accentBorder}
+              accentText={accentText}
+              onClaimQuest={handleClaimQuest}
+              onBuyOrToggleItem={handleBuyOrToggleItem}
+              onSpinFortune={handleSpinFortune}
+              onSpeak={(txt, prog) => speakText(txt, prog)}
+            />
+          )}
+
+          {activeTab === "timer" && (
+            <FocusTimerTab
+              mins={mins}
+              secs={secs}
+              sessionsDone={sessionsDone}
+              timerPreset={timerPreset}
+              timerRunning={timerRunning}
+              timerSoundEnabled={timerSoundEnabled}
+              accentBg={accentBg}
+              accentBorder={accentBorder}
+              onToggleSound={() => setTimerSoundEnabled((s) => !s)}
+              onSelectPreset={handleResetTimer}
+              onToggleTimer={handleToggleTimer}
+              onResetTimer={() => handleResetTimer(timerPreset)}
+            />
+          )}
+
+          {activeTab === "analytics" && (
+            <AnalyticsTab
+              program={program}
+              todayStr={todayStr}
+              weeklyChart={weeklyChart}
+              weeklyTotalHours={weeklyTotalHours}
+              heatmap14={heatmap14}
+              isTauri={isTauri}
+              goServiceStatus={goServiceStatus}
+              backupMessage={backupMessage}
+              accentBg={accentBg}
+              accentText={accentText}
+              onExportBackup={handleExportBackup}
+              onImportBackupFile={handleImportBackupFile}
+              onResetAll={handleResetAll}
+            />
+          )}
+        </Suspense>
+      </main>
+      </div>
+    </I18nProvider>
+  );
+}

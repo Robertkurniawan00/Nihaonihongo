@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="nnBg" x1="36" y1="24" x2="476" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#18181b" />
+      <stop offset="55%" stop-color="#0b0e14" />
+      <stop offset="100%" stop-color="#05070c" />
+    </linearGradient>
+    <linearGradient id="nnAmber" x1="128" y1="136" x2="248" y2="376" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fde68a" />
+      <stop offset="55%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#d97706" />
+    </linearGradient>
+    <linearGradient id="nnEmerald" x1="264" y1="136" x2="384" y2="376" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6ee7b7" />
+      <stop offset="55%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+    <linearGradient id="nnBridge" x1="168" y1="168" x2="344" y2="344" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fbbf24" />
+      <stop offset="50%" stop-color="#f8fafc" />
+      <stop offset="100%" stop-color="#34d399" />
+    </linearGradient>
+    <linearGradient id="nnRim" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.48" />
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0.48" />
+    </linearGradient>
+  </defs>
+
+  <!-- Obsidian Squircle -->
+  <rect x="20" y="20" width="472" height="472" rx="112" fill="url(#nnBg)" />
+  <rect x="20" y="20" width="472" height="472" rx="112" stroke="url(#nnRim)" stroke-width="6" />
+
+  <!-- Subtle Dual Glows (Nihao Amber + Nihongo Emerald) -->
+  <circle cx="164" cy="180" r="118" fill="#f59e0b" fill-opacity="0.11" />
+  <circle cx="348" cy="332" r="118" fill="#10b981" fill-opacity="0.11" />
+
+  <!-- Outer Orbit Framing Arcs -->
+  <path
+    d="M 104 294 A 160 160 0 0 1 286 99"
+    stroke="#fbbf24"
+    stroke-opacity="0.28"
+    stroke-width="14"
+    stroke-linecap="round"
+  />
+  <path
+    d="M 408 218 A 160 160 0 0 1 226 413"
+    stroke="#34d399"
+    stroke-opacity="0.28"
+    stroke-width="14"
+    stroke-linecap="round"
+  />
+
+  <!-- NihaoNihongo Dual Monogram ("NN" Torii/Bridge Emblem) -->
+  <!-- Left Pillar (Nihao Amber) -->
+  <path d="M 148 344 V 168" stroke="url(#nnAmber)" stroke-width="34" stroke-linecap="round" />
+  <!-- Right Pillar (Nihongo Emerald) -->
+  <path d="M 364 344 V 168" stroke="url(#nnEmerald)" stroke-width="34" stroke-linecap="round" />
+  <!-- Center Spine (Shared Mastery Bridge) -->
+  <path d="M 256 320 V 192" stroke="#f8fafc" stroke-opacity="0.92" stroke-width="26" stroke-linecap="round" />
+  <!-- Connecting Twin Diagonals forming N + N -->
+  <path
+    d="M 148 168 L 256 320 M 256 192 L 364 344"
+    stroke="url(#nnBridge)"
+    stroke-width="30"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Crown Accent Orbs (Lantern Amber + Rising Sun Emerald) -->
+  <circle cx="148" cy="120" r="14" fill="#fbbf24" />
+  <circle cx="364" cy="120" r="14" fill="#34d399" />
+</svg>

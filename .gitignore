@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+src-tauri/target/
+
+# Environment & Local State
+.env
+.env.*
+*.db
+*.sqlite
+*.log
+progress_belajar.json
+vocab_master.json
+
+# IDE / Agent / OS Artifacts
+.gemini/
+.vscode/
+.idea/
+sessions/
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,438 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { addDaysISO, calculateSm2 } from "../src/utils/sm2.ts";
+import { KANA_CHART, GRAMMAR_MODULES, READING_PASSAGES } from "../src/data/authenticModules.ts";
+import { TEXTBOOK_SERIES, TEXTBOOK_UNITS } from "../src/data/textbookModules.ts";
+import { MOCK_QUESTIONS, BATTLE_DRILL_POOL } from "../src/data/curriculumData.ts";
+import { SENTENCE_SCRAMBLE_ITEMS } from "../src/data/sentenceScrambleData.ts";
+import { FORTUNE_GACHA_POOL, MASCOT_SHOP_ITEMS } from "../src/data/rewardsData.ts";
+import { GUIDED_TEACHER_LESSONS, TEACHER_KB_ENTRIES } from "../src/data/virtualTeacherLessons.ts";
+import { TRANSLATIONS } from "../src/i18n/translations.ts";
+import {
+  analyzeMandarinPinyinSandhi,
+  conjugateJapaneseVerb,
+  CURATED_JLPT_VERBS,
+} from "../src/utils/linguistics.ts";
+import {
+  buildLast7DaysChart,
+  buildLast14DaysHeatmap,
+  computeStreak,
+  exportAllBackupJson,
+  getRecommendedLevelForMonth,
+  getXpRankProgress,
+  importAllBackupJson,
+  loadBattleStats,
+  loadPreferences,
+  resetAllLocalProgress,
+  saveBattleStats,
+  savePreferences,
+} from "../src/utils/storage.ts";
+
+test("SM-2 first and second successful review intervals match SM-2 spec", () => {
+  const first = calculateSm2("good", { repetitions: 0, intervalDays: 0, easeFactor: 2.5 }, "2026-12-14");
+  assert.equal(first.repetitions, 1);
+  assert.equal(first.intervalDays, 1);
+  assert.equal(first.nextReview, "2026-12-15");
+
+  const second = calculateSm2("good", first, "2026-12-15");
+  assert.equal(second.repetitions, 2);
+  assert.equal(second.intervalDays, 6);
+  assert.equal(second.nextReview, "2026-12-21");
+});
+
+test("SM-2 resets repetitions and clamps ease factor on 'again'", () => {
+  const lapsed = calculateSm2("again", { repetitions: 5, intervalDays: 30, easeFactor: 1.3 }, "2026-12-14");
+  assert.equal(lapsed.repetitions, 0);
+  assert.equal(lapsed.intervalDays, 1);
+  assert.ok(lapsed.easeFactor >= 1.3);
+});
+
+test("addDaysISO handles month/year rollovers accurately", () => {
+  assert.equal(addDaysISO("2026-12-30", 3), "2027-01-02");
+});
+
+test("Authentic datasets have valid structure and in-bounds answer indices", () => {
+  assert.equal(KANA_CHART.length, 46);
+
+  for (const q of MOCK_QUESTIONS) {
+    assert.ok(q.correct >= 0 && q.correct < q.options.length, `Invalid mock answer index: ${q.id}`);
+  }
+
+  for (const g of GRAMMAR_MODULES) {
+    assert.ok(g.drillAnswer >= 0 && g.drillAnswer < g.drillOptions.length, `Invalid grammar drill index: ${g.id}`);
+  }
+
+  for (const r of READING_PASSAGES) {
+    assert.ok(r.questions.length > 0, `Empty reading questions: ${r.id}`);
+    for (const rq of r.questions) {
+      assert.ok(rq.correct >= 0 && rq.correct < rq.options.length, `Invalid reading answer index: ${r.id}`);
+    }
+  }
+
+  const seriesIds = new Set(TEXTBOOK_SERIES.map((s) => s.id));
+  for (const required of [
+    "irodori",
+    "marugoto",
+    "minna",
+    "genki",
+    "quartet",
+    "tobira",
+    "try_jlpt",
+    "somatome",
+    "shinkanzen",
+    "hsk_standard",
+    "npcr",
+    "boya",
+  ] as const) {
+    assert.ok(seriesIds.has(required), `Missing textbook series: ${required}`);
+    assert.ok(
+      TEXTBOOK_UNITS.some((u) => u.series === required),
+      `Series has no units: ${required}`
+    );
+  }
+
+  for (const unit of TEXTBOOK_UNITS) {
+    assert.ok(seriesIds.has(unit.series), `Unknown series in unit: ${unit.id}`);
+    assert.ok(
+      unit.drill.correct >= 0 && unit.drill.correct < unit.drill.options.length,
+      `Invalid textbook drill answer: ${unit.id}`
+    );
+  }
+
+  for (const sb of SENTENCE_SCRAMBLE_ITEMS) {
+    assert.equal(
+      sb.correctTokens.length,
+      sb.scrambledTokens.length,
+      `Token length mismatch in scramble: ${sb.id}`
+    );
+    assert.deepEqual(
+      [...sb.correctTokens].sort(),
+      [...sb.scrambledTokens].sort(),
+      `Scrambled tokens do not match correct tokens: ${sb.id}`
+    );
+  }
+
+  for (const b of BATTLE_DRILL_POOL) {
+    assert.ok(b.options.includes(b.answer), `Battle answer missing in options: ${b.id}`);
+  }
+});
+
+test("Rewards shop and fortune gacha items have valid costs and fields", () => {
+  const seenIds = new Set<string>();
+  for (const item of MASCOT_SHOP_ITEMS) {
+    assert.ok(!seenIds.has(item.id), `Duplicate shop item id: ${item.id}`);
+    seenIds.add(item.id);
+    assert.ok(item.cost > 0, `Shop cost must be positive: ${item.id}`);
+    assert.ok(item.name.length > 0 && item.emoji.length > 0);
+  }
+  assert.ok(FORTUNE_GACHA_POOL.length >= 3);
+  for (const f of FORTUNE_GACHA_POOL) {
+    assert.ok(f.japaneseOrChinese.length > 0 && f.meaning.length > 0);
+  }
+});
+
+test("Japanese verb conjugator handles Godan, Ichidan, Irregular, and exceptions accurately", () => {
+  const byDict = new Map(CURATED_JLPT_VERBS.map((v) => [v.dictionary, v]));
+
+  const taberu = conjugateJapaneseVerb(byDict.get("食べる")!);
+  assert.equal(taberu.te, "食べて");
+  assert.equal(taberu.nai, "食べない");
+  assert.equal(taberu.potential, "食べられる");
+
+  const iku = conjugateJapaneseVerb(byDict.get("行く")!);
+  assert.equal(iku.masu, "行きます");
+  assert.equal(iku.te, "行って");
+  assert.equal(iku.ta, "行った");
+
+  const kaeru = conjugateJapaneseVerb(byDict.get("帰る")!);
+  assert.equal(kaeru.te, "帰って");
+  assert.equal(kaeru.nai, "帰らない");
+
+  const kau = conjugateJapaneseVerb(byDict.get("買う")!);
+  assert.equal(kau.nai, "買わない");
+
+  const nomu = conjugateJapaneseVerb(byDict.get("飲む")!);
+  assert.equal(nomu.te, "飲んで");
+
+  const suru = conjugateJapaneseVerb(byDict.get("する")!);
+  assert.equal(suru.te, "して");
+  assert.equal(suru.potential, "できる");
+});
+
+test("Mandarin tone sandhi analyzer detects 3+3, bu, and yi rules deterministically", () => {
+  const nihao = analyzeMandarinPinyinSandhi("nǐ hǎo");
+  assert.equal(nihao.syllables[0].baseTone, 3);
+  assert.equal(nihao.syllables[0].spokenTone, 2);
+  assert.equal(nihao.syllables[1].spokenTone, 3);
+
+  const bushi = analyzeMandarinPinyinSandhi("bù shì");
+  assert.equal(bushi.syllables[0].spokenTone, 2);
+
+  const yige = analyzeMandarinPinyinSandhi("yī gè");
+  assert.equal(yige.syllables[0].spokenTone, 2);
+
+  const yitian = analyzeMandarinPinyinSandhi("yī tiān");
+  assert.equal(yitian.syllables[0].spokenTone, 4);
+});
+
+test("Guided Virtual Teacher lessons have aligned per-option diagnostic feedback", () => {
+  assert.ok(GUIDED_TEACHER_LESSONS.length >= 8);
+  assert.ok(TEACHER_KB_ENTRIES.length >= 6);
+
+  for (const lesson of GUIDED_TEACHER_LESSONS) {
+    assert.ok(lesson.steps.length >= 1);
+    for (const step of lesson.steps) {
+      assert.ok(step.correctIndex >= 0 && step.correctIndex < step.options.length);
+      assert.equal(
+        step.optionFeedbacks.length,
+        step.options.length,
+        `Option feedback count mismatch in ${lesson.id}`
+      );
+    }
+  }
+});
+
+test("Japanese verb conjugator rejects invalid group endings deterministically", () => {
+  assert.throws(
+    () =>
+      conjugateJapaneseVerb({
+        dictionary: "飲む",
+        reading: "のむ",
+        meaning: "minum",
+        group: "ichidan",
+        level: "N5",
+      }),
+    /Ichidan/
+  );
+  assert.throws(
+    () =>
+      conjugateJapaneseVerb({
+        dictionary: "abc",
+        reading: "abc",
+        meaning: "invalid",
+        group: "godan",
+        level: "N5",
+      }),
+    /Unsupported Godan ending/
+  );
+});
+
+test("Storage analytics helpers compute streaks, XP tiers, charts, and month recommendations", () => {
+  assert.equal(getRecommendedLevelForMonth("JLPT", 1), "N5");
+  assert.equal(getRecommendedLevelForMonth("JLPT", 3), "N3");
+  assert.equal(getRecommendedLevelForMonth("JLPT", 5), "N1");
+  assert.equal(getRecommendedLevelForMonth("HSK", 1), "HSK1");
+  assert.equal(getRecommendedLevelForMonth("HSK", 4), "HSK5");
+  assert.equal(getRecommendedLevelForMonth("HSK", 6), "HSK6");
+
+  const history = {
+    "2026-12-13": { hours: 6, program: "JLPT" as const, blocksDone: 3 },
+    "2026-12-14": { hours: 10, program: "JLPT" as const, blocksDone: 5 },
+  };
+  // Today (2026-12-15) = 0h still preserves yesterday's consecutive streak
+  assert.equal(computeStreak(history, 0, "2026-12-15"), 2);
+  // Adding today's hours increases streak to 3
+  assert.equal(computeStreak(history, 2.5, "2026-12-15"), 3);
+
+  const chart7 = buildLast7DaysChart(history, 4.5, "2026-12-15");
+  assert.equal(chart7.length, 7);
+  assert.equal(chart7[6].hours, 4.5);
+  assert.ok(chart7[6].label.endsWith("*"));
+
+  const heat14 = buildLast14DaysHeatmap(history, 4.5, "2026-12-15");
+  assert.equal(heat14.length, 14);
+  assert.equal(heat14[13].hours, 4.5);
+
+  const starter = getXpRankProgress(150);
+  assert.equal(starter.rank, "Starter");
+  assert.equal(starter.nextRank, "Kanji & Hanzi Apprentice");
+  assert.equal(starter.progressPct, 50);
+
+  const grandmaster = getXpRankProgress(6500);
+  assert.equal(grandmaster.rank, "NihaoNihongo Grandmaster");
+  assert.equal(grandmaster.nextRank, null);
+  assert.equal(grandmaster.progressPct, 100);
+});
+
+test("Backup export/import round-trips localStorage state and rejects invalid JSON", () => {
+  const store = new Map<string, string>();
+  const originalStorage = globalThis.localStorage;
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+      clear: () => {
+        store.clear();
+      },
+    },
+  });
+
+  try {
+    resetAllLocalProgress("2026-12-15");
+    const exported = exportAllBackupJson("2026-12-15");
+    const parsed = JSON.parse(exported);
+    assert.equal(parsed.version, 2);
+    assert.ok(Array.isArray(parsed.cards) && parsed.cards.length > 0);
+
+    parsed.xp = 1234;
+    parsed.studyNotes = "Fokus Keigo N2";
+    const restored = importAllBackupJson(JSON.stringify(parsed));
+    assert.equal(restored.xp, 1234);
+    assert.equal(restored.studyNotes, "Fokus Keigo N2");
+
+    assert.throws(() => importAllBackupJson("{\"invalid\":true}"), /Format backup tidak valid/);
+  } finally {
+    if (originalStorage === undefined) {
+      delete (globalThis as { localStorage?: Storage }).localStorage;
+    } else {
+      Object.defineProperty(globalThis, "localStorage", {
+        configurable: true,
+        value: originalStorage,
+      });
+    }
+  }
+});
+
+test("Multi-language en/id dictionaries have complete key parity", () => {
+  const idKeys = Object.keys(TRANSLATIONS.id).sort();
+  const enKeys = Object.keys(TRANSLATIONS.en).sort();
+  assert.deepEqual(enKeys, idKeys, "Mismatch between id and en translation keys");
+
+  for (const key of idKeys) {
+    assert.equal(typeof TRANSLATIONS.id[key as keyof typeof TRANSLATIONS.id], "string");
+    assert.equal(typeof TRANSLATIONS.en[key as keyof typeof TRANSLATIONS.en], "string");
+    assert.ok(
+      TRANSLATIONS.id[key as keyof typeof TRANSLATIONS.id].length > 0,
+      `Empty ID translation for ${key}`
+    );
+    if (key !== "remainingHoursPrefix") {
+      assert.ok(
+        TRANSLATIONS.en[key as keyof typeof TRANSLATIONS.en].length > 0,
+        `Empty EN translation for ${key}`
+      );
+    }
+  }
+
+  // Verify English day labels in 7-day chart (2026-12-15 is Tuesday)
+  const enChart = buildLast7DaysChart({}, 3, "2026-12-15", "en");
+  assert.equal(enChart[6].label, "Tue*");
+});
+
+test("UserPreferences and BattleStats persist and validate cleanly", () => {
+  const store = new Map<string, string>();
+  const originalStorage = globalThis.localStorage;
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+      clear: () => {
+        store.clear();
+      },
+    },
+  });
+
+  try {
+    savePreferences({
+      program: "HSK",
+      month: 5,
+      speechRate: 1.25,
+      timerSoundEnabled: false,
+      lang: "en",
+    });
+    const loadedPrefs = loadPreferences();
+    assert.deepEqual(loadedPrefs, {
+      program: "HSK",
+      month: 5,
+      speechRate: 1.25,
+      timerSoundEnabled: false,
+      lang: "en",
+    });
+
+    // Guard invalid month range for JLPT (max 5)
+    store.set(
+      "nihaonihongo_prefs_v1",
+      JSON.stringify({ program: "JLPT", month: 99, speechRate: 9, lang: "xx" })
+    );
+    const sanitized = loadPreferences();
+    assert.equal(sanitized.program, "JLPT");
+    assert.equal(sanitized.month, 1);
+    assert.equal(sanitized.speechRate, 1.0);
+    assert.equal(sanitized.lang, "id");
+
+    saveBattleStats({ bestScore: 1400, bestWave: 4 });
+    assert.deepEqual(loadBattleStats(), { bestScore: 1400, bestWave: 4 });
+  } finally {
+    if (originalStorage === undefined) {
+      delete (globalThis as { localStorage?: Storage }).localStorage;
+    } else {
+      Object.defineProperty(globalThis, "localStorage", {
+        configurable: true,
+        value: originalStorage,
+      });
+    }
+  }
+});
+
+test("Web/Tauri icon assets exist and launcher scripts contain no stale references", () => {
+  const root = path.resolve(import.meta.dirname, "..");
+  for (const relPath of [
+    "public/app-icon.svg",
+    "public/favicon-32x32.png",
+    "public/apple-touch-icon.png",
+    "src-tauri/icons/32x32.png",
+    "src-tauri/icons/128x128.png",
+    "src-tauri/icons/128x128@2x.png",
+    "src-tauri/icons/icon.ico",
+    "src-tauri/icons/icon.png",
+  ]) {
+    const full = path.join(root, relPath);
+    assert.ok(fs.existsSync(full), `Missing icon file: ${relPath}`);
+    assert.ok(fs.statSync(full).size > 100, `Icon file unexpectedly empty: ${relPath}`);
+  }
+
+  for (const bat of ["ONE_CLICK_OPEN.bat", "OPEN_PROJECT.bat", "BUILD_WINDOWS_APP.bat"]) {
+    const text = fs.readFileSync(path.join(root, bat), "utf8");
+    assert.ok(
+      !text.includes("python_standalone"),
+      `Stale python_standalone reference found in ${bat}`
+    );
+    assert.ok(
+      !/speedrun|polyglot/i.test(text),
+      `Stale old brand reference found in ${bat}`
+    );
+  }
+
+  for (const rel of [
+    "package.json",
+    "index.html",
+    "README.md",
+    "LICENSE",
+    "src-tauri/Cargo.toml",
+    "src-tauri/tauri.conf.json",
+    "audio_service/go.mod",
+  ]) {
+    const text = fs.readFileSync(path.join(root, rel), "utf8");
+    assert.ok(
+      /nihaonihongo/i.test(text),
+      `Expected NihaoNihongo brand in ${rel}`
+    );
+    assert.ok(
+      !/speedrun|polyglot/i.test(text),
+      `Stale old brand reference found in ${rel}`
+    );
+  }
+});
