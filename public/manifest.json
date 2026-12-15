@@ -1,0 +1,22 @@
+{
+  "name": "NihaoNihongo — JLPT & HSK Learning Suite",
+  "short_name": "NihaoNihongo",
+  "description": "Local-first study tracker and practice suite for JLPT N5-N1 and HSK 1-6.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
+  "icons": [
+    {
+      "src": "/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

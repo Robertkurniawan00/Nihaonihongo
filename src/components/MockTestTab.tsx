@@ -1,28 +1,36 @@
-import { useState, useMemo } from "react";
-import { Award, Check, X, RotateCcw } from "lucide-react";
+import { useState, useMemo, useEffect, useCallback } from "react";
+import { Award, Check, X, RotateCcw, Clock, Shuffle } from "lucide-react";
 import { MOCK_QUESTIONS, ProgramType } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
+import { playPentatonicSuccess, playSoftError } from "../utils/sound";
 import type { MistakeEntry } from "../utils/storage";
 
 interface MockTestTabProps {
   program: ProgramType;
   recommendedLevel?: string;
+  soundEnabled?: boolean;
   accentBg: string;
   accentBorder: string;
   onAwardXp: (amount: number) => void;
   onRecordMistakes?: (mistakes: Omit<MistakeEntry, "id" | "recordedAt">[]) => void;
 }
 
+const EXAM_DURATION_SEC = 10 * 60;
+
 export default function MockTestTab({
   program,
   recommendedLevel,
+  soundEnabled = true,
   accentBg,
   accentBorder,
   onAwardXp,
   onRecordMistakes,
 }: MockTestTabProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [levelFilter, setLevelFilter] = useState<string>("ALL");
+  const [shuffleSeed, setShuffleSeed] = useState<number>(0);
+  const [examTimed, setExamTimed] = useState<boolean>(false);
+  const [examSecondsLeft, setExamSecondsLeft] = useState<number>(EXAM_DURATION_SEC);
 
   const programQuestions = useMemo(
     () => MOCK_QUESTIONS.filter((q) => q.program === program),
@@ -34,13 +42,24 @@ export default function MockTestTab({
     [programQuestions]
   );
 
-  const questions = useMemo(
-    () =>
+  const questions = useMemo(() => {
+    const base =
       levelFilter === "ALL"
-        ? programQuestions
-        : programQuestions.filter((q) => q.level === levelFilter),
-    [programQuestions, levelFilter]
-  );
+        ? [...programQuestions]
+        : programQuestions.filter((q) => q.level === levelFilter);
+    if (shuffleSeed === 0) return base;
+    // Deterministic Fisher-Yates shuffle using shuffleSeed
+    let s = shuffleSeed;
+    const nextRand = () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 0xffffffff;
+    };
+    for (let i = base.length - 1; i > 0; i--) {
+      const j = Math.floor(nextRand() * (i + 1));
+      [base[i], base[j]] = [base[j], base[i]];
+    }
+    return base;
+  }, [programQuestions, levelFilter, shuffleSeed]);
 
   const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
   const [quizSubmitted, setQuizSubmitted] = useState<boolean>(false);
@@ -50,44 +69,76 @@ export default function MockTestTab({
   const answeredCount = questions.filter((q) => quizAnswers[q.id] !== undefined).length;
   const allAnswered = answeredCount === questions.length && questions.length > 0;
 
-  const handleEvaluateQuiz = () => {
-    if (quizSubmitted || !allAnswered) return;
-    let correct = 0;
-    const wrongList: Omit<MistakeEntry, "id" | "recordedAt">[] = [];
+  const evaluateQuiz = useCallback(
+    (forceSubmit = false) => {
+      if (quizSubmitted || (!allAnswered && !forceSubmit) || questions.length === 0) return;
+      let correct = 0;
+      const wrongList: Omit<MistakeEntry, "id" | "recordedAt">[] = [];
 
-    questions.forEach((item) => {
-      const userIdx = quizAnswers[item.id];
-      if (userIdx === item.correct) {
-        correct += 1;
-      } else {
-        wrongList.push({
-          program: item.program,
-          source: `Mock Test (${item.level})`,
-          prompt: item.q,
-          userAnswer: item.options[userIdx] ?? "-",
-          correctAnswer: item.options[item.correct],
-          explanation: item.explanation,
-        });
+      questions.forEach((item) => {
+        const userIdx = quizAnswers[item.id];
+        const qText = lang === "en" ? item.qEn : item.q;
+        const opts = lang === "en" ? item.optionsEn : item.options;
+        const expl = lang === "en" ? item.explanationEn : item.explanation;
+
+        if (userIdx === item.correct) {
+          correct += 1;
+        } else {
+          wrongList.push({
+            program: item.program,
+            source: `Mock Test (${item.level})`,
+            prompt: qText,
+            userAnswer: userIdx !== undefined ? opts[userIdx] ?? "-" : lang === "en" ? "(Time out)" : "(Waktu habis)",
+            correctAnswer: opts[item.correct],
+            explanation: expl,
+          });
+        }
+      });
+
+      const pct = Math.round((correct / questions.length) * 100);
+      setCorrectCount(correct);
+      setQuizScore(pct);
+      setQuizSubmitted(true);
+      if (soundEnabled) {
+        if (pct >= 70) playPentatonicSuccess();
+        else playSoftError();
       }
-    });
-    const pct = Math.round((correct / questions.length) * 100);
-    setCorrectCount(correct);
-    setQuizScore(pct);
-    setQuizSubmitted(true);
-    if (wrongList.length > 0) {
-      onRecordMistakes?.(wrongList);
-    }
-    if (correct > 0) {
-      onAwardXp(correct * 40);
-    }
-  };
+      if (wrongList.length > 0) {
+        onRecordMistakes?.(wrongList);
+      }
+      if (correct > 0) {
+        onAwardXp(correct * 40);
+      }
+    },
+    [quizSubmitted, allAnswered, questions, quizAnswers, lang, soundEnabled, onRecordMistakes, onAwardXp]
+  );
 
-  const handleReset = () => {
+  // Exam timer tick
+  useEffect(() => {
+    if (!examTimed || quizSubmitted) return;
+    const id = window.setInterval(() => {
+      setExamSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [examTimed, quizSubmitted]);
+
+  // Auto-submit when exam timer hits zero
+  useEffect(() => {
+    if (examTimed && !quizSubmitted && examSecondsLeft === 0) {
+      evaluateQuiz(true);
+    }
+  }, [examTimed, quizSubmitted, examSecondsLeft, evaluateQuiz]);
+
+  const handleReset = useCallback(() => {
     setQuizSubmitted(false);
     setQuizAnswers({});
     setQuizScore(null);
     setCorrectCount(0);
-  };
+    setExamSecondsLeft(EXAM_DURATION_SEC);
+  }, []);
+
+  const examMins = String(Math.floor(examSecondsLeft / 60)).padStart(2, "0");
+  const examSecs = String(examSecondsLeft % 60).padStart(2, "0");
 
   return (
     <div className="max-w-2xl mx-auto space-y-6 animate-fadeIn">
@@ -100,24 +151,61 @@ export default function MockTestTab({
             {t("mockSubtitle")} {answeredCount} / {questions.length} {t("mockQuestionsWord")}
           </p>
         </div>
-        {quizScore !== null && (
-          <div className="flex items-center gap-2 bg-zinc-900 border border-emerald-500/50 px-3.5 py-1.5 rounded-xl font-mono font-bold text-sm">
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setExamTimed((prev) => !prev);
+              handleReset();
+            }}
+            className={`px-3 py-1.5 rounded-xl border text-xs font-mono font-semibold flex items-center gap-1.5 transition ${
+              examTimed
+                ? "bg-amber-950/60 border-amber-600/60 text-amber-300"
+                : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            {examTimed
+              ? `${examMins}:${examSecs}`
+              : lang === "en"
+              ? "Exam Timer (10m)"
+              : "Timer Ujian (10m)"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setShuffleSeed((Date.now() & 0xfffffff) || 1);
+              handleReset();
+            }}
+            className="px-3 py-1.5 rounded-xl border bg-zinc-900 border-zinc-800 hover:border-zinc-600 text-xs font-semibold text-zinc-300 flex items-center gap-1.5 transition"
+          >
+            <Shuffle className="w-3.5 h-3.5" />
+            {lang === "en" ? "Shuffle" : "Acak Soal"}
+          </button>
+        </div>
+      </div>
+
+      {quizScore !== null && (
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-zinc-900 border border-emerald-500/50 px-4 py-2.5 rounded-2xl font-mono font-bold text-sm">
+          <div className="flex items-center gap-2">
             <Award className={`w-5 h-5 ${quizScore >= 70 ? "text-emerald-400" : "text-amber-400"}`} />
             <span className={quizScore >= 70 ? "text-emerald-400" : "text-amber-400"}>
               {t("mockScoreLabel")}: {quizScore}% ({correctCount}/{questions.length})
             </span>
-            <span
-              className={`text-[10px] px-2 py-0.5 rounded-full ${
-                quizScore >= 70
-                  ? "bg-emerald-500/20 text-emerald-300"
-                  : "bg-amber-500/20 text-amber-300"
-              }`}
-            >
-              {quizScore >= 70 ? t("mockPassBadge") : t("mockReviewBadge")}
-            </span>
           </div>
-        )}
-      </div>
+          <span
+            className={`text-[11px] px-2.5 py-0.5 rounded-full ${
+              quizScore >= 70
+                ? "bg-emerald-500/20 text-emerald-300"
+                : "bg-amber-500/20 text-amber-300"
+            }`}
+          >
+            {quizScore >= 70 ? t("mockPassBadge") : t("mockReviewBadge")}
+          </span>
+        </div>
+      )}
 
       {/* Level Filter Pills */}
       <div className="flex flex-wrap items-center gap-1.5 bg-zinc-900/70 border border-zinc-800 rounded-2xl px-4 py-2.5">
@@ -161,6 +249,10 @@ export default function MockTestTab({
         {questions.map((item, idx) => {
           const userChoice = quizAnswers[item.id];
           const isRight = quizSubmitted && userChoice === item.correct;
+          const qText = lang === "en" ? item.qEn : item.q;
+          const opts = lang === "en" ? item.optionsEn : item.options;
+          const expl = lang === "en" ? item.explanationEn : item.explanation;
+
           return (
             <div
               key={item.id}
@@ -168,7 +260,7 @@ export default function MockTestTab({
             >
               <div className="flex items-start justify-between gap-3">
                 <h4 className="font-semibold text-sm leading-relaxed">
-                  {idx + 1}. {item.q}
+                  {idx + 1}. {qText}
                 </h4>
                 <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-400 shrink-0">
                   {item.level}
@@ -176,7 +268,7 @@ export default function MockTestTab({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {item.options.map((opt, optIdx) => {
+                {opts.map((opt, optIdx) => {
                   const selected = userChoice === optIdx;
                   const isCorrectOpt = optIdx === item.correct;
 
@@ -196,7 +288,7 @@ export default function MockTestTab({
 
                   return (
                     <button
-                      key={opt}
+                      key={`${item.id}-${optIdx}`}
                       type="button"
                       disabled={quizSubmitted}
                       onClick={() => setQuizAnswers((prev) => ({ ...prev, [item.id]: optIdx }))}
@@ -222,7 +314,7 @@ export default function MockTestTab({
                       : "bg-zinc-950 border-zinc-800 text-zinc-300"
                   }`}
                 >
-                  <span className="font-semibold">{t("mockExplanationLabel")}:</span> {item.explanation}
+                  <span className="font-semibold">{t("mockExplanationLabel")}:</span> {expl}
                 </div>
               )}
             </div>
@@ -233,7 +325,7 @@ export default function MockTestTab({
           <button
             type="button"
             disabled={!allAnswered}
-            onClick={handleEvaluateQuiz}
+            onClick={() => evaluateQuiz(false)}
             className={`w-full py-3.5 rounded-xl font-bold text-sm transition ${
               allAnswered
                 ? `${accentBg} text-zinc-950 hover:opacity-90`

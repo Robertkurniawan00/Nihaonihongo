@@ -11,7 +11,7 @@ import {
   Swords,
   UserCheck,
 } from "lucide-react";
-import { DAILY_BLOCKS, DailyTarget, ProgramType } from "../data/curriculumData";
+import { DAILY_BLOCKS, DailyTarget, ProgramType, getLocalizedTarget } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
 import MascotBuddy, { MascotMood } from "./MascotBuddy";
 
@@ -79,7 +79,8 @@ export default function DashboardTab({
   onNavigateTab,
   onSpeak,
 }: DashboardTabProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const localizedTarget = getLocalizedTarget(target, lang, program, month);
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-fadeIn">
       {/* Left Column: Target & Checklist */}
@@ -95,7 +96,7 @@ export default function DashboardTab({
                   {t("targetLevelLabel")}: {recommendedLevel}
                 </span>
               </div>
-              <h2 className={`text-xl font-bold mt-0.5 ${accentText}`}>{target.phase}</h2>
+              <h2 className={`text-xl font-bold mt-0.5 ${accentText}`}>{localizedTarget.phase}</h2>
             </div>
             <select
               value={month}
@@ -112,10 +113,10 @@ export default function DashboardTab({
 
           <div className="mt-4 p-3.5 rounded-xl bg-zinc-950/70 border border-zinc-800/80">
             <p className="font-mono text-sm text-zinc-100">
-              <span className="text-zinc-400">{t("quotaLabel")}:</span> {target.quota}
+              <span className="text-zinc-400">{t("quotaLabel")}:</span> {localizedTarget.quota}
             </p>
             <p className="mt-1.5 text-sm text-zinc-300 leading-relaxed">
-              <span className="text-zinc-400">{t("focusLabel")}:</span> {target.focus}
+              <span className="text-zinc-400">{t("focusLabel")}:</span> {localizedTarget.focus}
             </p>
           </div>
         </section>
@@ -162,7 +163,7 @@ export default function DashboardTab({
                         isDone ? "line-through text-zinc-500" : "text-zinc-100"
                       }`}
                     >
-                      {block.title}
+                      {lang === "en" ? block.titleEn : block.title}
                     </p>
                   </div>
                 </div>

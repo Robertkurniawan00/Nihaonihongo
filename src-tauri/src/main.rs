@@ -30,6 +30,7 @@ struct SqliteFlashcard {
     ease_factor: f64,
     interval_days: i32,
     repetitions: i32,
+    next_review: String,
 }
 
 fn db_path(app: &tauri::AppHandle) -> PathBuf {
@@ -158,7 +159,7 @@ fn get_weekly_logs(app: tauri::AppHandle) -> Result<Vec<DailyLogEntry>, String> 
             "SELECT log_date, program, total_minutes
              FROM daily_logs
              ORDER BY log_date DESC
-             LIMIT 7",
+             LIMIT 14",
         )
         .map_err(|e| e.to_string())?;
 
@@ -190,13 +191,58 @@ fn save_flashcard(
     example: String,
 ) -> Result<String, String> {
     let conn = open_db(&app)?;
+    let existing: Option<i64> = conn
+        .query_row(
+            "SELECT id FROM flashcards WHERE program = ?1 AND character = ?2 LIMIT 1",
+            params![&program, &character],
+            |row| row.get(0),
+        )
+        .ok();
+    if existing.is_none() {
+        conn.execute(
+            "INSERT INTO flashcards (program, level, character, reading, meaning, example)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![program, level, character, reading, meaning, example],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    Ok("Kartu SRS tersimpan ke SQLite".into())
+}
+
+#[tauri::command]
+fn update_flashcard_sm2(
+    app: tauri::AppHandle,
+    program: String,
+    character: String,
+    ease_factor: f64,
+    interval_days: i32,
+    repetitions: i32,
+    next_review: String,
+) -> Result<String, String> {
+    let conn = open_db(&app)?;
     conn.execute(
-        "INSERT INTO flashcards (program, level, character, reading, meaning, example)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        params![program, level, character, reading, meaning, example],
+        "UPDATE flashcards
+         SET ease_factor = ?1, interval_days = ?2, repetitions = ?3, next_review = ?4
+         WHERE program = ?5 AND character = ?6",
+        params![ease_factor, interval_days, repetitions, next_review, program, character],
     )
     .map_err(|e| e.to_string())?;
-    Ok("Kartu SRS tersimpan ke SQLite".into())
+    Ok("Interval SM-2 diperbarui di SQLite".into())
+}
+
+#[tauri::command]
+fn delete_flashcard(
+    app: tauri::AppHandle,
+    program: String,
+    character: String,
+) -> Result<String, String> {
+    let conn = open_db(&app)?;
+    conn.execute(
+        "DELETE FROM flashcards WHERE program = ?1 AND character = ?2",
+        params![program, character],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok("Kartu SRS dihapus dari SQLite".into())
 }
 
 #[tauri::command]
@@ -205,7 +251,7 @@ fn get_flashcards(app: tauri::AppHandle) -> Result<Vec<SqliteFlashcard>, String>
     let mut stmt = conn
         .prepare(
             "SELECT id, program, level, character, reading, meaning, COALESCE(example, ''),
-                    ease_factor, interval_days, repetitions
+                    ease_factor, interval_days, repetitions, COALESCE(CAST(next_review AS TEXT), '')
              FROM flashcards
              ORDER BY id ASC",
         )
@@ -224,6 +270,7 @@ fn get_flashcards(app: tauri::AppHandle) -> Result<Vec<SqliteFlashcard>, String>
                 ease_factor: row.get(7)?,
                 interval_days: row.get(8)?,
                 repetitions: row.get(9)?,
+                next_review: row.get(10)?,
             })
         })
         .map_err(|e| e.to_string())?;
@@ -242,6 +289,8 @@ fn main() {
             save_daily_progress,
             get_weekly_logs,
             save_flashcard,
+            update_flashcard_sm2,
+            delete_flashcard,
             get_flashcards
         ])
         .run(tauri::generate_context!())

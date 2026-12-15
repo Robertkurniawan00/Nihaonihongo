@@ -1,23 +1,41 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
 )
 
 type AudioClip struct {
-	ID       string `json:"id"`
-	Program  string `json:"program"`
-	Level    string `json:"level"`
-	Text     string `json:"text"`
-	Reading  string `json:"reading"`
-	Meaning  string `json:"meaning"`
-	FileURL  string `json:"file_url,omitempty"`
-	Speed    string `json:"speed"`
+	ID      string `json:"id"`
+	Program string `json:"program"`
+	Level   string `json:"level"`
+	Text    string `json:"text"`
+	Reading string `json:"reading"`
+	Meaning string `json:"meaning"`
+	FileURL string `json:"file_url,omitempty"`
+	Speed   string `json:"speed"`
 }
+
+type ttsFetchFunc func(ctx context.Context, tl, text string) ([]byte, error)
+
+type audioService struct {
+	ttsMu      sync.RWMutex
+	ttsCache   map[string][]byte
+	ttsOrder   []string
+	ttsFetchFn ttsFetchFunc
+}
+
+const maxTTSCacheEntries = 256
 
 var defaultClips = []AudioClip{
 	{
@@ -76,6 +94,70 @@ var defaultClips = []AudioClip{
 	},
 }
 
+func defaultTTSFetch(client *http.Client) ttsFetchFunc {
+	return func(ctx context.Context, tl, text string) ([]byte, error) {
+		ttsURL := fmt.Sprintf(
+			"https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=%s&q=%s",
+			url.QueryEscape(tl),
+			url.QueryEscape(text),
+		)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, ttsURL, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+		req.Header.Set("Referer", "https://translate.google.com/")
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return nil, fmt.Errorf("upstream status %d", resp.StatusCode)
+		}
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		if err != nil {
+			return nil, err
+		}
+		if len(body) < 128 {
+			return nil, fmt.Errorf("empty tts payload")
+		}
+		return body, nil
+	}
+}
+
+func normalizeTTSLang(raw string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "ja", "ja-jp", "jlpt":
+		return "ja", true
+	case "zh", "zh-cn", "hsk":
+		return "zh-CN", true
+	default:
+		return "", false
+	}
+}
+
+func (s *audioService) getCachedTTS(key string) ([]byte, bool) {
+	s.ttsMu.RLock()
+	defer s.ttsMu.RUnlock()
+	b, ok := s.ttsCache[key]
+	return b, ok
+}
+
+func (s *audioService) putCachedTTS(key string, data []byte) {
+	s.ttsMu.Lock()
+	defer s.ttsMu.Unlock()
+	if _, exists := s.ttsCache[key]; !exists {
+		if len(s.ttsOrder) >= maxTTSCacheEntries {
+			evict := s.ttsOrder[0]
+			s.ttsOrder = s.ttsOrder[1:]
+			delete(s.ttsCache, evict)
+		}
+		s.ttsOrder = append(s.ttsOrder, key)
+	}
+	s.ttsCache[key] = data
+}
+
 func withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -96,6 +178,16 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 }
 
 func newMux() http.Handler {
+	httpClient := &http.Client{Timeout: 6 * time.Second}
+	return newMuxWithFetcher(defaultTTSFetch(httpClient))
+}
+
+func newMuxWithFetcher(fetchFn ttsFetchFunc) http.Handler {
+	svc := &audioService{
+		ttsCache:   make(map[string][]byte),
+		ttsFetchFn: fetchFn,
+	}
+
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
@@ -127,6 +219,50 @@ func newMux() http.Handler {
 		writeJSON(w, http.StatusOK, filtered)
 	})
 
+	mux.HandleFunc("GET /api/tts", func(w http.ResponseWriter, r *http.Request) {
+		tl, ok := normalizeTTSLang(r.URL.Query().Get("tl"))
+		if !ok {
+			writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error": "Parameter tl harus ja, ja-JP, zh, atau zh-CN",
+			})
+			return
+		}
+		text := strings.TrimSpace(r.URL.Query().Get("q"))
+		if text == "" || utf8.RuneCountInString(text) > 240 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error": "Parameter q wajib diisi (maks 240 karakter)",
+			})
+			return
+		}
+
+		cacheKey := tl + "|" + text
+		if cached, hit := svc.getCachedTTS(cacheKey); hit {
+			w.Header().Set("Content-Type", "audio/mpeg")
+			w.Header().Set("Cache-Control", "public, max-age=86400")
+			w.Header().Set("X-TTS-Cache", "HIT")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(cached)
+			return
+		}
+
+		if svc.ttsFetchFn == nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "TTS fetcher unavailable"})
+			return
+		}
+		audioBytes, err := svc.ttsFetchFn(r.Context(), tl, text)
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		svc.putCachedTTS(cacheKey, audioBytes)
+
+		w.Header().Set("Content-Type", "audio/mpeg")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		w.Header().Set("X-TTS-Cache", "MISS")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(audioBytes)
+	})
+
 	if info, err := os.Stat("./assets/audio"); err == nil && info.IsDir() {
 		fs := http.FileServer(http.Dir("./assets/audio"))
 		mux.Handle("/audio/", http.StripPrefix("/audio/", fs))
@@ -146,6 +282,6 @@ func main() {
 	if port == "" {
 		port = "8080"
 	}
-	log.Printf("Audio Shadowing Microservice berjalan di http://localhost:%s", port)
+	log.Printf("NihaoNihongo Audio Service berjalan di http://localhost:%s", port)
 	log.Fatal(http.ListenAndServe(":"+port, newMux()))
 }

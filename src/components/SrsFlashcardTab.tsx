@@ -578,7 +578,9 @@ export default function SrsFlashcardTab({
                   {currentCard.reading}
                 </div>
                 <div className="text-2xl sm:text-3xl font-bold text-zinc-100 mb-4">
-                  {currentCard.meaning}
+                  {lang === "en" && currentCard.meaningEn
+                    ? currentCard.meaningEn
+                    : currentCard.meaning}
                 </div>
                 {currentCard.example && currentCard.example !== "-" && (
                   <p className="text-sm text-zinc-400 bg-zinc-950 px-4 py-2.5 rounded-xl border border-zinc-800 max-w-md">

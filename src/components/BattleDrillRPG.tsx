@@ -2,10 +2,12 @@ import { useState, useMemo, useEffect, useCallback } from "react";
 import { Swords, Heart, Flame, RotateCcw, Volume2, ShieldAlert, Trophy } from "lucide-react";
 import { BATTLE_DRILL_POOL, BattleQuestion, ProgramType } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
+import { playPentatonicSuccess, playSoftError } from "../utils/sound";
 import { loadBattleStats, saveBattleStats, type BattleStats, type MistakeEntry } from "../utils/storage";
 
 interface BattleDrillRPGProps {
   program: ProgramType;
+  soundEnabled?: boolean;
   accentBg: string;
   accentBorder: string;
   accentText: string;
@@ -21,6 +23,7 @@ function pickRandomQuestion(pool: BattleQuestion[], excludeId?: string): BattleQ
 
 export default function BattleDrillRPG({
   program,
+  soundEnabled = true,
   accentBg,
   accentBorder,
   accentText,
@@ -46,6 +49,8 @@ export default function BattleDrillRPG({
 
   // Sync question when program switches
   const activeQuestion = question.program === program ? question : pickRandomQuestion(pool);
+  const activeOptions = lang === "en" ? activeQuestion.optionsEn : activeQuestion.options;
+  const activeAnswer = lang === "en" ? activeQuestion.answerEn : activeQuestion.answer;
 
   const isVictory = bossHp <= 0;
   const isDefeat = playerHp <= 0;
@@ -88,7 +93,8 @@ export default function BattleDrillRPG({
     (option: string) => {
       if (isOver) return;
 
-      if (option === activeQuestion.answer) {
+      if (option === activeAnswer) {
+        if (soundEnabled) playPentatonicSuccess();
         const nextCombo = combo + 1;
         const dmg = 25 + Math.min(nextCombo * 5, 25);
         const nextBossHp = Math.max(0, bossHp - dmg);
@@ -117,6 +123,7 @@ export default function BattleDrillRPG({
           setQuestion(pickRandomQuestion(pool, activeQuestion.id));
         }
       } else {
+        if (soundEnabled) playSoftError();
         const nextPlayerHp = Math.max(0, playerHp - 20);
         setCombo(0);
         setPlayerHp(nextPlayerHp);
@@ -132,25 +139,25 @@ export default function BattleDrillRPG({
                 ? `Meaning of 「${activeQuestion.character}」 (${activeQuestion.reading})?`
                 : `Apa arti 「${activeQuestion.character}」 (${activeQuestion.reading})?`,
             userAnswer: option,
-            correctAnswer: activeQuestion.answer,
+            correctAnswer: activeAnswer,
             explanation:
               lang === "en"
-                ? `「${activeQuestion.character}」 (${activeQuestion.reading}) means "${activeQuestion.answer}".`
-                : `「${activeQuestion.character}」 dibaca ${activeQuestion.reading} dan berarti "${activeQuestion.answer}".`,
+                ? `「${activeQuestion.character}」 (${activeQuestion.reading}) means "${activeAnswer}".`
+                : `「${activeQuestion.character}」 dibaca ${activeQuestion.reading} dan berarti "${activeAnswer}".`,
           },
         ]);
 
         if (nextPlayerHp === 0) {
           setBattleLog(
             lang === "en"
-              ? `GAME OVER! Correct answer for "${activeQuestion.character}": "${activeQuestion.answer}".`
-              : `GAME OVER! Jawaban benar untuk "${activeQuestion.character}" adalah "${activeQuestion.answer}".`
+              ? `GAME OVER! Correct answer for "${activeQuestion.character}": "${activeAnswer}".`
+              : `GAME OVER! Jawaban benar untuk "${activeQuestion.character}" adalah "${activeAnswer}".`
           );
         } else {
           setBattleLog(
             lang === "en"
-              ? `MISS! Correct answer: "${activeQuestion.answer}". You took -20 HP.`
-              : `SALAH! Jawaban benar: "${activeQuestion.answer}". Kamu terkena -20 HP.`
+              ? `MISS! Correct answer: "${activeAnswer}". You took -20 HP.`
+              : `SALAH! Jawaban benar: "${activeAnswer}". Kamu terkena -20 HP.`
           );
           setQuestion(pickRandomQuestion(pool, activeQuestion.id));
         }
@@ -159,6 +166,8 @@ export default function BattleDrillRPG({
     [
       isOver,
       activeQuestion,
+      activeAnswer,
+      soundEnabled,
       combo,
       bossHp,
       score,
@@ -179,7 +188,7 @@ export default function BattleDrillRPG({
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (ev.key === "1" || ev.key === "2" || ev.key === "3") {
         const idx = Number(ev.key) - 1;
-        const opt = activeQuestion.options[idx];
+        const opt = activeOptions[idx];
         if (opt && !isOver) {
           ev.preventDefault();
           handleAnswer(opt);
@@ -191,7 +200,7 @@ export default function BattleDrillRPG({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeQuestion, isOver, handleAnswer, onSpeak, program]);
+  }, [activeQuestion.character, activeOptions, isOver, handleAnswer, onSpeak, program]);
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
@@ -301,7 +310,7 @@ export default function BattleDrillRPG({
 
         {!isOver ? (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-            {activeQuestion.options.map((opt, idx) => (
+            {activeOptions.map((opt, idx) => (
               <button
                 key={opt}
                 type="button"

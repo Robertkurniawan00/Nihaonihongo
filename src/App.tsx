@@ -26,6 +26,7 @@ import {
 import { VocabularyItem } from "./data/listeningData";
 import { FORTUNE_GACHA_POOL, FortuneQuote, MASCOT_SHOP_ITEMS } from "./data/rewardsData";
 import { calculateSm2, getLocalDateISO, ReviewQuality } from "./utils/sm2";
+import { speakWithFallback, stopAllSpeech } from "./utils/pronunciation";
 import { playCompletionChime } from "./utils/sound";
 import {
   buildLast7DaysChart,
@@ -209,6 +210,7 @@ export default function App() {
         ease_factor: number;
         interval_days: number;
         repetitions: number;
+        next_review?: string;
       }>
     >("get_flashcards")
       .then((dbCards) => {
@@ -234,7 +236,7 @@ export default function App() {
                 easeFactor: c.ease_factor || 2.5,
                 intervalDays: c.interval_days || 1,
                 repetitions: c.repetitions || 0,
-                nextReview: todayStr,
+                nextReview: c.next_review && c.next_review.length >= 10 ? c.next_review : todayStr,
                 isCustom: true,
               });
             }
@@ -365,12 +367,10 @@ export default function App() {
     };
   }, [timerRunning, secondsLeft]);
 
-  // Cancel speech synthesis cleanly on unmount
+  // Cancel speech playback cleanly on unmount
   useEffect(() => {
     return () => {
-      if ("speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
+      stopAllSpeech();
     };
   }, []);
 
@@ -453,19 +453,30 @@ export default function App() {
   };
 
   const handleRateCard = (cardId: number, quality: ReviewQuality) => {
+    const targetCard = cards.find((c) => c.id === cardId);
+    if (!targetCard) return;
+    const result = calculateSm2(quality, targetCard, todayStr);
     setCards((prev) =>
-      prev.map((c) => {
-        if (c.id !== cardId) return c;
-        const result = calculateSm2(quality, c, todayStr);
-        return {
-          ...c,
-          easeFactor: result.easeFactor,
-          intervalDays: result.intervalDays,
-          repetitions: result.repetitions,
-          nextReview: result.nextReview,
-        };
-      })
+      prev.map((c) =>
+        c.id === cardId
+          ? {
+              ...c,
+              easeFactor: result.easeFactor,
+              intervalDays: result.intervalDays,
+              repetitions: result.repetitions,
+              nextReview: result.nextReview,
+            }
+          : c
+      )
     );
+    invoke("update_flashcard_sm2", {
+      program: targetCard.program,
+      character: targetCard.character,
+      easeFactor: result.easeFactor,
+      intervalDays: result.intervalDays,
+      repetitions: result.repetitions,
+      nextReview: result.nextReview,
+    }).catch(() => {});
     awardXp(quality === "again" ? 5 : 25);
   };
 
@@ -486,11 +497,26 @@ export default function App() {
         },
       ];
     });
+    invoke("save_flashcard", {
+      program: card.program,
+      level: card.level,
+      character: card.character,
+      reading: card.reading,
+      meaning: card.meaning,
+      example: card.example,
+    }).catch(() => {});
     awardXp(10);
   };
 
   const handleDeleteCard = (cardId: number) => {
+    const doomed = cards.find((c) => c.id === cardId);
     setCards((prev) => prev.filter((c) => c.id !== cardId));
+    if (doomed) {
+      invoke("delete_flashcard", {
+        program: doomed.program,
+        character: doomed.character,
+      }).catch(() => {});
+    }
   };
 
   const handleResetDeck = () => {
@@ -499,26 +525,22 @@ export default function App() {
 
   const speakText = useCallback(
     (text: string, prog: ProgramType, trackId?: string) => {
-      if (!("speechSynthesis" in window)) {
-        return;
-      }
       if (trackId && playingAudioId === trackId) {
-        window.speechSynthesis.cancel();
+        stopAllSpeech();
         setPlayingAudioId(null);
         return;
       }
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = prog === "JLPT" ? "ja-JP" : "zh-CN";
-      utterance.rate = speechRate;
-      if (trackId) {
-        utterance.onstart = () => setPlayingAudioId(trackId);
-        utterance.onend = () => setPlayingAudioId(null);
-        utterance.onerror = () => setPlayingAudioId(null);
-      }
-      window.speechSynthesis.speak(utterance);
+      void speakWithFallback({
+        text,
+        program: prog,
+        rate: speechRate,
+        goServiceOnline: goServiceStatus === "online",
+        onStart: trackId ? () => setPlayingAudioId(trackId) : undefined,
+        onEnd: trackId ? () => setPlayingAudioId(null) : undefined,
+        onError: trackId ? () => setPlayingAudioId(null) : undefined,
+      });
     },
-    [playingAudioId, speechRate]
+    [playingAudioId, speechRate, goServiceStatus]
   );
 
   const handleTogglePlayTrack = (track: VocabularyItem) => {
@@ -675,16 +697,6 @@ export default function App() {
     );
     if (exists) return;
     handleAddCard({ ...item, isCustom: true });
-    invoke("save_flashcard", {
-      program: item.program,
-      level: item.level,
-      character: item.character,
-      reading: item.reading,
-      meaning: item.meaning,
-      example: item.example,
-    }).catch(() => {
-      // Web mode fallback
-    });
   };
 
   const handleImportCards = (
@@ -1046,6 +1058,7 @@ export default function App() {
               key={`mock-${program}`}
               program={program}
               recommendedLevel={recommendedLevel}
+              soundEnabled={timerSoundEnabled}
               accentBg={accentBg}
               accentBorder={accentBorder}
               onAwardXp={awardXp}
@@ -1057,6 +1070,7 @@ export default function App() {
             <BattleDrillRPG
               key={`battle-${program}`}
               program={program}
+              soundEnabled={timerSoundEnabled}
               accentBg={accentBg}
               accentBorder={accentBorder}
               accentText={accentText}

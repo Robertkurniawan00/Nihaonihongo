@@ -206,8 +206,12 @@ export default function PointsQuestsShopTab({
                   <div className="flex items-start gap-3">
                     <span className="text-3xl select-none animate-floatSlow">{item.emoji}</span>
                     <div>
-                      <h4 className="font-bold text-sm">{item.name}</h4>
-                      <p className="text-xs text-zinc-400 mt-0.5">{item.description}</p>
+                      <h4 className="font-bold text-sm">
+                        {lang === "en" ? item.nameEn : item.name}
+                      </h4>
+                      <p className="text-xs text-zinc-400 mt-0.5">
+                        {lang === "en" ? item.descriptionEn : item.description}
+                      </p>
                     </div>
                   </div>
 
@@ -261,13 +265,15 @@ export default function PointsQuestsShopTab({
             ) : drawnFortune ? (
               <div className="space-y-1.5 animate-scalePop">
                 <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-pink-500/15 text-pink-300 border border-pink-500/30">
-                  {drawnFortune.luck}
+                  {lang === "en" ? drawnFortune.luckEn : drawnFortune.luck}
                 </span>
                 <div className="text-xl font-bold text-zinc-100 mt-1">
                   {drawnFortune.japaneseOrChinese}
                 </div>
                 <p className="text-xs font-mono text-amber-400">{drawnFortune.reading}</p>
-                <p className="text-xs text-zinc-300">{drawnFortune.meaning}</p>
+                <p className="text-xs text-zinc-300">
+                  {lang === "en" ? drawnFortune.meaningEn : drawnFortune.meaning}
+                </p>
                 <button
                   type="button"
                   onClick={() =>

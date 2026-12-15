@@ -6,10 +6,15 @@ import { addDaysISO, calculateSm2 } from "../src/utils/sm2.ts";
 import { KANA_CHART, GRAMMAR_MODULES, READING_PASSAGES } from "../src/data/authenticModules.ts";
 import { TEXTBOOK_SERIES, TEXTBOOK_UNITS } from "../src/data/textbookModules.ts";
 import { MOCK_QUESTIONS, BATTLE_DRILL_POOL } from "../src/data/curriculumData.ts";
+import { MINIMAL_PAIR_DRILLS } from "../src/data/listeningData.ts";
 import { SENTENCE_SCRAMBLE_ITEMS } from "../src/data/sentenceScrambleData.ts";
 import { FORTUNE_GACHA_POOL, MASCOT_SHOP_ITEMS } from "../src/data/rewardsData.ts";
 import { GUIDED_TEACHER_LESSONS, TEACHER_KB_ENTRIES } from "../src/data/virtualTeacherLessons.ts";
 import { TRANSLATIONS } from "../src/i18n/translations.ts";
+import {
+  computeShadowingSimilarity,
+  sanitizeSpeechText,
+} from "../src/utils/pronunciation.ts";
 import {
   analyzeMandarinPinyinSandhi,
   conjugateJapaneseVerb,
@@ -426,5 +431,53 @@ test("Web/Tauri icon assets and NihaoNihongo brand metadata are consistent", () 
       !/speedrun|polyglot/i.test(text),
       `Stale old brand reference found in ${rel}`
     );
+  }
+});
+
+test("Bilingual Mock Questions and Minimal Pair drills are valid across EN and ID", () => {
+  const jlptCount = MOCK_QUESTIONS.filter((q) => q.program === "JLPT").length;
+  const hskCount = MOCK_QUESTIONS.filter((q) => q.program === "HSK").length;
+  assert.ok(jlptCount >= 10, `Expected >= 10 JLPT mock questions, got ${jlptCount}`);
+  assert.ok(hskCount >= 10, `Expected >= 10 HSK mock questions, got ${hskCount}`);
+
+  for (const q of MOCK_QUESTIONS) {
+    assert.ok(q.qEn.length > 0 && q.explanationEn.length > 0, `Missing EN text in ${q.id}`);
+    assert.equal(q.optionsEn.length, q.options.length, `Options length mismatch in ${q.id}`);
+    assert.ok(q.correct >= 0 && q.correct < q.options.length);
+  }
+
+  for (const b of BATTLE_DRILL_POOL) {
+    assert.ok(b.optionsEn.includes(b.answerEn), `EN answer missing in BattleDrill ${b.id}`);
+  }
+
+  assert.ok(MINIMAL_PAIR_DRILLS.some((m) => m.program === "JLPT"));
+  assert.ok(MINIMAL_PAIR_DRILLS.some((m) => m.program === "HSK"));
+  for (const mp of MINIMAL_PAIR_DRILLS) {
+    assert.ok(mp.correctIndex >= 0 && mp.correctIndex < mp.options.length, `Invalid MP index ${mp.id}`);
+    assert.ok(mp.promptId.length > 0 && mp.promptEn.length > 0);
+    assert.ok(mp.noteId.length > 0 && mp.noteEn.length > 0);
+  }
+});
+
+test("Pronunciation helpers sanitize speech text and score shadowing similarity", () => {
+  assert.equal(
+    sanitizeSpeechText("【JLPT N5】 🔊 毎日日本語＿＿勉強します。\n頑張ろう！"),
+    "毎日日本語, 勉強します。 頑張ろう！"
+  );
+  assert.equal(sanitizeSpeechText("＿＿＿"), "");
+  assert.equal(computeShadowingSimilarity("おはようございます。", "おはようございます"), 100);
+  assert.ok(computeShadowingSimilarity("おはようございます", "おはよう") >= 40);
+  assert.equal(computeShadowingSimilarity("食べる", ""), 0);
+});
+
+test("PWA manifest, service worker, and Tauri SQLite sync commands exist", () => {
+  const root = path.resolve(import.meta.dirname, "..");
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "public/manifest.json"), "utf8"));
+  assert.equal(manifest.short_name, "NihaoNihongo");
+  assert.ok(fs.existsSync(path.join(root, "public/sw.js")));
+
+  const rustSrc = fs.readFileSync(path.join(root, "src-tauri/src/main.rs"), "utf8");
+  for (const symbol of ["update_flashcard_sm2", "delete_flashcard", "LIMIT 14", "nihaonihongo.db"]) {
+    assert.ok(rustSrc.includes(symbol), `Missing expected Tauri SQLite symbol: ${symbol}`);
   }
 });
