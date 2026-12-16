@@ -76,24 +76,32 @@ export function evaluateStrokePathsAgainstGlyph(
 
   if (!rCtx || !uCtx) return { score: 0, coveragePct: 0, precisionPct: 0 };
 
-  // Draw reference glyph with thick halo stroke so near-hits count reasonably
+  // Draw reference glyph with CJK-aware font stack so evaluation aligns with the ghost template
   rCtx.fillStyle = "#ffffff";
   rCtx.strokeStyle = "#ffffff";
   rCtx.lineWidth = 4;
   rCtx.textAlign = "center";
   rCtx.textBaseline = "middle";
   const fontSize = Math.round(190 * scale);
-  rCtx.font = `bold ${fontSize}px sans-serif`;
+  rCtx.font = `bold ${fontSize}px "Yu Gothic UI", "Meiryo", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK JP", sans-serif`;
   rCtx.fillText(char, evalSize / 2, evalSize / 2 + 2);
   rCtx.strokeText(char, evalSize / 2, evalSize / 2 + 2);
 
   // Draw user strokes slightly wider for forgiving grid tolerance
+  const strokeW = Math.max(4, Math.round(16 * scale));
+  uCtx.fillStyle = "#ffffff";
   uCtx.strokeStyle = "#ffffff";
-  uCtx.lineWidth = Math.max(4, Math.round(16 * scale));
+  uCtx.lineWidth = strokeW;
   uCtx.lineCap = "round";
   uCtx.lineJoin = "round";
   paths.forEach((p) => {
-    if (p.points.length < 2) return;
+    if (p.points.length === 0) return;
+    if (p.points.length === 1) {
+      uCtx.beginPath();
+      uCtx.arc(p.points[0].x * scale, p.points[0].y * scale, strokeW / 2, 0, Math.PI * 2);
+      uCtx.fill();
+      return;
+    }
     uCtx.beginPath();
     uCtx.moveTo(p.points[0].x * scale, p.points[0].y * scale);
     for (let i = 1; i < p.points.length; i++) {

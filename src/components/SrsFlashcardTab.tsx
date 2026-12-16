@@ -161,7 +161,11 @@ export default function SrsFlashcardTab({
   const handleCreateCard = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newChar.trim() || !newMeaning.trim()) {
-      setFormError("Karakter dan Arti wajib diisi.");
+      setFormError(
+        lang === "en"
+          ? "Character and Meaning are required."
+          : "Karakter dan Arti wajib diisi."
+      );
       return;
     }
     onAddCard({
@@ -264,9 +268,17 @@ export default function SrsFlashcardTab({
       }
 
       const added = onImportCards(parsedItems);
-      setImportFeedback(`Berhasil mengimpor ${added} kartu baru ke deck.`);
+      setImportFeedback(
+        lang === "en"
+          ? `Successfully imported ${added} new card(s) into deck.`
+          : `Berhasil mengimpor ${added} kartu baru ke deck.`
+      );
     } catch {
-      setImportFeedback("Gagal membaca file. Pastikan format JSON atau CSV valid.");
+      setImportFeedback(
+        lang === "en"
+          ? "Failed to read file. Ensure valid JSON or CSV format."
+          : "Gagal membaca file. Pastikan format JSON atau CSV valid."
+      );
     } finally {
       e.target.value = "";
     }
@@ -338,7 +350,7 @@ export default function SrsFlashcardTab({
             onClick={() => setImportFeedback(null)}
             className="text-zinc-400 hover:text-zinc-200 ml-3"
           >
-            Tutup
+            {lang === "en" ? "Close" : "Tutup"}
           </button>
         </div>
       )}
@@ -422,35 +434,45 @@ export default function SrsFlashcardTab({
           onSubmit={handleCreateCard}
           className="bg-zinc-900 border border-zinc-700 rounded-2xl p-5 space-y-3 animate-slideUp"
         >
-          <h3 className="text-sm font-bold">Tambah Kartu Baru ({program})</h3>
+          <h3 className="text-sm font-bold">
+            {lang === "en" ? `Add New Card (${program})` : `Tambah Kartu Baru (${program})`}
+          </h3>
           {formError && <p className="text-xs text-rose-400">{formError}</p>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <input
               type="text"
               value={newLevel}
               onChange={(e) => setNewLevel(e.target.value)}
-              placeholder={program === "JLPT" ? "Level (mis. N5)" : "Level (mis. HSK1)"}
+              placeholder={
+                program === "JLPT"
+                  ? lang === "en"
+                    ? "Level (e.g. N5)"
+                    : "Level (mis. N5)"
+                  : lang === "en"
+                  ? "Level (e.g. HSK1)"
+                  : "Level (mis. HSK1)"
+              }
               className="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-zinc-500"
             />
             <input
               type="text"
               value={newChar}
               onChange={(e) => setNewChar(e.target.value)}
-              placeholder="Karakter Kanji / Hanzi *"
+              placeholder={lang === "en" ? "Kanji / Hanzi Character *" : "Karakter Kanji / Hanzi *"}
               className="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-zinc-500"
             />
             <input
               type="text"
               value={newReading}
               onChange={(e) => setNewReading(e.target.value)}
-              placeholder="Cara Baca (Furigana / Pinyin)"
+              placeholder={lang === "en" ? "Reading (Furigana / Pinyin)" : "Cara Baca (Furigana / Pinyin)"}
               className="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-zinc-500"
             />
             <input
               type="text"
               value={newMeaning}
               onChange={(e) => setNewMeaning(e.target.value)}
-              placeholder="Arti (Bahasa Indonesia) *"
+              placeholder={lang === "en" ? "Meaning *" : "Arti (Bahasa Indonesia) *"}
               className="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-zinc-500"
             />
           </div>
@@ -458,7 +480,7 @@ export default function SrsFlashcardTab({
             type="text"
             value={newExample}
             onChange={(e) => setNewExample(e.target.value)}
-            placeholder="Contoh kalimat (opsional)"
+            placeholder={lang === "en" ? "Example sentence (optional)" : "Contoh kalimat (opsional)"}
             className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-zinc-500"
           />
           <div className="flex justify-end gap-2">
@@ -467,13 +489,13 @@ export default function SrsFlashcardTab({
               onClick={() => setShowAddForm(false)}
               className="px-4 py-2 rounded-xl text-xs font-semibold bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
             >
-              Batal
+              {lang === "en" ? "Cancel" : "Batal"}
             </button>
             <button
               type="submit"
               className={`px-4 py-2 rounded-xl text-xs font-semibold ${accentBg} text-zinc-950 hover:opacity-90`}
             >
-              Simpan Kartu
+              {lang === "en" ? "Save Card" : "Simpan Kartu"}
             </button>
           </div>
         </form>
@@ -506,13 +528,13 @@ export default function SrsFlashcardTab({
             className="perspective-1000 cursor-pointer select-none"
           >
             <div
-              className={`relative min-h-[310px] w-full transition-transform duration-500 transform-style-3d ${
+              className={`relative min-h-[345px] w-full transition-transform duration-500 transform-style-3d ${
                 isFlipped ? "rotate-y-180" : ""
               }`}
             >
               {/* Front Side */}
               <div
-                className={`absolute inset-0 backface-hidden bg-zinc-900 border ${accentBorder} rounded-3xl p-8 flex flex-col items-center justify-center text-center shadow-xl hover:bg-zinc-900/90 transition`}
+                className={`absolute inset-0 backface-hidden bg-zinc-900 border ${accentBorder} rounded-3xl p-8 flex flex-col items-center justify-center text-center shadow-xl hover:bg-zinc-900/90 transition overflow-y-auto`}
               >
                 <div className="absolute top-4 right-4 flex items-center gap-2">
                   <button
@@ -522,7 +544,7 @@ export default function SrsFlashcardTab({
                       onSpeak(currentCard.character, currentCard.program);
                     }}
                     className="p-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition"
-                    title="Putar Pelafalan (TTS)"
+                    title={lang === "en" ? "Play Pronunciation (TTS)" : "Putar Pelafalan (TTS)"}
                   >
                     <Volume2 className="w-4 h-4" />
                   </button>
@@ -535,7 +557,7 @@ export default function SrsFlashcardTab({
                         setIsFlipped(false);
                       }}
                       className="p-2 rounded-xl bg-rose-950/60 hover:bg-rose-900/70 text-rose-300 transition"
-                      title="Hapus kartu kustom"
+                      title={lang === "en" ? "Delete custom card" : "Hapus kartu kustom"}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -543,8 +565,8 @@ export default function SrsFlashcardTab({
                 </div>
 
                 <span className="text-xs font-mono px-3 py-1 rounded-full bg-zinc-800 text-zinc-300 mb-6">
-                  {currentCard.level} • Interval: {currentCard.intervalDays} hari • Rep:{" "}
-                  {currentCard.repetitions}
+                  {currentCard.level} • Interval: {currentCard.intervalDays}{" "}
+                  {lang === "en" ? "days" : "hari"} • Rep: {currentCard.repetitions}
                 </span>
 
                 <div className="text-5xl sm:text-6xl font-bold tracking-wide mb-4">
@@ -555,7 +577,7 @@ export default function SrsFlashcardTab({
 
               {/* Back Side */}
               <div
-                className={`absolute inset-0 backface-hidden rotate-y-180 bg-zinc-900 border ${accentBorder} rounded-3xl p-8 flex flex-col items-center justify-center text-center shadow-xl`}
+                className={`absolute inset-0 backface-hidden rotate-y-180 bg-zinc-900 border ${accentBorder} rounded-3xl p-8 flex flex-col items-center justify-center text-center shadow-xl overflow-y-auto`}
               >
                 <div className="absolute top-4 right-4">
                   <button
@@ -565,7 +587,7 @@ export default function SrsFlashcardTab({
                       onSpeak(currentCard.character, currentCard.program);
                     }}
                     className="p-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition"
-                    title="Putar Pelafalan (TTS)"
+                    title={lang === "en" ? "Play Pronunciation (TTS)" : "Putar Pelafalan (TTS)"}
                   >
                     <Volume2 className="w-4 h-4" />
                   </button>
@@ -583,7 +605,7 @@ export default function SrsFlashcardTab({
                     : currentCard.meaning}
                 </div>
                 {currentCard.example && currentCard.example !== "-" && (
-                  <p className="text-sm text-zinc-400 bg-zinc-950 px-4 py-2.5 rounded-xl border border-zinc-800 max-w-md">
+                  <p className="text-sm text-zinc-400 bg-zinc-950 px-4 py-2.5 rounded-xl border border-zinc-800 max-w-md break-words">
                     {currentCard.example}
                   </p>
                 )}
@@ -627,7 +649,7 @@ export default function SrsFlashcardTab({
                   >
                     <span>{btn.label}</span>
                     <span className="text-[11px] font-mono opacity-80 mt-0.5">
-                      {preview.intervalDays} hr
+                      {preview.intervalDays} {lang === "en" ? "d" : "hr"}
                     </span>
                   </button>
                 );

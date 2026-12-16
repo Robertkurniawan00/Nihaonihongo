@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { Swords, Heart, Flame, RotateCcw, Volume2, ShieldAlert, Trophy } from "lucide-react";
 import { BATTLE_DRILL_POOL, BattleQuestion, ProgramType } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
@@ -45,7 +45,23 @@ export default function BattleDrillRPG({
   const [records, setRecords] = useState<BattleStats>(() => loadBattleStats());
   const [question, setQuestion] = useState<BattleQuestion>(() => pickRandomQuestion(pool));
   const [hitState, setHitState] = useState<"idle" | "boss" | "player">("idle");
+  const [hasActed, setHasActed] = useState<boolean>(false);
   const [battleLog, setBattleLog] = useState<string>(() => t("battleInitLog"));
+  const hitTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!hasActed) {
+      setBattleLog(t("battleInitLog"));
+    }
+  }, [lang, hasActed, t]);
+
+  useEffect(() => {
+    return () => {
+      if (hitTimerRef.current !== null) {
+        window.clearTimeout(hitTimerRef.current);
+      }
+    };
+  }, []);
 
   // Sync question when program switches
   const activeQuestion = question.program === program ? question : pickRandomQuestion(pool);
@@ -83,6 +99,7 @@ export default function BattleDrillRPG({
         setWave(1);
         setScore(0);
       }
+      setHasActed(false);
       setQuestion(pickRandomQuestion(pool, activeQuestion.id));
       setBattleLog(nextWave ? t("battleNextWaveLog") : t("battleNewGameLog"));
     },
@@ -92,6 +109,10 @@ export default function BattleDrillRPG({
   const handleAnswer = useCallback(
     (option: string) => {
       if (isOver) return;
+      setHasActed(true);
+      if (hitTimerRef.current !== null) {
+        window.clearTimeout(hitTimerRef.current);
+      }
 
       if (option === activeAnswer) {
         if (soundEnabled) playPentatonicSuccess();
@@ -104,7 +125,10 @@ export default function BattleDrillRPG({
         setScore(nextScore);
         updateRecords(nextScore, wave);
         setHitState("boss");
-        window.setTimeout(() => setHitState("idle"), 350);
+        hitTimerRef.current = window.setTimeout(() => {
+          setHitState("idle");
+          hitTimerRef.current = null;
+        }, 350);
 
         if (nextBossHp === 0) {
           onAwardXp(120);
@@ -128,7 +152,10 @@ export default function BattleDrillRPG({
         setCombo(0);
         setPlayerHp(nextPlayerHp);
         setHitState("player");
-        window.setTimeout(() => setHitState("idle"), 350);
+        hitTimerRef.current = window.setTimeout(() => {
+          setHitState("idle");
+          hitTimerRef.current = null;
+        }, 350);
 
         onRecordMistakes?.([
           {

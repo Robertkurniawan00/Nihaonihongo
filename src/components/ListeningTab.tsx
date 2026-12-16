@@ -18,7 +18,7 @@ import {
   VocabularyItem,
 } from "../data/listeningData";
 import { useI18n } from "../i18n/I18nContext";
-import { runShadowingCheck, type ShadowingCheckResult } from "../utils/pronunciation";
+import { isDictationMatch, runShadowingCheck, type ShadowingCheckResult } from "../utils/pronunciation";
 import { playPentatonicSuccess, playSoftError } from "../utils/sound";
 
 interface ListeningTabProps {
@@ -57,11 +57,13 @@ export default function ListeningTab({
   const [micError, setMicError] = useState<string | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const unmountedRef = useRef<boolean>(false);
 
   // Dictation Quiz state
   const [dictationIdx, setDictationIdx] = useState<number>(0);
   const [dictationInput, setDictationInput] = useState<string>("");
   const [dictationResult, setDictationResult] = useState<"idle" | "correct" | "wrong">("idle");
+  const [dictationAwardedIds, setDictationAwardedIds] = useState<Record<string, boolean>>({});
 
   // Speech recognition shadowing score state
   const [speechCheckBusy, setSpeechCheckBusy] = useState<boolean>(false);
@@ -77,7 +79,9 @@ export default function ListeningTab({
   const activePair = minimalPairs[mpIdx % Math.max(1, minimalPairs.length)];
 
   useEffect(() => {
+    unmountedRef.current = false;
     return () => {
+      unmountedRef.current = true;
       if (recordedUrl) {
         URL.revokeObjectURL(recordedUrl);
       }
@@ -167,12 +171,20 @@ export default function ListeningTab({
     }
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setMicError("Browser/WebView tidak mendukung perekaman mikrofon (MediaRecorder).");
+      setMicError(
+        lang === "en"
+          ? "Browser/WebView does not support microphone recording (MediaRecorder)."
+          : "Browser/WebView tidak mendukung perekaman mikrofon (MediaRecorder)."
+      );
       return;
     }
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (unmountedRef.current) {
+        stream.getTracks().forEach((tr) => tr.stop());
+        return;
+      }
       const recorder = new MediaRecorder(stream);
       chunksRef.current = [];
 
@@ -183,15 +195,26 @@ export default function ListeningTab({
       recorder.onstop = () => {
         stream.getTracks().forEach((tr) => tr.stop());
         const blob = new Blob(chunksRef.current, { type: "audio/webm" });
-        if (recordedUrl) URL.revokeObjectURL(recordedUrl);
-        setRecordedUrl(URL.createObjectURL(blob));
+        const nextUrl = URL.createObjectURL(blob);
+        if (unmountedRef.current) {
+          URL.revokeObjectURL(nextUrl);
+          return;
+        }
+        setRecordedUrl((prevUrl) => {
+          if (prevUrl) URL.revokeObjectURL(prevUrl);
+          return nextUrl;
+        });
       };
 
       mediaRecorderRef.current = recorder;
       recorder.start();
       setIsRecording(true);
     } catch {
-      setMicError("Izin mikrofon ditolak atau perangkat audio tidak ditemukan.");
+      setMicError(
+        lang === "en"
+          ? "Microphone permission denied or no audio input device found."
+          : "Izin mikrofon ditolak atau perangkat audio tidak ditemukan."
+      );
     }
   };
 
@@ -199,24 +222,16 @@ export default function ListeningTab({
     e.preventDefault();
     if (!dictationTrack || !dictationInput.trim()) return;
 
-    const normalize = (s: string) =>
-      s
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9fff]/g, "");
-
-    const userNorm = normalize(dictationInput);
-    const targetReading = normalize(dictationTrack.reading);
-    const targetChar = normalize(dictationTrack.character);
-
-    if (userNorm === targetReading || userNorm === targetChar || targetReading.includes(userNorm)) {
-      if (userNorm.length >= 3) {
-        setDictationResult("correct");
+    if (isDictationMatch(dictationInput, dictationTrack.reading, dictationTrack.character)) {
+      setDictationResult("correct");
+      playPentatonicSuccess();
+      if (!dictationAwardedIds[dictationTrack.id]) {
+        setDictationAwardedIds((prev) => ({ ...prev, [dictationTrack.id]: true }));
         onAwardXp(15);
-        return;
       }
+      return;
     }
+    playSoftError();
     setDictationResult("wrong");
   };
 
@@ -272,10 +287,13 @@ export default function ListeningTab({
         {/* Voice Recorder */}
         <div className={`bg-zinc-900 border ${accentBorder} rounded-2xl p-5 space-y-3`}>
           <h3 className="text-sm font-bold flex items-center gap-2">
-            <Mic className="w-4 h-4 text-rose-400" /> Perekam Shadowing Mandiri
+            <Mic className="w-4 h-4 text-rose-400" />{" "}
+            {lang === "en" ? "Self Shadowing Voice Recorder" : "Perekam Shadowing Mandiri"}
           </h3>
           <p className="text-xs text-zinc-400">
-            Rekam suara Anda saat menirukan audio, lalu putar kembali untuk mengecek intonasi/nada.
+            {lang === "en"
+              ? "Record your voice repeating the native audio, then play it back to verify pitch and tones."
+              : "Rekam suara Anda saat menirukan audio, lalu putar kembali untuk mengecek intonasi/nada."}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -288,7 +306,13 @@ export default function ListeningTab({
               }`}
             >
               {isRecording ? <Square className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-              {isRecording ? "Stop Rekam" : "Mulai Rekam"}
+              {isRecording
+                ? lang === "en"
+                  ? "Stop Recording"
+                  : "Stop Rekam"
+                : lang === "en"
+                ? "Start Recording"
+                : "Mulai Rekam"}
             </button>
 
             {recordedUrl && (
@@ -303,7 +327,8 @@ export default function ListeningTab({
           <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold flex items-center gap-2">
-                <Headphones className="w-4 h-4 text-amber-400" /> Dikte Kilat ({dictationTrack.level})
+                <Headphones className="w-4 h-4 text-amber-400" />{" "}
+                {lang === "en" ? "Quick Dictation" : "Dikte Kilat"} ({dictationTrack.level})
               </h3>
               <button
                 type="button"
@@ -311,10 +336,11 @@ export default function ListeningTab({
                   setDictationIdx((i) => (i + 1) % programTracks.length);
                   setDictationInput("");
                   setDictationResult("idle");
+                  setSpeechCheckResult(null);
                 }}
                 className="text-[11px] text-zinc-400 hover:text-zinc-200 underline"
               >
-                Ganti Soal
+                {lang === "en" ? "Next Prompt" : "Ganti Soal"}
               </button>
             </div>
 
@@ -325,7 +351,7 @@ export default function ListeningTab({
                   onClick={() => onTogglePlay({ ...dictationTrack, audioText: dictationTrack.character })}
                   className="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold flex items-center gap-1.5 shrink-0"
                 >
-                  <Play className="w-3.5 h-3.5" /> Putar Kata
+                  <Play className="w-3.5 h-3.5" /> {lang === "en" ? "Play" : "Putar Kata"}
                 </button>
                 <input
                   type="text"
@@ -334,24 +360,34 @@ export default function ListeningTab({
                     setDictationInput(e.target.value);
                     setDictationResult("idle");
                   }}
-                  placeholder={program === "JLPT" ? "Ketik romaji / kana..." : "Ketik pinyin / hanzi..."}
+                  placeholder={
+                    program === "JLPT"
+                      ? lang === "en"
+                        ? "Type romaji or kana..."
+                        : "Ketik romaji / kana..."
+                      : lang === "en"
+                      ? "Type pinyin or hanzi..."
+                      : "Ketik pinyin / hanzi..."
+                  }
                   className="flex-1 min-w-0 bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-1.5 text-xs focus:outline-none focus:border-zinc-500"
                 />
                 <button
                   type="submit"
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold ${accentBg} text-zinc-950`}
                 >
-                  Cek
+                  {lang === "en" ? "Check" : "Cek"}
                 </button>
               </div>
               {dictationResult === "correct" && (
                 <p className="text-xs text-emerald-400 flex items-center gap-1 animate-scalePop">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> Tepat! {dictationTrack.character} ({dictationTrack.reading}) +15 XP
+                  <CheckCircle2 className="w-3.5 h-3.5" />{" "}
+                  {lang === "en" ? "Correct!" : "Tepat!"} {dictationTrack.character} ({dictationTrack.reading}) +15 XP
                 </p>
               )}
               {dictationResult === "wrong" && (
                 <p className="text-xs text-rose-400 flex items-center gap-1 animate-shake">
-                  <XCircle className="w-3.5 h-3.5" /> Jawaban: {dictationTrack.reading} ({dictationTrack.character})
+                  <XCircle className="w-3.5 h-3.5" /> {lang === "en" ? "Answer:" : "Jawaban:"}{" "}
+                  {dictationTrack.reading} ({dictationTrack.character})
                 </p>
               )}
             </form>

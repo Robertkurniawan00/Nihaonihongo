@@ -13,6 +13,7 @@ import { GUIDED_TEACHER_LESSONS, TEACHER_KB_ENTRIES } from "../src/data/virtualT
 import { TRANSLATIONS } from "../src/i18n/translations.ts";
 import {
   computeShadowingSimilarity,
+  isDictationMatch,
   sanitizeSpeechText,
 } from "../src/utils/pronunciation.ts";
 import { computeGlyphOverlapScore } from "../src/utils/writingEval.ts";
@@ -518,4 +519,12 @@ test("Tauri 2 capabilities default file exists with main window permission", () 
   const cap = JSON.parse(fs.readFileSync(capPath, "utf8"));
   assert.ok(Array.isArray(cap.windows) && cap.windows.includes("main"));
   assert.ok(Array.isArray(cap.permissions) && cap.permissions.includes("core:default"));
+});
+
+test("Dictation matcher prevents substring false positives while allowing valid variants", () => {
+  assert.equal(isDictationMatch("des", "Watashi wa nihonjin desu", "私は日本人です"), false);
+  assert.equal(isDictationMatch("you", "Ohayou gozaimasu", "おはようございます"), false);
+  assert.equal(isDictationMatch("Ohayou gozaimasu", "Ohayou gozaimasu", "おはようございます"), true);
+  assert.equal(isDictationMatch("wo xihuan chi pingguo", "wǒ xǐhuān chī píngguǒ", "我喜欢吃苹果"), true);
+  assert.equal(isDictationMatch("kunyomi", "onyomi / kunyomi", "訓読み"), true);
 });

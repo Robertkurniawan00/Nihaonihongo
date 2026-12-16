@@ -45,17 +45,58 @@ export function computeShadowingSimilarity(expected: string, actual: string): nu
   return Math.min(98, Math.max(15, Math.round((matches / Math.max(a.length, b.length)) * 100)));
 }
 
+export function normalizeReadingForDictation(raw: string): string {
+  return raw
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9fff]/g, "");
+}
+
+/**
+ * Deterministic dictation matcher: avoids substring-farming false positives
+ * (e.g. matching "des" inside a full sentence) while supporting "/" separated variants.
+ */
+export function isDictationMatch(
+  userInput: string,
+  targetReading: string,
+  targetCharacter: string
+): boolean {
+  const userNorm = normalizeReadingForDictation(userInput);
+  if (!userNorm) return false;
+
+  const charNorm = normalizeReadingForDictation(targetCharacter);
+  if (charNorm && userNorm === charNorm) return true;
+
+  const variants = targetReading
+    .split(/[\/|,;]/)
+    .map((part) => normalizeReadingForDictation(part))
+    .filter(Boolean);
+
+  return variants.some((v) => v === userNorm) || normalizeReadingForDictation(targetReading) === userNorm;
+}
+
 let activeAudioEl: HTMLAudioElement | null = null;
 let speechTimerId: number | null = null;
+let activeTtsController: AbortController | null = null;
+let playbackGeneration = 0;
 const ttsBlobCache = new Map<string, string>();
 
 export function stopAllSpeech(): void {
+  playbackGeneration += 1;
+  if (activeTtsController) {
+    activeTtsController.abort();
+    activeTtsController = null;
+  }
   if (speechTimerId !== null && typeof window !== "undefined") {
     window.clearTimeout(speechTimerId);
     speechTimerId = null;
   }
   if (activeAudioEl) {
     try {
+      activeAudioEl.onplay = null;
+      activeAudioEl.onended = null;
+      activeAudioEl.onerror = null;
       activeAudioEl.pause();
       activeAudioEl.currentTime = 0;
     } catch {
@@ -88,6 +129,7 @@ export async function speakWithFallback(opts: {
   }
 
   stopAllSpeech();
+  const myGen = playbackGeneration;
 
   const tl = opts.program === "JLPT" ? "ja" : "zh-CN";
   const cacheKey = `${tl}|${cleaned}`;
@@ -97,49 +139,63 @@ export async function speakWithFallback(opts: {
       let blobUrl = ttsBlobCache.get(cacheKey);
       if (!blobUrl) {
         const controller = new AbortController();
+        activeTtsController = controller;
         const timeout = window.setTimeout(() => controller.abort(), 3500);
-        const res = await fetch(
-          `http://localhost:8080/api/tts?tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(cleaned)}`,
-          { signal: controller.signal }
-        );
-        window.clearTimeout(timeout);
-        if (res.ok) {
-          const blob = await res.blob();
-          if (blob.size > 128) {
-            blobUrl = URL.createObjectURL(blob);
-            if (ttsBlobCache.size >= 64) {
-              const firstKey = ttsBlobCache.keys().next().value;
-              if (firstKey) {
-                const oldUrl = ttsBlobCache.get(firstKey);
-                if (oldUrl) URL.revokeObjectURL(oldUrl);
-                ttsBlobCache.delete(firstKey);
+        try {
+          const res = await fetch(
+            `http://localhost:8080/api/tts?tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(cleaned)}`,
+            { signal: controller.signal }
+          );
+          if (res.ok) {
+            const blob = await res.blob();
+            if (blob.size > 128) {
+              blobUrl = URL.createObjectURL(blob);
+              if (ttsBlobCache.size >= 64) {
+                const firstKey = ttsBlobCache.keys().next().value;
+                if (firstKey) {
+                  const oldUrl = ttsBlobCache.get(firstKey);
+                  if (oldUrl) URL.revokeObjectURL(oldUrl);
+                  ttsBlobCache.delete(firstKey);
+                }
               }
+              ttsBlobCache.set(cacheKey, blobUrl);
             }
-            ttsBlobCache.set(cacheKey, blobUrl);
+          }
+        } finally {
+          window.clearTimeout(timeout);
+          if (activeTtsController === controller) {
+            activeTtsController = null;
           }
         }
       }
+
+      if (myGen !== playbackGeneration) return;
 
       if (blobUrl) {
         const audio = new Audio(blobUrl);
         audio.playbackRate = Math.max(0.65, Math.min(1.35, opts.rate));
         activeAudioEl = audio;
-        audio.onplay = () => opts.onStart?.();
+        audio.onplay = () => {
+          if (myGen === playbackGeneration) opts.onStart?.();
+        };
         audio.onended = () => {
-          activeAudioEl = null;
-          opts.onEnd?.();
+          if (activeAudioEl === audio) activeAudioEl = null;
+          if (myGen === playbackGeneration) opts.onEnd?.();
         };
         audio.onerror = () => {
-          activeAudioEl = null;
-          opts.onError?.();
+          if (activeAudioEl === audio) activeAudioEl = null;
+          if (myGen === playbackGeneration) opts.onError?.();
         };
         await audio.play();
         return;
       }
     } catch {
+      if (myGen !== playbackGeneration) return;
       // Fall back to Web Speech Synthesis cleanly
     }
   }
+
+  if (myGen !== playbackGeneration) return;
 
   if (!("speechSynthesis" in window)) {
     opts.onEnd?.();
@@ -152,6 +208,7 @@ export async function speakWithFallback(opts: {
   // Chrome/Edge require a brief delay after speechSynthesis.cancel() to avoid dropped utterances
   speechTimerId = window.setTimeout(() => {
     speechTimerId = null;
+    if (myGen !== playbackGeneration) return;
     try {
       const synth = window.speechSynthesis;
       const voices = synth.getVoices();
@@ -163,9 +220,15 @@ export async function speakWithFallback(opts: {
       utterance.lang = matched?.lang || targetLang;
       if (matched) utterance.voice = matched;
       utterance.rate = opts.rate;
-      utterance.onstart = () => opts.onStart?.();
-      utterance.onend = () => opts.onEnd?.();
-      utterance.onerror = () => opts.onError?.();
+      utterance.onstart = () => {
+        if (myGen === playbackGeneration) opts.onStart?.();
+      };
+      utterance.onend = () => {
+        if (myGen === playbackGeneration) opts.onEnd?.();
+      };
+      utterance.onerror = () => {
+        if (myGen === playbackGeneration) opts.onError?.();
+      };
       synth.speak(utterance);
     } catch {
       opts.onError?.();

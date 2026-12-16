@@ -188,7 +188,8 @@ export default function PointsQuestsShopTab({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <section className="lg:col-span-2 bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4">
           <h3 className="font-bold text-base flex items-center gap-2">
-            <ShoppingBag className={`w-5 h-5 ${accentText}`} /> Toko Aksesoris Maskot
+            <ShoppingBag className={`w-5 h-5 ${accentText}`} />{" "}
+            {lang === "en" ? "Mascot Accessory Shop" : "Toko Aksesoris Maskot"}
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {MASCOT_SHOP_ITEMS.map((item) => {

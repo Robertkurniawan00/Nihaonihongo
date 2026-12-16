@@ -15,15 +15,15 @@ interface MascotBuddyProps {
 }
 
 const JLPT_CHEERS = [
-  { text: "今日も頑張ろう！", sub: "Kyou mo ganbarou! (Semangat hari ini!)" },
-  { text: "すごい！その調子！", sub: "Sugoi! Sono choushi! (Hebat, pertahankan!)" },
-  { text: "一歩ずつ進もう！", sub: "Ippo zutsu susumou! (Maju selangkah demi selangkah!)" },
+  { text: "今日も頑張ろう！", subId: "Kyou mo ganbarou! (Semangat hari ini!)", subEn: "Kyou mo ganbarou! (Let's do our best today!)" },
+  { text: "すごい！その調子！", subId: "Sugoi! Sono choushi! (Hebat, pertahankan!)", subEn: "Sugoi! Sono choushi! (Awesome, keep it up!)" },
+  { text: "一歩ずつ進もう！", subId: "Ippo zutsu susumou! (Maju selangkah demi selangkah!)", subEn: "Ippo zutsu susumou! (Move forward step by step!)" },
 ];
 
 const HSK_CHEERS = [
-  { text: "加油！你很棒！", sub: "Jiāyóu! Nǐ hěn bàng! (Semangat! Kamu hebat!)" },
-  { text: "每天进步一点点！", sub: "Měitiān jìnbù yìdiǎndiǎn! (Maju sedikit setiap hari!)" },
-  { text: "坚持就是胜利！", sub: "Jiānchí jiù shì shènglì! (Konsistensi adalah kemenangan!)" },
+  { text: "加油！你很棒！", subId: "Jiāyóu! Nǐ hěn bàng! (Semangat! Kamu hebat!)", subEn: "Jiāyóu! Nǐ hěn bàng! (Keep going! You're doing great!)" },
+  { text: "每天进步一点点！", subId: "Měitiān jìnbù yìdiǎndiǎn! (Maju sedikit setiap hari!)", subEn: "Měitiān jìnbù yìdiǎndiǎn! (Improve a little bit every day!)" },
+  { text: "坚持就是胜利！", subId: "Jiānchí jiù shì shènglì! (Konsistensi adalah kemenangan!)", subEn: "Jiānchí jiù shì shènglì! (Consistency is victory!)" },
 ];
 
 export default function MascotBuddy({
@@ -35,7 +35,7 @@ export default function MascotBuddy({
   accentText,
   onSpeakCheer,
 }: MascotBuddyProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [cheerIdx, setCheerIdx] = useState<number>(0);
   const [isHopping, setIsHopping] = useState<boolean>(false);
 
@@ -76,7 +76,7 @@ export default function MascotBuddy({
         <button
           type="button"
           onClick={handlePetMascot}
-          title="Klik maskot untuk semangat!"
+          title={lang === "en" ? "Tap mascot for encouragement!" : "Klik maskot untuk semangat!"}
           className={`relative shrink-0 w-20 h-20 rounded-2xl bg-zinc-950 border border-zinc-800 flex items-center justify-center cursor-pointer hover:scale-105 transition ${animClass}`}
         >
           {hasAura && (
@@ -193,7 +193,9 @@ export default function MascotBuddy({
             </span>
           </div>
           <p className="text-sm font-bold text-zinc-100 truncate">{activeCheer.text}</p>
-          <p className="text-[11px] text-zinc-400 leading-snug">{activeCheer.sub}</p>
+          <p className="text-[11px] text-zinc-400 leading-snug">
+            {lang === "en" ? activeCheer.subEn : activeCheer.subId}
+          </p>
           <p className="text-[10px] text-zinc-500">{t("mascotTapHint")}</p>
         </div>
       </div>

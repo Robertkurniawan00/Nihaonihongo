@@ -32,6 +32,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.23"
+          cache: false
       - run: go vet ./...
       - run: go test -count=1 -v ./...
 

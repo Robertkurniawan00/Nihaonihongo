@@ -23,3 +23,6 @@ sessions/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Local Windows one-click launcher
+NihaoNihongo.cmd

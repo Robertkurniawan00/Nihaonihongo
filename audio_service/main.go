@@ -227,7 +227,7 @@ func newMuxWithFetcher(fetchFn ttsFetchFunc) http.Handler {
 			})
 			return
 		}
-		text := strings.TrimSpace(r.URL.Query().Get("q"))
+		text := strings.Join(strings.Fields(r.URL.Query().Get("q")), " ")
 		if text == "" || utf8.RuneCountInString(text) > 240 {
 			writeJSON(w, http.StatusBadRequest, map[string]string{
 				"error": "Parameter q wajib diisi (maks 240 karakter)",
@@ -282,6 +282,13 @@ func main() {
 	if port == "" {
 		port = "8080"
 	}
+	srv := &http.Server{
+		Addr:              ":" + port,
+		Handler:           newMux(),
+		ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
 	log.Printf("NihaoNihongo Audio Service berjalan di http://localhost:%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, newMux()))
+	log.Fatal(srv.ListenAndServe())
 }

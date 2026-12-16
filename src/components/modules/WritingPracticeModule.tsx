@@ -97,20 +97,32 @@ export default function WritingPracticeModule({
     ctx.stroke();
     ctx.restore();
 
-    // User strokes
+    // User strokes (smooth quadratic curve + crisp single-tap dot support)
     ctx.save();
-    ctx.strokeStyle = program === "JLPT" ? "#34d399" : "#fbbf24";
+    const inkColor = program === "JLPT" ? "#34d399" : "#fbbf24";
+    ctx.strokeStyle = inkColor;
+    ctx.fillStyle = inkColor;
     ctx.lineWidth = 10;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
     paths.forEach((path) => {
-      if (path.points.length < 2) return;
+      if (path.points.length === 0) return;
+      if (path.points.length === 1) {
+        ctx.beginPath();
+        ctx.arc(path.points[0].x, path.points[0].y, 5, 0, Math.PI * 2);
+        ctx.fill();
+        return;
+      }
       ctx.beginPath();
       ctx.moveTo(path.points[0].x, path.points[0].y);
-      for (let i = 1; i < path.points.length; i++) {
-        ctx.lineTo(path.points[i].x, path.points[i].y);
+      for (let i = 1; i < path.points.length - 1; i++) {
+        const midX = (path.points[i].x + path.points[i + 1].x) / 2;
+        const midY = (path.points[i].y + path.points[i + 1].y) / 2;
+        ctx.quadraticCurveTo(path.points[i].x, path.points[i].y, midX, midY);
       }
+      const lastPt = path.points[path.points.length - 1];
+      ctx.lineTo(lastPt.x, lastPt.y);
       ctx.stroke();
     });
     ctx.restore();
@@ -118,7 +130,7 @@ export default function WritingPracticeModule({
 
   useEffect(() => {
     redrawCanvas(strokes);
-  });
+  }, [strokes, program]);
 
   const getPointerPos = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -240,7 +252,13 @@ export default function WritingPracticeModule({
         <div className="relative mx-auto w-full max-w-[340px] aspect-square bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden shadow-inner touch-none select-none">
           {showGhost && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <span className="text-[190px] leading-none font-bold text-zinc-800/70">
+              <span
+                className="text-[190px] leading-none font-bold text-zinc-800/70"
+                style={{
+                  fontFamily:
+                    '"Yu Gothic UI", "Meiryo", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK JP", sans-serif',
+                }}
+              >
                 {activeChar}
               </span>
             </div>

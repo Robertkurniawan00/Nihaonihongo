@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, lazy, Suspense } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Flame,
@@ -90,7 +90,7 @@ type TabType =
   | "analytics";
 
 export default function App() {
-  const todayStr = getLocalDateISO();
+  const [todayStr, setTodayStr] = useState<string>(() => getLocalDateISO());
   const initialPrefs = useMemo(() => loadPreferences(), []);
 
   const [program, setProgram] = useState<ProgramType>(initialPrefs.program);
@@ -105,7 +105,7 @@ export default function App() {
   const t = useCallback((key: TranslationKey) => TRANSLATIONS[lang][key], [lang]);
 
   // Persisted Daily Checklist & Session Counter (auto-resets on a new calendar day)
-  const initialDaily = useMemo(() => loadDailyState(todayStr), [todayStr]);
+  const initialDaily = useMemo(() => loadDailyState(getLocalDateISO()), []);
   const [checked, setChecked] = useState<boolean[]>(initialDaily.checked);
   const [sessionsDone, setSessionsDone] = useState<number>(initialDaily.sessionsDone);
   const [history, setHistory] = useState<Record<string, DailyHistoryEntry>>(() => loadHistory());
@@ -122,6 +122,40 @@ export default function App() {
   const [xpToast, setXpToast] = useState<{ id: number; amount: number } | null>(null);
   const [burstKey, setBurstKey] = useState<number>(0);
   const [mascotCelebrate, setMascotCelebrate] = useState<boolean>(false);
+  const toastSeqRef = useRef<number>(0);
+  const toastTimerRef = useRef<number | null>(null);
+  const celebrateTimerRef = useRef<number | null>(null);
+
+  // Midnight day-rollover guard so open sessions reset daily checklist & quests cleanly
+  useEffect(() => {
+    const syncDateRollover = () => {
+      const current = getLocalDateISO();
+      setTodayStr((prev) => {
+        if (prev === current) return prev;
+        setChecked(Array(DAILY_BLOCKS.length).fill(false));
+        setSessionsDone(0);
+        setPointsState((ps) =>
+          ps.claimedQuestsDate === current
+            ? ps
+            : { ...ps, claimedQuestsDate: current, claimedQuests: [] }
+        );
+        return current;
+      });
+    };
+    const interval = window.setInterval(syncDateRollover, 30000);
+    window.addEventListener("focus", syncDateRollover);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", syncDateRollover);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      if (celebrateTimerRef.current !== null) window.clearTimeout(celebrateTimerRef.current);
+    };
+  }, []);
 
   // Focus Timer state
   const [timerPreset, setTimerPreset] = useState<number>(25 * 60);
@@ -285,12 +319,20 @@ export default function App() {
   const triggerCelebrate = useCallback(() => {
     setBurstKey((k) => k + 1);
     setMascotCelebrate(true);
-    window.setTimeout(() => setMascotCelebrate(false), 1200);
+    if (celebrateTimerRef.current !== null) {
+      window.clearTimeout(celebrateTimerRef.current);
+    }
+    celebrateTimerRef.current = window.setTimeout(() => {
+      setMascotCelebrate(false);
+      celebrateTimerRef.current = null;
+    }, 1200);
   }, []);
 
   const awardXp = useCallback((amount: number) => {
     setXp((x) => Math.max(0, x + amount));
     if (amount > 0) {
+      toastSeqRef.current += 1;
+      const toastId = toastSeqRef.current;
       setPointsState((prev) => ({
         ...prev,
         points: prev.points + amount,
@@ -298,8 +340,8 @@ export default function App() {
           amount >= 15
             ? [
                 {
-                  id: `${Date.now()}-${Math.random()}`,
-                  label: "Aktivitas Belajar & Latihan",
+                  id: `${Date.now()}-${toastId}`,
+                  label: lang === "en" ? "Study & Practice Activity" : "Aktivitas Belajar & Latihan",
                   delta: amount,
                   timestamp: todayStr,
                 },
@@ -307,16 +349,19 @@ export default function App() {
               ].slice(0, 30)
             : prev.pointLog,
       }));
-      const id = Date.now();
-      setXpToast({ id, amount });
+      setXpToast({ id: toastId, amount });
       if (amount >= 20) {
         triggerCelebrate();
       }
-      window.setTimeout(() => {
-        setXpToast((curr) => (curr?.id === id ? null : curr));
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      toastTimerRef.current = window.setTimeout(() => {
+        setXpToast((curr) => (curr?.id === toastId ? null : curr));
+        toastTimerRef.current = null;
       }, 2200);
     }
-  }, [todayStr, triggerCelebrate]);
+  }, [todayStr, triggerCelebrate, lang]);
 
   useEffect(() => {
     if (timerRunning && secondsLeft === 0) {
@@ -414,22 +459,25 @@ export default function App() {
       setXp((prev) => Math.max(0, prev - blockXp));
     }
 
-    const newHours = updated.reduce(
+    const newBlockHours = updated.reduce(
       (acc, val, i) => (val ? acc + DAILY_BLOCKS[i].durationHours : acc),
       0
     );
     const blocksDone = updated.filter(Boolean).length;
+    const prevBlockHours = completedHours;
+    const prevExtraFocus = Math.max(0, (history[todayStr]?.hours ?? 0) - prevBlockHours);
+    const finalTotalHours = Math.min(14, Number((newBlockHours + prevExtraFocus).toFixed(1)));
 
     setHistory((prev) => {
       const next = {
         ...prev,
-        [todayStr]: { hours: newHours, program, blocksDone },
+        [todayStr]: { hours: finalTotalHours, program, blocksDone },
       };
       saveHistory(next);
       return next;
     });
 
-    const minutes = Math.round(newHours * 60);
+    const minutes = Math.round(finalTotalHours * 60);
     invoke("save_daily_progress", { date: todayStr, program, minutes }).catch(() => {
       // Web preview fallback
     });
@@ -707,31 +755,41 @@ export default function App() {
   const handleImportCards = (
     imported: Omit<Flashcard, "id" | "easeFactor" | "intervalDays" | "repetitions" | "nextReview">[]
   ): number => {
-    let addedCount = 0;
-    setCards((prev) => {
-      const existingSet = new Set(prev.map((c) => `${c.program}:${c.character}`));
-      let maxId = prev.reduce((m, c) => Math.max(m, c.id), 0);
-      const next = [...prev];
-      imported.forEach((item) => {
-        const key = `${item.program}:${item.character}`;
-        if (!existingSet.has(key)) {
-          existingSet.add(key);
-          maxId += 1;
-          addedCount += 1;
-          next.push({
-            ...item,
-            id: maxId,
-            easeFactor: 2.5,
-            intervalDays: 1,
-            repetitions: 0,
-            nextReview: todayStr,
-          });
-        }
-      });
-      return next;
+    const existingSet = new Set(cards.map((c) => `${c.program}:${c.character}`));
+    let maxId = cards.reduce((m, c) => Math.max(m, c.id), 0);
+    const additions: Flashcard[] = [];
+
+    imported.forEach((item) => {
+      const key = `${item.program}:${item.character}`;
+      if (!existingSet.has(key)) {
+        existingSet.add(key);
+        maxId += 1;
+        additions.push({
+          ...item,
+          id: maxId,
+          easeFactor: 2.5,
+          intervalDays: 1,
+          repetitions: 0,
+          nextReview: todayStr,
+        });
+      }
     });
-    if (addedCount > 0) awardXp(addedCount * 5);
-    return addedCount;
+
+    if (additions.length === 0) return 0;
+
+    setCards((prev) => [...prev, ...additions]);
+    additions.forEach((card) => {
+      invoke("save_flashcard", {
+        program: card.program,
+        level: card.level,
+        character: card.character,
+        reading: card.reading,
+        meaning: card.meaning,
+        example: card.example,
+      }).catch(() => {});
+    });
+    awardXp(additions.length * 5);
+    return additions.length;
   };
 
   const handleExportBackup = () => {
@@ -814,6 +872,27 @@ export default function App() {
                   <span className="text-[11px] px-2 py-0.5 rounded-full bg-zinc-800 border border-zinc-700 text-zinc-300 font-mono">
                     {isTauri ? t("tauriSqlite") : t("webMode")}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleCheckGoService()}
+                    title={lang === "en" ? "Click to re-check Go Audio Service (:8080)" : "Klik untuk cek ulang Go Audio Service (:8080)"}
+                    className={`text-[11px] px-2 py-0.5 rounded-full border font-mono flex items-center gap-1 transition ${
+                      goServiceStatus === "online"
+                        ? "bg-emerald-950/50 border-emerald-700/60 text-emerald-300"
+                        : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-600"
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        goServiceStatus === "online"
+                          ? "bg-emerald-400"
+                          : goServiceStatus === "offline"
+                          ? "bg-zinc-500"
+                          : "bg-amber-400"
+                      }`}
+                    />
+                    TTS
+                  </button>
                 </div>
                 <p className="text-xs text-zinc-400">
                   {t("appSubtitlePrefix")} • {rankInfo.rank}
