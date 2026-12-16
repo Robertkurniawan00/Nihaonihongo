@@ -18,6 +18,12 @@ import {
 } from "../src/utils/pronunciation.ts";
 import { computeGlyphOverlapScore } from "../src/utils/writingEval.ts";
 import {
+  evaluateJlptN5Graduation,
+  isJlptLevelLocked,
+  isJlptMonthLocked,
+  REQUIRED_N5_CORE_MODULES,
+} from "../src/utils/progression.ts";
+import {
   analyzeMandarinPinyinSandhi,
   conjugateJapaneseVerb,
   CURATED_JLPT_VERBS,
@@ -31,11 +37,14 @@ import {
   getXpRankProgress,
   importAllBackupJson,
   loadBattleStats,
+  loadPassedExams,
   loadPreferences,
   resetAllLocalProgress,
   saveBattleStats,
+  savePassedExams,
   savePreferences,
 } from "../src/utils/storage.ts";
+import { createInitialFlashcards } from "../src/data/curriculumData.ts";
 
 test("SM-2 first and second successful review intervals match SM-2 spec", () => {
   const first = calculateSm2("good", { repetitions: 0, intervalDays: 0, easeFactor: 2.5 }, "2026-12-14");
@@ -527,4 +536,92 @@ test("Dictation matcher prevents substring false positives while allowing valid 
   assert.equal(isDictationMatch("Ohayou gozaimasu", "Ohayou gozaimasu", "おはようございます"), true);
   assert.equal(isDictationMatch("wo xihuan chi pingguo", "wǒ xǐhuān chī píngguǒ", "我喜欢吃苹果"), true);
   assert.equal(isDictationMatch("kunyomi", "onyomi / kunyomi", "訓読み"), true);
+});
+
+test("JLPT N5 graduation gate strictly locks N4+ until all 4 N5 pillars are met", () => {
+  const starterCards = createInitialFlashcards("2026-12-16");
+
+  // Starter state cannot graduate or unlock N4–N1
+  const initialStatus = evaluateJlptN5Graduation({
+    completedModuleIds: [],
+    cards: starterCards,
+    passedExams: {},
+  });
+  assert.equal(initialStatus.graduated, false);
+  assert.equal(initialStatus.doneCount, 0);
+  assert.equal(isJlptLevelLocked("N5", false), false);
+  assert.equal(isJlptLevelLocked("A1 / N5", false), false);
+  assert.equal(isJlptLevelLocked("N5–N4", false), false);
+  assert.equal(isJlptLevelLocked("N4", false), true);
+  assert.equal(isJlptLevelLocked("A2 / N4", false), true);
+  assert.equal(isJlptLevelLocked("N3", false), true);
+  assert.equal(isJlptLevelLocked("N1", false), true);
+  assert.equal(isJlptMonthLocked(1, "JLPT", false), false);
+  assert.equal(isJlptMonthLocked(2, "JLPT", false), true);
+  assert.equal(isJlptMonthLocked(2, "HSK", false), false);
+
+  // Only 70% on N5 mock exam is NOT enough (requires >= 80%)
+  const almostCards = starterCards.map((c) =>
+    c.program === "JLPT" && c.level === "N5" ? { ...c, intervalDays: 6 } : c
+  );
+  const score70 = evaluateJlptN5Graduation({
+    completedModuleIds: [
+      ...REQUIRED_N5_CORE_MODULES,
+      "mrg-a1-1",
+      "mnn-1-10",
+      "vt-jlpt-wa-ga",
+    ],
+    cards: almostCards,
+    passedExams: { "JLPT:N5": 70 },
+  });
+  assert.equal(score70.graduated, false);
+  assert.equal(score70.doneCount, 3);
+
+  // Meeting all 4 pillars (>= 80% exam) unlocks N4+
+  const graduated = evaluateJlptN5Graduation({
+    completedModuleIds: [
+      ...REQUIRED_N5_CORE_MODULES,
+      "mrg-a1-1",
+      "mnn-1-10",
+      "vt-jlpt-wa-ga",
+    ],
+    cards: almostCards,
+    passedExams: { "JLPT:N5": 83 },
+  });
+  assert.equal(graduated.graduated, true);
+  assert.equal(graduated.progressPct, 100);
+  assert.equal(isJlptLevelLocked("N4", true), false);
+  assert.equal(isJlptMonthLocked(2, "JLPT", true), false);
+
+  // Passed exams persistence helper works cleanly
+  const store = new Map<string, string>();
+  const originalStorage = globalThis.localStorage;
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+      clear: () => {
+        store.clear();
+      },
+    },
+  });
+  try {
+    savePassedExams({ "JLPT:N5": 83 });
+    assert.deepEqual(loadPassedExams(), { "JLPT:N5": 83 });
+  } finally {
+    if (originalStorage === undefined) {
+      delete (globalThis as { localStorage?: Storage }).localStorage;
+    } else {
+      Object.defineProperty(globalThis, "localStorage", {
+        configurable: true,
+        value: originalStorage,
+      });
+    }
+  }
 });

@@ -42,6 +42,7 @@ const KEYS = {
   mistakes: "nihaonihongo_mistakes_v1",
   prefs: "nihaonihongo_prefs_v1",
   battleStats: "nihaonihongo_battle_stats_v1",
+  passedExams: "nihaonihongo_passed_exams_v1",
 };
 
 const DAY_NAMES_ID = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
@@ -444,6 +445,31 @@ export function saveMistakes(entries: MistakeEntry[]): void {
   localStorage.setItem(KEYS.mistakes, JSON.stringify(entries.slice(0, 25)));
 }
 
+export function loadPassedExams(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(KEYS.passedExams);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const clean: Record<string, number> = {};
+        Object.entries(parsed).forEach(([k, v]) => {
+          if (typeof v === "number" && v >= 0 && v <= 100) {
+            clean[k] = Math.round(v);
+          }
+        });
+        return clean;
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return {};
+}
+
+export function savePassedExams(passed: Record<string, number>): void {
+  localStorage.setItem(KEYS.passedExams, JSON.stringify(passed));
+}
+
 export interface FullBackupPayload {
   version: 2;
   exportedAt: string;
@@ -455,6 +481,7 @@ export interface FullBackupPayload {
   studyNotes?: string;
   pointsState?: PointsState;
   mistakes?: MistakeEntry[];
+  passedExams?: Record<string, number>;
 }
 
 export function exportAllBackupJson(todayStr: string = getLocalDateISO()): string {
@@ -469,6 +496,7 @@ export function exportAllBackupJson(todayStr: string = getLocalDateISO()): strin
     studyNotes: loadStudyNotes(),
     pointsState: loadPointsState(todayStr),
     mistakes: loadMistakes(),
+    passedExams: loadPassedExams(),
   };
   return JSON.stringify(payload, null, 2);
 }
@@ -495,6 +523,10 @@ export function importAllBackupJson(raw: string): FullBackupPayload {
       ? parsed.pointsState
       : loadPointsState();
   const mistakes = Array.isArray(parsed.mistakes) ? parsed.mistakes.slice(0, 25) : [];
+  const passedExams =
+    parsed.passedExams && typeof parsed.passedExams === "object" && !Array.isArray(parsed.passedExams)
+      ? parsed.passedExams
+      : {};
 
   saveXp(xp);
   saveHistory(history);
@@ -504,6 +536,7 @@ export function importAllBackupJson(raw: string): FullBackupPayload {
   saveStudyNotes(studyNotes);
   savePointsState(pointsState);
   saveMistakes(mistakes);
+  savePassedExams(passedExams);
 
   return {
     version: 2,
@@ -516,6 +549,7 @@ export function importAllBackupJson(raw: string): FullBackupPayload {
     studyNotes,
     pointsState,
     mistakes,
+    passedExams,
   };
 }
 

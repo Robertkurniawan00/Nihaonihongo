@@ -11,11 +11,13 @@ import {
 } from "lucide-react";
 import { Flashcard, ProgramType } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
+import { isJlptLevelLocked } from "../utils/progression";
 import { calculateSm2, getLocalDateISO, ReviewQuality } from "../utils/sm2";
 
 interface SrsFlashcardTabProps {
   program: ProgramType;
   recommendedLevel?: string;
+  n5Graduated?: boolean;
   cards: Flashcard[];
   accentBg: string;
   accentBorder: string;
@@ -64,6 +66,7 @@ function parseCsvLine(line: string): string[] {
 export default function SrsFlashcardTab({
   program,
   recommendedLevel,
+  n5Graduated = true,
   cards,
   accentBg,
   accentBorder,
@@ -93,14 +96,22 @@ export default function SrsFlashcardTab({
   const [newExample, setNewExample] = useState<string>("");
   const [formError, setFormError] = useState<string>("");
 
-  const programCards = useMemo(
+  const allProgramCards = useMemo(
     () => cards.filter((c) => c.program === program),
     [cards, program]
   );
 
+  const programCards = useMemo(
+    () =>
+      allProgramCards.filter(
+        (c) => program !== "JLPT" || !isJlptLevelLocked(c.level, n5Graduated)
+      ),
+    [allProgramCards, program, n5Graduated]
+  );
+
   const availableLevels = useMemo(
-    () => Array.from(new Set(programCards.map((c) => c.level))),
-    [programCards]
+    () => Array.from(new Set(allProgramCards.map((c) => c.level))),
+    [allProgramCards]
   );
 
   const filteredCards = useMemo(() => {
@@ -374,27 +385,34 @@ export default function SrsFlashcardTab({
             >
               {t("srsAllBtn")} ({programCards.length})
             </button>
-            {availableLevels.map((lvl) => (
-              <button
-                key={lvl}
-                type="button"
-                onClick={() => {
-                  setLevelFilter(lvl);
-                  setCardIndex(0);
-                  setIsFlipped(false);
-                }}
-                className={`px-2.5 py-1 rounded-lg text-xs font-mono transition ${
-                  levelFilter === lvl
-                    ? `${accentBg} text-zinc-950 font-bold`
-                    : lvl === recommendedLevel
-                    ? `border border-amber-500/40 ${accentText}`
-                    : "text-zinc-400 hover:text-zinc-200"
-                }`}
-              >
-                {lvl}
-                {lvl === recommendedLevel ? " ★" : ""}
-              </button>
-            ))}
+            {availableLevels.map((lvl) => {
+              const locked = program === "JLPT" && isJlptLevelLocked(lvl, n5Graduated);
+              return (
+                <button
+                  key={lvl}
+                  type="button"
+                  disabled={locked}
+                  onClick={() => {
+                    setLevelFilter(lvl);
+                    setCardIndex(0);
+                    setIsFlipped(false);
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-mono transition ${
+                    locked
+                      ? "text-zinc-600 cursor-not-allowed"
+                      : levelFilter === lvl
+                      ? `${accentBg} text-zinc-950 font-bold`
+                      : lvl === recommendedLevel
+                      ? `border border-amber-500/40 ${accentText}`
+                      : "text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  {locked ? "🔒 " : ""}
+                  {lvl}
+                  {!locked && lvl === recommendedLevel ? " ★" : ""}
+                </button>
+              );
+            })}
           </div>
 
           <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer select-none">

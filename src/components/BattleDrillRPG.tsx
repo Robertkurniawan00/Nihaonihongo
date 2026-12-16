@@ -7,6 +7,7 @@ import { loadBattleStats, saveBattleStats, type BattleStats, type MistakeEntry }
 
 interface BattleDrillRPGProps {
   program: ProgramType;
+  n5Graduated?: boolean;
   soundEnabled?: boolean;
   accentBg: string;
   accentBorder: string;
@@ -23,6 +24,7 @@ function pickRandomQuestion(pool: BattleQuestion[], excludeId?: string): BattleQ
 
 export default function BattleDrillRPG({
   program,
+  n5Graduated = true,
   soundEnabled = true,
   accentBg,
   accentBorder,
@@ -32,10 +34,14 @@ export default function BattleDrillRPG({
   onSpeak,
 }: BattleDrillRPGProps) {
   const { t, lang } = useI18n();
-  const pool = useMemo(
-    () => BATTLE_DRILL_POOL.filter((q) => q.program === program),
-    [program]
-  );
+  const pool = useMemo(() => {
+    const progPool = BATTLE_DRILL_POOL.filter((q) => q.program === program);
+    if (program === "JLPT" && !n5Graduated) {
+      const n5Only = progPool.filter((q) => q.level === "N5");
+      if (n5Only.length > 0) return n5Only;
+    }
+    return progPool;
+  }, [program, n5Graduated]);
 
   const [playerHp, setPlayerHp] = useState<number>(100);
   const [bossHp, setBossHp] = useState<number>(100);

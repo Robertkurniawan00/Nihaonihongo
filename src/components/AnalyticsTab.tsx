@@ -172,7 +172,7 @@ export default function AnalyticsTab({
             icon: Volume2,
           },
           {
-            name: "Virtual Teacher & RPG",
+            name: "Tutor & Quick Quiz",
             desc: t("stackTeacherDesc"),
             status: t("stackActive"),
             icon: Gamepad2,

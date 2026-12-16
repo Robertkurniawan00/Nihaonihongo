@@ -251,8 +251,13 @@ export default function VirtualTeacherTab({
         <div>
           <h2 className="text-xl font-bold flex items-center gap-2">
             <UserCheck className={`w-6 h-6 ${accentText}`} />
-            {program === "JLPT" ? "Virtual Sensei (先生)" : "Virtual Lǎoshī (老师)"} —{" "}
-            {lang === "en" ? "Verified Language Tutor" : "Guru Bahasa Terverifikasi"}
+            {program === "JLPT"
+              ? isEn
+                ? "Japanese Tutor (Sensei)"
+                : "Tutor Bahasa Jepang (Sensei)"
+              : isEn
+              ? "Mandarin Tutor (Laoshi)"
+              : "Tutor Bahasa Mandarin (Laoshi)"}
           </h2>
           <p className="text-xs text-zinc-400 mt-1">{t("teacherSubtitle")}</p>
         </div>

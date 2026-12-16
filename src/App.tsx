@@ -44,6 +44,7 @@ import {
   loadPreferences,
   loadStudyNotes,
   loadMistakes,
+  loadPassedExams,
   exportAllBackupJson,
   importAllBackupJson,
   resetAllLocalProgress,
@@ -52,6 +53,7 @@ import {
   saveFlashcards,
   saveHistory,
   saveMistakes,
+  savePassedExams,
   savePointsState,
   savePreferences,
   saveStudyNotes,
@@ -60,6 +62,10 @@ import {
   MistakeEntry,
   PointsState,
 } from "./utils/storage";
+import {
+  evaluateJlptN5Graduation,
+  isJlptMonthLocked,
+} from "./utils/progression";
 import { I18nProvider } from "./i18n/I18nContext";
 import { TRANSLATIONS, type AppLang, type TranslationKey } from "./i18n/translations";
 import AppIcon from "./components/AppIcon";
@@ -119,6 +125,8 @@ export default function App() {
   );
   const [studyNotes, setStudyNotes] = useState<string>(() => loadStudyNotes());
   const [mistakes, setMistakes] = useState<MistakeEntry[]>(() => loadMistakes());
+  const [passedExams, setPassedExams] = useState<Record<string, number>>(() => loadPassedExams());
+  const [n5BannerVisible, setN5BannerVisible] = useState<boolean>(false);
   const [xpToast, setXpToast] = useState<{ id: number; amount: number } | null>(null);
   const [burstKey, setBurstKey] = useState<number>(0);
   const [mascotCelebrate, setMascotCelebrate] = useState<boolean>(false);
@@ -187,6 +195,10 @@ export default function App() {
   useEffect(() => {
     saveCompletedModules(completedModuleIds);
   }, [completedModuleIds]);
+
+  useEffect(() => {
+    savePassedExams(passedExams);
+  }, [passedExams]);
 
   useEffect(() => {
     saveStudyNotes(studyNotes);
@@ -438,6 +450,39 @@ export default function App() {
     [history, todayLoggedHours, todayStr]
   );
   const rankInfo = useMemo(() => getXpRankProgress(xp), [xp]);
+  const n5Status = useMemo(
+    () => evaluateJlptN5Graduation({ completedModuleIds, cards, passedExams }),
+    [completedModuleIds, cards, passedExams]
+  );
+  const n5Graduated = n5Status.graduated;
+
+  useEffect(() => {
+    if (isJlptMonthLocked(month, program, n5Graduated)) {
+      setMonth(1);
+    }
+  }, [month, program, n5Graduated]);
+
+  useEffect(() => {
+    if (n5Graduated && !completedModuleIds.includes("milestone-n5-grad")) {
+      setCompletedModuleIds((prev) =>
+        prev.includes("milestone-n5-grad") ? prev : [...prev, "milestone-n5-grad"]
+      );
+      awardXp(150);
+      if (timerSoundEnabled) {
+        playCompletionChime();
+      }
+      setN5BannerVisible(true);
+    }
+  }, [n5Graduated, completedModuleIds, awardXp, timerSoundEnabled]);
+
+  const handleChangeMonth = useCallback(
+    (nextMonth: number) => {
+      if (isJlptMonthLocked(nextMonth, program, n5Graduated)) return;
+      setMonth(nextMonth);
+    },
+    [program, n5Graduated]
+  );
+
   const recommendedLevel = useMemo(
     () => getRecommendedLevelForMonth(program, month),
     [program, month]
@@ -622,8 +667,19 @@ export default function App() {
     setCompletedModuleIds([]);
     setStudyNotes("");
     setMistakes([]);
+    setPassedExams({});
+    setN5BannerVisible(false);
     setCards(createInitialFlashcards(todayStr));
   };
+
+  const handlePassExamLevel = useCallback((prog: ProgramType, level: string, pct: number) => {
+    const key = `${prog}:${level}`;
+    setPassedExams((prev) => {
+      const nextBest = Math.max(prev[key] ?? 0, Math.round(pct));
+      if (nextBest === prev[key]) return prev;
+      return { ...prev, [key]: nextBest };
+    });
+  }, []);
 
   const handleRecordMistakes = useCallback(
     (items: Omit<MistakeEntry, "id" | "recordedAt">[]) => {
@@ -820,6 +876,9 @@ export default function App() {
       }
       if (restored.mistakes) {
         setMistakes(restored.mistakes);
+      }
+      if (restored.passedExams) {
+        setPassedExams(restored.passedExams);
       }
       if (restored.dailyState.date === todayStr) {
         setChecked(restored.dailyState.checked);
@@ -1024,7 +1083,46 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
+        {n5BannerVisible && program === "JLPT" && (
+          <div className="bg-emerald-950/50 border border-emerald-500/60 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 animate-scalePop shadow-lg">
+            <div className="space-y-0.5">
+              <p className="text-sm font-bold text-emerald-300">
+                🎉{" "}
+                {lang === "en"
+                  ? "JLPT N5 Passed! Level N4 & Month 2 Unlocked (+150 XP & +150 Pts)"
+                  : "Selamat! Kamu Lulus N5 — Level N4 & Bulan 2 Resmi Terbuka (+150 XP & +150 Poin)"}
+              </p>
+              <p className="text-xs text-zinc-300">
+                {lang === "en"
+                  ? "All N4–N1 lessons, textbooks, flashcards, and exams are now open."
+                  : "Seluruh materi, buku teks, kartu kata, dan ujian N4–N1 kini terbuka."}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {month === 1 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMonth(2);
+                    setN5BannerVisible(false);
+                  }}
+                  className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-bold transition"
+                >
+                  {lang === "en" ? "Start N4 (Month 2) →" : "Lanjut N4 (Bulan 2) →"}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setN5BannerVisible(false)}
+                className="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold"
+              >
+                {lang === "en" ? "Dismiss" : "Tutup"}
+              </button>
+            </div>
+          </div>
+        )}
+
         {activeTab === "dashboard" && (
           <DashboardTab
             program={program}
@@ -1036,6 +1134,7 @@ export default function App() {
             progress={progress}
             xp={xp}
             rankInfo={rankInfo}
+            n5Status={n5Status}
             mascotMood={mascotMood}
             equippedItems={pointsState.equippedItems}
             points={pointsState.points}
@@ -1047,7 +1146,7 @@ export default function App() {
             accentBg={accentBg}
             accentBorder={accentBorder}
             accentText={accentText}
-            onChangeMonth={setMonth}
+            onChangeMonth={handleChangeMonth}
             onToggleBlock={toggleBlock}
             onToggleTimer={handleToggleTimer}
             onResetTimer={() => handleResetTimer(timerPreset)}
@@ -1091,6 +1190,7 @@ export default function App() {
               key={`modules-${program}`}
               program={program}
               recommendedLevel={recommendedLevel}
+              n5Graduated={n5Graduated}
               cards={cards}
               completedModuleIds={completedModuleIds}
               accentBg={accentBg}
@@ -1109,6 +1209,7 @@ export default function App() {
               key={`srs-${program}`}
               program={program}
               recommendedLevel={recommendedLevel}
+              n5Graduated={n5Graduated}
               cards={cards}
               accentBg={accentBg}
               accentBorder={accentBorder}
@@ -1143,10 +1244,12 @@ export default function App() {
               key={`mock-${program}`}
               program={program}
               recommendedLevel={recommendedLevel}
+              n5Graduated={n5Graduated}
               soundEnabled={timerSoundEnabled}
               accentBg={accentBg}
               accentBorder={accentBorder}
               onAwardXp={awardXp}
+              onPassLevel={(lvl, pct) => handlePassExamLevel(program, lvl, pct)}
               onRecordMistakes={handleRecordMistakes}
             />
           )}
@@ -1155,6 +1258,7 @@ export default function App() {
             <BattleDrillRPG
               key={`battle-${program}`}
               program={program}
+              n5Graduated={n5Graduated}
               soundEnabled={timerSoundEnabled}
               accentBg={accentBg}
               accentBorder={accentBorder}

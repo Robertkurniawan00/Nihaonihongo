@@ -35,6 +35,7 @@ type SubModuleType =
 interface PracticeModulesTabProps {
   program: ProgramType;
   recommendedLevel?: string;
+  n5Graduated: boolean;
   cards: Flashcard[];
   completedModuleIds: string[];
   accentBg: string;
@@ -57,6 +58,7 @@ interface PracticeModulesTabProps {
 export default function PracticeModulesTab({
   program,
   recommendedLevel,
+  n5Graduated,
   cards,
   completedModuleIds,
   accentBg,
@@ -109,6 +111,11 @@ export default function PracticeModulesTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {program === "JLPT" && !n5Graduated && (
+            <span className="text-xs font-mono px-3 py-1.5 rounded-xl bg-amber-950/40 border border-amber-500/40 text-amber-300">
+              🔒 {lang === "en" ? "N4+ locked until N5 passed" : "N4+ terkunci sampai lulus N5"}
+            </span>
+          )}
           {recommendedLevel && (
             <span className="text-xs font-mono px-3 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-300">
               {t("modulesActiveTarget")}: <strong className={accentText}>{recommendedLevel}</strong>
@@ -122,24 +129,13 @@ export default function PracticeModulesTab({
 
       <div className="flex flex-wrap gap-2">
         {[
-          { id: "foundation", label: lang === "en" ? "1. Foundations" : "1. Pondasi", icon: BookMarked },
-          {
-            id: "textbooks",
-            label:
-              program === "JLPT"
-                ? lang === "en"
-                  ? "2. Textbooks (9 Series: Irodori, Marugoto, Minna, Genki, Quartet, Tobira, TRY!, Sō-Matome, SKM)"
-                  : "2. Buku Teks (9 Seri: Irodori, Marugoto, Minna, Genki, Quartet, Tobira, TRY!, Sō-Matome, SKM)"
-                : lang === "en"
-                ? "2. Textbooks (3 Series: HSK Standard, NPCR, Boya)"
-                : "2. Buku Teks (3 Seri: HSK Standard, NPCR, Boya)",
-            icon: BookOpenText,
-          },
+          { id: "foundation", label: lang === "en" ? "1. Basics" : "1. Dasar", icon: BookMarked },
+          { id: "textbooks", label: lang === "en" ? "2. Textbooks" : "2. Buku Teks", icon: BookOpenText },
           { id: "grammar", label: lang === "en" ? "3. Grammar" : "3. Tata Bahasa", icon: Library },
-          { id: "scramble", label: lang === "en" ? "4. Sentence Builder" : "4. Susun Kalimat", icon: Shuffle },
+          { id: "scramble", label: lang === "en" ? "4. Sentences" : "4. Susun Kalimat", icon: Shuffle },
           { id: "reading", label: lang === "en" ? "5. Reading" : "5. Bacaan", icon: FileText },
-          { id: "writing", label: lang === "en" ? "6. Writing Canvas" : "6. Kanvas Menulis", icon: PenTool },
-          { id: "reference", label: lang === "en" ? "7. Official References" : "7. Referensi Resmi", icon: Compass },
+          { id: "writing", label: lang === "en" ? "6. Writing" : "6. Latihan Tulis", icon: PenTool },
+          { id: "reference", label: lang === "en" ? "7. Reference" : "7. Referensi", icon: Compass },
         ].map((item) => {
           const Icon = item.icon;
           const active = subTab === item.id;
@@ -178,6 +174,7 @@ export default function PracticeModulesTab({
         <TextbookModule
           key={`tb-${program}`}
           program={program}
+          n5Graduated={n5Graduated}
           accentBg={accentBg}
           accentBorder={accentBorder}
           accentText={accentText}
@@ -193,6 +190,7 @@ export default function PracticeModulesTab({
       {subTab === "grammar" && (
         <GrammarModule
           program={program}
+          n5Graduated={n5Graduated}
           accentBg={accentBg}
           accentText={accentText}
           completedIds={completedSet}
@@ -206,6 +204,7 @@ export default function PracticeModulesTab({
         <SentenceBuilderModule
           key={`sb-${program}`}
           program={program}
+          n5Graduated={n5Graduated}
           accentBg={accentBg}
           accentBorder={accentBorder}
           accentText={accentText}
@@ -219,6 +218,7 @@ export default function PracticeModulesTab({
       {subTab === "reading" && (
         <ReadingModule
           program={program}
+          n5Graduated={n5Graduated}
           accentBg={accentBg}
           accentBorder={accentBorder}
           accentText={accentText}

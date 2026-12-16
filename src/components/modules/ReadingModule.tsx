@@ -1,12 +1,14 @@
 import { useState, useMemo } from "react";
-import { Volume2, Eye, EyeOff, Check, X, CheckCircle2 } from "lucide-react";
+import { Volume2, Eye, EyeOff, Check, X, CheckCircle2, Lock } from "lucide-react";
 import { ProgramType } from "../../data/curriculumData";
 import { READING_PASSAGES } from "../../data/authenticModules";
 import { useI18n } from "../../i18n/I18nContext";
+import { isJlptLevelLocked } from "../../utils/progression";
 import type { MistakeEntry } from "../../utils/storage";
 
 interface ReadingModuleProps {
   program: ProgramType;
+  n5Graduated?: boolean;
   accentBg: string;
   accentBorder: string;
   accentText: string;
@@ -18,6 +20,7 @@ interface ReadingModuleProps {
 
 export default function ReadingModule({
   program,
+  n5Graduated = true,
   accentBg,
   accentBorder,
   accentText,
@@ -108,23 +111,28 @@ export default function ReadingModule({
           {passages.map((p) => {
             const active = p.id === activePassage.id;
             const done = completedIds.has(p.id);
+            const locked = program === "JLPT" && isJlptLevelLocked(p.level, n5Graduated);
             return (
               <button
                 key={p.id}
                 type="button"
+                disabled={locked}
                 onClick={() => {
                   setSelectedId(p.id);
                   setShowReadingAid(false);
                   setShowTranslation(false);
                 }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${
-                  active
+                  locked
+                    ? "bg-zinc-950 border border-zinc-800/60 text-zinc-600 cursor-not-allowed"
+                    : active
                     ? `${accentBg} text-zinc-950`
                     : "bg-zinc-950 border border-zinc-800 text-zinc-300 hover:border-zinc-600"
                 }`}
               >
+                {locked && <Lock className="w-3 h-3" />}
                 <span>{p.level}</span>
-                {done && <CheckCircle2 className="w-3.5 h-3.5" />}
+                {done && !locked && <CheckCircle2 className="w-3.5 h-3.5" />}
               </button>
             );
           })}

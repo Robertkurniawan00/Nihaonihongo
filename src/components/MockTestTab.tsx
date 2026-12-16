@@ -1,17 +1,20 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
-import { Award, Check, X, RotateCcw, Clock, Shuffle } from "lucide-react";
+import { Award, Check, X, RotateCcw, Clock, Shuffle, Lock } from "lucide-react";
 import { MOCK_QUESTIONS, ProgramType } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
+import { isJlptLevelLocked, N5_MOCK_PASS_PCT } from "../utils/progression";
 import { playPentatonicSuccess, playSoftError } from "../utils/sound";
 import type { MistakeEntry } from "../utils/storage";
 
 interface MockTestTabProps {
   program: ProgramType;
   recommendedLevel?: string;
+  n5Graduated?: boolean;
   soundEnabled?: boolean;
   accentBg: string;
   accentBorder: string;
   onAwardXp: (amount: number) => void;
+  onPassLevel?: (level: string, pct: number) => void;
   onRecordMistakes?: (mistakes: Omit<MistakeEntry, "id" | "recordedAt">[]) => void;
 }
 
@@ -20,17 +23,26 @@ const EXAM_DURATION_SEC = 10 * 60;
 export default function MockTestTab({
   program,
   recommendedLevel,
+  n5Graduated = true,
   soundEnabled = true,
   accentBg,
   accentBorder,
   onAwardXp,
+  onPassLevel,
   onRecordMistakes,
 }: MockTestTabProps) {
   const { t, lang } = useI18n();
-  const [levelFilter, setLevelFilter] = useState<string>("ALL");
+  const isN5GateActive = program === "JLPT" && !n5Graduated;
+  const [levelFilter, setLevelFilter] = useState<string>(isN5GateActive ? "N5" : "ALL");
   const [shuffleSeed, setShuffleSeed] = useState<number>(0);
   const [examTimed, setExamTimed] = useState<boolean>(false);
   const [examSecondsLeft, setExamSecondsLeft] = useState<number>(EXAM_DURATION_SEC);
+
+  useEffect(() => {
+    if (isN5GateActive && levelFilter !== "N5") {
+      setLevelFilter("N5");
+    }
+  }, [isN5GateActive, levelFilter]);
 
   const programQuestions = useMemo(
     () => MOCK_QUESTIONS.filter((q) => q.program === program),
@@ -96,12 +108,16 @@ export default function MockTestTab({
       });
 
       const pct = Math.round((correct / questions.length) * 100);
+      const passThreshold = levelFilter === "N5" && program === "JLPT" ? N5_MOCK_PASS_PCT : 70;
       setCorrectCount(correct);
       setQuizScore(pct);
       setQuizSubmitted(true);
       if (soundEnabled) {
-        if (pct >= 70) playPentatonicSuccess();
+        if (pct >= passThreshold) playPentatonicSuccess();
         else playSoftError();
+      }
+      if (pct >= passThreshold && levelFilter !== "ALL") {
+        onPassLevel?.(levelFilter, pct);
       }
       if (wrongList.length > 0) {
         onRecordMistakes?.(wrongList);
@@ -110,7 +126,7 @@ export default function MockTestTab({
         onAwardXp(correct * 40);
       }
     },
-    [quizSubmitted, allAnswered, questions, quizAnswers, lang, soundEnabled, onRecordMistakes, onAwardXp]
+    [quizSubmitted, allAnswered, questions, quizAnswers, lang, soundEnabled, levelFilter, program, onPassLevel, onRecordMistakes, onAwardXp]
   );
 
   // Exam timer tick
@@ -187,22 +203,37 @@ export default function MockTestTab({
         </div>
       </div>
 
-      {quizScore !== null && (
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-zinc-900 border border-emerald-500/50 px-4 py-2.5 rounded-2xl font-mono font-bold text-sm">
-          <div className="flex items-center gap-2">
-            <Award className={`w-5 h-5 ${quizScore >= 70 ? "text-emerald-400" : "text-amber-400"}`} />
-            <span className={quizScore >= 70 ? "text-emerald-400" : "text-amber-400"}>
-              {t("mockScoreLabel")}: {quizScore}% ({correctCount}/{questions.length})
+      {quizScore !== null && (() => {
+        const passReq = levelFilter === "N5" && program === "JLPT" ? N5_MOCK_PASS_PCT : 70;
+        const passed = quizScore >= passReq;
+        return (
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-zinc-900 border border-emerald-500/50 px-4 py-2.5 rounded-2xl font-mono font-bold text-sm">
+            <div className="flex items-center gap-2">
+              <Award className={`w-5 h-5 ${passed ? "text-emerald-400" : "text-amber-400"}`} />
+              <span className={passed ? "text-emerald-400" : "text-amber-400"}>
+                {t("mockScoreLabel")}: {quizScore}% ({correctCount}/{questions.length})
+              </span>
+            </div>
+            <span
+              className={`text-[11px] px-2.5 py-0.5 rounded-full ${
+                passed
+                  ? "bg-emerald-500/20 text-emerald-300"
+                  : "bg-amber-500/20 text-amber-300"
+              }`}
+            >
+              {passed ? `${t("mockPassBadge")} (≥ ${passReq}%)` : `${t("mockReviewBadge")} (< ${passReq}%)`}
             </span>
           </div>
-          <span
-            className={`text-[11px] px-2.5 py-0.5 rounded-full ${
-              quizScore >= 70
-                ? "bg-emerald-500/20 text-emerald-300"
-                : "bg-amber-500/20 text-amber-300"
-            }`}
-          >
-            {quizScore >= 70 ? t("mockPassBadge") : t("mockReviewBadge")}
+        );
+      })()}
+
+      {isN5GateActive && (
+        <div className="bg-amber-950/30 border border-amber-500/40 rounded-2xl px-4 py-3 text-xs text-amber-200 flex items-center gap-2">
+          <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+          <span>
+            {lang === "en"
+              ? `N4–N1 exams are locked until you graduate JLPT N5 (min. ${N5_MOCK_PASS_PCT}% on N5 exam + N5 checklist on Home).`
+              : `Ujian N4–N1 terkunci sampai kamu lulus JLPT N5 (min. ${N5_MOCK_PASS_PCT}% di ujian N5 + syarat N5 di Beranda).`}
           </span>
         </div>
       )}
@@ -211,38 +242,49 @@ export default function MockTestTab({
       <div className="flex flex-wrap items-center gap-1.5 bg-zinc-900/70 border border-zinc-800 rounded-2xl px-4 py-2.5">
         <button
           type="button"
+          disabled={isN5GateActive}
           onClick={() => {
             setLevelFilter("ALL");
             handleReset();
           }}
-          className={`px-2.5 py-1 rounded-lg text-xs font-mono transition ${
-            levelFilter === "ALL"
+          className={`px-2.5 py-1 rounded-lg text-xs font-mono flex items-center gap-1 transition ${
+            isN5GateActive
+              ? "text-zinc-600 cursor-not-allowed"
+              : levelFilter === "ALL"
               ? `${accentBg} text-zinc-950 font-bold`
               : "text-zinc-400 hover:text-zinc-200"
           }`}
         >
+          {isN5GateActive && <Lock className="w-3 h-3" />}
           {t("mockLevelAll")} ({programQuestions.length})
         </button>
-        {levels.map((lvl) => (
-          <button
-            key={lvl}
-            type="button"
-            onClick={() => {
-              setLevelFilter(lvl);
-              handleReset();
-            }}
-            className={`px-2.5 py-1 rounded-lg text-xs font-mono transition ${
-              levelFilter === lvl
-                ? `${accentBg} text-zinc-950 font-bold`
-                : lvl === recommendedLevel
-                ? "border border-amber-500/40 text-amber-300"
-                : "text-zinc-400 hover:text-zinc-200"
-            }`}
-          >
-            {lvl}
-            {lvl === recommendedLevel ? " ★" : ""}
-          </button>
-        ))}
+        {levels.map((lvl) => {
+          const locked = program === "JLPT" && isJlptLevelLocked(lvl, n5Graduated);
+          return (
+            <button
+              key={lvl}
+              type="button"
+              disabled={locked}
+              onClick={() => {
+                setLevelFilter(lvl);
+                handleReset();
+              }}
+              className={`px-2.5 py-1 rounded-lg text-xs font-mono flex items-center gap-1 transition ${
+                locked
+                  ? "text-zinc-600 cursor-not-allowed border border-zinc-800/50"
+                  : levelFilter === lvl
+                  ? `${accentBg} text-zinc-950 font-bold`
+                  : lvl === recommendedLevel
+                  ? "border border-amber-500/40 text-amber-300"
+                  : "text-zinc-400 hover:text-zinc-200"
+              }`}
+            >
+              {locked && <Lock className="w-3 h-3" />}
+              {lvl}
+              {!locked && lvl === recommendedLevel ? " ★" : ""}
+            </button>
+          );
+        })}
       </div>
 
       <div className="space-y-5">

@@ -1,12 +1,14 @@
 import { useState, useMemo } from "react";
-import { Shuffle, RotateCcw, Volume2, CheckCircle2, XCircle, Sparkles } from "lucide-react";
+import { Shuffle, RotateCcw, Volume2, CheckCircle2, XCircle, Sparkles, Lock } from "lucide-react";
 import type { ProgramType } from "../../data/curriculumData";
 import { SENTENCE_SCRAMBLE_ITEMS } from "../../data/sentenceScrambleData";
 import { useI18n } from "../../i18n/I18nContext";
+import { isJlptLevelLocked } from "../../utils/progression";
 import type { MistakeEntry } from "../../utils/storage";
 
 interface SentenceBuilderModuleProps {
   program: ProgramType;
+  n5Graduated?: boolean;
   accentBg: string;
   accentBorder: string;
   accentText: string;
@@ -18,6 +20,7 @@ interface SentenceBuilderModuleProps {
 
 export default function SentenceBuilderModule({
   program,
+  n5Graduated = true,
   accentBg,
   accentBorder,
   accentText,
@@ -108,23 +111,28 @@ export default function SentenceBuilderModule({
           {items.map((it, i) => {
             const active = i === idx % items.length;
             const done = completedIds.has(it.id);
+            const locked = program === "JLPT" && isJlptLevelLocked(it.level, n5Graduated);
             return (
               <button
                 key={it.id}
                 type="button"
+                disabled={locked}
                 onClick={() => {
                   setIdx(i);
                   setChosenIndices([]);
                   setStatus("idle");
                 }}
-                className={`px-2.5 py-1 rounded-lg text-xs font-mono border transition ${
-                  active
+                className={`px-2.5 py-1 rounded-lg text-xs font-mono border flex items-center gap-1 transition ${
+                  locked
+                    ? "bg-zinc-950/60 border-zinc-800/50 text-zinc-600 cursor-not-allowed"
+                    : active
                     ? `${accentBg} text-zinc-950 border-transparent font-bold`
                     : done
                     ? "bg-emerald-950/40 border-emerald-700/50 text-emerald-300"
                     : "bg-zinc-950 border-zinc-800 text-zinc-400 hover:border-zinc-600"
                 }`}
               >
+                {locked && <Lock className="w-3 h-3" />}
                 #{i + 1} {it.level}
               </button>
             );
