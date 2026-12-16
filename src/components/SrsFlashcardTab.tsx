@@ -11,13 +11,18 @@ import {
 } from "lucide-react";
 import { Flashcard, ProgramType } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
-import { isJlptLevelLocked, type JlptTier } from "../utils/progression";
+import {
+  isProgramLevelLocked,
+  type HskTier,
+  type JlptTier,
+} from "../utils/progression";
 import { calculateSm2, getLocalDateISO, ReviewQuality } from "../utils/sm2";
 
 interface SrsFlashcardTabProps {
   program: ProgramType;
   recommendedLevel?: string;
   unlockedJlptTiers?: JlptTier[];
+  unlockedHskTiers?: HskTier[];
   cards: Flashcard[];
   accentBg: string;
   accentBorder: string;
@@ -67,6 +72,7 @@ export default function SrsFlashcardTab({
   program,
   recommendedLevel,
   unlockedJlptTiers = ["N5", "N4", "N3", "N2", "N1"],
+  unlockedHskTiers,
   cards,
   accentBg,
   accentBorder,
@@ -104,9 +110,9 @@ export default function SrsFlashcardTab({
   const programCards = useMemo(
     () =>
       allProgramCards.filter(
-        (c) => program !== "JLPT" || !isJlptLevelLocked(c.level, unlockedJlptTiers)
+        (c) => !isProgramLevelLocked(program, c.level, unlockedJlptTiers, unlockedHskTiers)
       ),
-    [allProgramCards, program, unlockedJlptTiers]
+    [allProgramCards, program, unlockedJlptTiers, unlockedHskTiers]
   );
 
   const availableLevels = useMemo(
@@ -386,7 +392,12 @@ export default function SrsFlashcardTab({
               {t("srsAllBtn")} ({programCards.length})
             </button>
             {availableLevels.map((lvl) => {
-              const locked = program === "JLPT" && isJlptLevelLocked(lvl, unlockedJlptTiers);
+              const locked = isProgramLevelLocked(
+                program,
+                lvl,
+                unlockedJlptTiers,
+                unlockedHskTiers
+              );
               return (
                 <button
                   key={lvl}

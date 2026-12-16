@@ -63,8 +63,11 @@ import {
   PointsState,
 } from "./utils/storage";
 import {
+  evaluateHsk1Graduation,
   evaluateJlptN5Graduation,
+  getUnlockedHskTiers,
   getUnlockedJlptTiers,
+  isHskMonthLocked,
   isJlptMonthLocked,
 } from "./utils/progression";
 import { I18nProvider } from "./i18n/I18nContext";
@@ -460,12 +463,23 @@ export default function App() {
     () => getUnlockedJlptTiers(n5Graduated, passedExams),
     [n5Graduated, passedExams]
   );
+  const hsk1Graduated = useMemo(
+    () => evaluateHsk1Graduation({ completedModuleIds, cards, passedExams }),
+    [completedModuleIds, cards, passedExams]
+  );
+  const unlockedHskTiers = useMemo(
+    () => getUnlockedHskTiers(hsk1Graduated, passedExams),
+    [hsk1Graduated, passedExams]
+  );
 
   useEffect(() => {
-    if (isJlptMonthLocked(month, program, unlockedJlptTiers)) {
+    if (
+      isJlptMonthLocked(month, program, unlockedJlptTiers) ||
+      isHskMonthLocked(month, program, unlockedHskTiers)
+    ) {
       setMonth(1);
     }
-  }, [month, program, unlockedJlptTiers]);
+  }, [month, program, unlockedJlptTiers, unlockedHskTiers]);
 
   useEffect(() => {
     if (n5Graduated && !completedModuleIds.includes("milestone-n5-grad")) {
@@ -482,10 +496,15 @@ export default function App() {
 
   const handleChangeMonth = useCallback(
     (nextMonth: number) => {
-      if (isJlptMonthLocked(nextMonth, program, unlockedJlptTiers)) return;
+      if (
+        isJlptMonthLocked(nextMonth, program, unlockedJlptTiers) ||
+        isHskMonthLocked(nextMonth, program, unlockedHskTiers)
+      ) {
+        return;
+      }
       setMonth(nextMonth);
     },
-    [program, unlockedJlptTiers]
+    [program, unlockedJlptTiers, unlockedHskTiers]
   );
 
   const recommendedLevel = useMemo(
@@ -1141,6 +1160,7 @@ export default function App() {
             rankInfo={rankInfo}
             n5Status={n5Status}
             unlockedJlptTiers={unlockedJlptTiers}
+            unlockedHskTiers={unlockedHskTiers}
             mascotMood={mascotMood}
             equippedItems={pointsState.equippedItems}
             points={pointsState.points}
@@ -1198,6 +1218,7 @@ export default function App() {
               recommendedLevel={recommendedLevel}
               n5Graduated={n5Graduated}
               unlockedJlptTiers={unlockedJlptTiers}
+              unlockedHskTiers={unlockedHskTiers}
               cards={cards}
               completedModuleIds={completedModuleIds}
               accentBg={accentBg}
@@ -1217,6 +1238,7 @@ export default function App() {
               program={program}
               recommendedLevel={recommendedLevel}
               unlockedJlptTiers={unlockedJlptTiers}
+              unlockedHskTiers={unlockedHskTiers}
               cards={cards}
               accentBg={accentBg}
               accentBorder={accentBorder}
@@ -1253,6 +1275,7 @@ export default function App() {
               recommendedLevel={recommendedLevel}
               n5Graduated={n5Graduated}
               unlockedJlptTiers={unlockedJlptTiers}
+              unlockedHskTiers={unlockedHskTiers}
               soundEnabled={timerSoundEnabled}
               accentBg={accentBg}
               accentBorder={accentBorder}
@@ -1268,6 +1291,9 @@ export default function App() {
               key={`battle-${program}`}
               program={program}
               unlockedJlptTiers={unlockedJlptTiers}
+              unlockedHskTiers={unlockedHskTiers}
+              mistakes={mistakes}
+              onResolveMistake={handleResolveMistake}
               soundEnabled={timerSoundEnabled}
               accentBg={accentBg}
               accentBorder={accentBorder}

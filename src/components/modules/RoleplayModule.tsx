@@ -3,12 +3,17 @@ import { MessagesSquare, Volume2, RotateCcw, CheckCircle2, Sparkles, Lock } from
 import type { ProgramType } from "../../data/curriculumData";
 import { ROLEPLAY_SCENARIOS, type RoleplayOption } from "../../data/roleplayAndRadicals";
 import { useI18n } from "../../i18n/I18nContext";
-import { isJlptLevelLocked, type JlptTier } from "../../utils/progression";
+import {
+  isProgramLevelLocked,
+  type HskTier,
+  type JlptTier,
+} from "../../utils/progression";
 import { playPentatonicSuccess, playSoftError } from "../../utils/sound";
 
 interface RoleplayModuleProps {
   program: ProgramType;
   unlockedJlptTiers?: JlptTier[];
+  unlockedHskTiers?: HskTier[];
   accentBg: string;
   accentBorder: string;
   accentText: string;
@@ -20,6 +25,7 @@ interface RoleplayModuleProps {
 export default function RoleplayModule({
   program,
   unlockedJlptTiers = ["N5", "N4", "N3", "N2", "N1"],
+  unlockedHskTiers,
   accentBg,
   accentBorder,
   accentText,
@@ -49,8 +55,12 @@ export default function RoleplayModule({
     );
   }
 
-  const isScenarioLocked =
-    program === "JLPT" && isJlptLevelLocked(activeScenario.level, unlockedJlptTiers);
+  const isScenarioLocked = isProgramLevelLocked(
+    program,
+    activeScenario.level,
+    unlockedJlptTiers,
+    unlockedHskTiers
+  );
   const totalSteps = activeScenario.steps.length;
   const isFinished = stepIdx >= totalSteps;
   const currentStep = activeScenario.steps[Math.min(stepIdx, totalSteps - 1)];
@@ -110,7 +120,12 @@ export default function RoleplayModule({
         <div className="flex flex-wrap gap-1.5">
           {scenarios.map((sc) => {
             const done = completedIds.has(sc.id);
-            const locked = program === "JLPT" && isJlptLevelLocked(sc.level, unlockedJlptTiers);
+            const locked = isProgramLevelLocked(
+              program,
+              sc.level,
+              unlockedJlptTiers,
+              unlockedHskTiers
+            );
             return (
               <button
                 key={sc.id}

@@ -43,11 +43,14 @@ export interface GrammarModuleItem {
   pattern: string;
   structure: string;
   meaning: string;
+  meaningEn?: string;
   example: string;
   reading: string;
   translation: string;
   drillQuestion: string;
+  drillQuestionEn?: string;
   drillOptions: string[];
+  drillOptionsEn?: string[];
   drillAnswer: number;
 }
 

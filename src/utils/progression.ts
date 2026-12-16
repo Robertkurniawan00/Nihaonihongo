@@ -29,8 +29,114 @@ export const N5_MIN_SRS_MATURE_CARDS = 2;
 export const N5_MOCK_PASS_PCT = 80;
 export const JLPT_UPPER_MOCK_PASS_PCT = 75;
 
+export const REQUIRED_HSK1_CORE_MODULES = [
+  "hsk-g-1-1",
+  "hsk-read-1",
+  "sb-hsk-1",
+  "vt-hsk-shi-hen",
+] as const;
+export const HSK1_MIN_SRS_MATURE_CARDS = 2;
+export const HSK_MOCK_PASS_PCT = 75;
+
 export type JlptTier = "N5" | "N4" | "N3" | "N2" | "N1";
 export const JLPT_TIER_ORDER: JlptTier[] = ["N5", "N4", "N3", "N2", "N1"];
+
+export type HskTier = "HSK1" | "HSK2" | "HSK3" | "HSK4" | "HSK5" | "HSK6";
+export const HSK_TIER_ORDER: HskTier[] = ["HSK1", "HSK2", "HSK3", "HSK4", "HSK5", "HSK6"];
+
+/**
+ * Evaluates whether the learner has mastered HSK 1 basics cleanly before opening HSK 2+.
+ */
+export function evaluateHsk1Graduation(params: {
+  completedModuleIds: string[];
+  cards: Flashcard[];
+  passedExams: Record<string, number>;
+}): boolean {
+  const doneSet = new Set(params.completedModuleIds);
+  const coreOk = REQUIRED_HSK1_CORE_MODULES.every((id) => doneSet.has(id));
+  const srsOk =
+    params.cards.filter(
+      (c) => c.program === "HSK" && c.level === "HSK1" && c.intervalDays >= 6
+    ).length >= HSK1_MIN_SRS_MATURE_CARDS;
+  const examOk = (params.passedExams["HSK:HSK1"] ?? 0) >= HSK_MOCK_PASS_PCT;
+  return coreOk && srsOk && examOk;
+}
+
+export function getUnlockedHskTiers(
+  hsk1Graduated: boolean,
+  passedExams: Record<string, number>
+): HskTier[] {
+  const unlocked: HskTier[] = ["HSK1"];
+  const canEnterHsk2 =
+    hsk1Graduated || (passedExams["HSK:HSK1"] ?? 0) >= HSK_MOCK_PASS_PCT;
+  if (!canEnterHsk2) return unlocked;
+  unlocked.push("HSK2");
+  if ((passedExams["HSK:HSK2"] ?? 0) >= HSK_MOCK_PASS_PCT) {
+    unlocked.push("HSK3");
+    if ((passedExams["HSK:HSK3"] ?? 0) >= HSK_MOCK_PASS_PCT) {
+      unlocked.push("HSK4");
+      if ((passedExams["HSK:HSK4"] ?? 0) >= HSK_MOCK_PASS_PCT) {
+        unlocked.push("HSK5");
+        if ((passedExams["HSK:HSK5"] ?? 0) >= HSK_MOCK_PASS_PCT) {
+          unlocked.push("HSK6");
+        }
+      }
+    }
+  }
+  return unlocked;
+}
+
+export function extractHskTiers(levelTag: string): HskTier[] {
+  const norm = levelTag.toUpperCase();
+  const found = new Set<HskTier>();
+  for (const m of norm.matchAll(/\bHSK\s*([1-6])(?:\s*[–-]\s*([1-6]))?\b/g)) {
+    const start = Number(m[1]);
+    const end = m[2] ? Number(m[2]) : start;
+    for (let n = Math.min(start, end); n <= Math.max(start, end); n += 1) {
+      found.add(`HSK${n}` as HskTier);
+    }
+  }
+  return Array.from(found);
+}
+
+export function isHskLevelLocked(
+  levelTag: string,
+  unlockedHskTiers: HskTier[]
+): boolean {
+  if (!levelTag.trim()) return false;
+  const tiers = extractHskTiers(levelTag);
+  if (tiers.length === 0) return false;
+  return !tiers.some((t) => unlockedHskTiers.includes(t));
+}
+
+export function isHskMonthLocked(
+  month: number,
+  program: ProgramType,
+  unlockedHskTiers: HskTier[]
+): boolean {
+  if (program !== "HSK" || month <= 1) return false;
+  if (month === 2) return !unlockedHskTiers.includes("HSK2");
+  if (month === 3) return !unlockedHskTiers.includes("HSK3");
+  if (month === 4) return !unlockedHskTiers.includes("HSK4");
+  if (month === 5) return !unlockedHskTiers.includes("HSK5");
+  return !unlockedHskTiers.includes("HSK6");
+}
+
+/**
+ * Uniform helper across both JLPT (N5-N1) and HSK (HSK1-HSK6).
+ */
+export function isProgramLevelLocked(
+  program: ProgramType,
+  levelTag: string,
+  unlockedJlptTiers: JlptTier[],
+  unlockedHskTiers?: HskTier[]
+): boolean {
+  if (program === "JLPT") {
+    return isJlptLevelLocked(levelTag, unlockedJlptTiers);
+  }
+  if (!unlockedHskTiers) return false;
+  return isHskLevelLocked(levelTag, unlockedHskTiers);
+}
 
 /**
  * Returns unlocked JLPT tiers in strict progressive order:

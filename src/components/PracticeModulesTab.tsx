@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   BookMarked,
   BookOpenText,
@@ -13,9 +13,8 @@ import {
 import { Flashcard, ProgramType } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
 import type { MistakeEntry } from "../utils/storage";
-import { type JlptTier } from "../utils/progression";
-import { READING_PASSAGES } from "../data/authenticModules";
-import { ALL_GRAMMAR_MODULES } from "../data/expandedExamBank";
+import { type HskTier, type JlptTier } from "../utils/progression";
+import { GRAMMAR_MODULES, READING_PASSAGES, type GrammarModuleItem } from "../data/authenticModules";
 import { ROLEPLAY_SCENARIOS } from "../data/roleplayAndRadicals";
 import { TEXTBOOK_UNITS } from "../data/textbookModules";
 import { SENTENCE_SCRAMBLE_ITEMS } from "../data/sentenceScrambleData";
@@ -38,11 +37,35 @@ type SubModuleType =
   | "writing"
   | "reference";
 
+const VALID_SUBTABS = new Set<SubModuleType>([
+  "foundation",
+  "textbooks",
+  "grammar",
+  "scramble",
+  "reading",
+  "roleplay",
+  "writing",
+  "reference",
+]);
+const SUBTAB_STORAGE_KEY = "nihaonihongo_practice_subtab";
+
+function loadSavedSubTab(): SubModuleType {
+  if (typeof window === "undefined") return "foundation";
+  try {
+    const raw = window.localStorage.getItem(SUBTAB_STORAGE_KEY) as SubModuleType | null;
+    if (raw && VALID_SUBTABS.has(raw)) return raw;
+  } catch {
+    // ignore
+  }
+  return "foundation";
+}
+
 interface PracticeModulesTabProps {
   program: ProgramType;
   recommendedLevel?: string;
   n5Graduated: boolean;
   unlockedJlptTiers?: JlptTier[];
+  unlockedHskTiers?: HskTier[];
   cards: Flashcard[];
   completedModuleIds: string[];
   accentBg: string;
@@ -67,6 +90,7 @@ export default function PracticeModulesTab({
   recommendedLevel,
   n5Graduated,
   unlockedJlptTiers = ["N5", "N4", "N3", "N2", "N1"],
+  unlockedHskTiers,
   cards,
   completedModuleIds,
   accentBg,
@@ -79,7 +103,33 @@ export default function PracticeModulesTab({
   onAwardXp,
 }: PracticeModulesTabProps) {
   const { t, lang } = useI18n();
-  const [subTab, setSubTab] = useState<SubModuleType>("foundation");
+  const [subTab, setSubTab] = useState<SubModuleType>(() => loadSavedSubTab());
+  const [extraGrammar, setExtraGrammar] = useState<GrammarModuleItem[]>([]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SUBTAB_STORAGE_KEY, subTab);
+    } catch {
+      // ignore
+    }
+  }, [subTab]);
+
+  useEffect(() => {
+    let cancelled = false;
+    import("../data/expandedExamBank")
+      .then((m) => {
+        if (!cancelled) setExtraGrammar(m.EXPANDED_GRAMMAR_MODULES);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const allGrammar = useMemo(
+    () => [...GRAMMAR_MODULES, ...extraGrammar],
+    [extraGrammar]
+  );
 
   const completedSet = useMemo(() => new Set(completedModuleIds), [completedModuleIds]);
 
@@ -89,24 +139,24 @@ export default function PracticeModulesTab({
   );
 
   const totalTrackable = useMemo(() => {
-    const g = ALL_GRAMMAR_MODULES.filter((x) => x.program === program).length;
+    const g = allGrammar.filter((x) => x.program === program).length;
     const r = READING_PASSAGES.filter((x) => x.program === program).length;
     const tb = TEXTBOOK_UNITS.filter((x) => x.program === program).length;
     const s = SENTENCE_SCRAMBLE_ITEMS.filter((x) => x.program === program).length;
     const rp = ROLEPLAY_SCENARIOS.filter((x) => x.program === program).length;
     return g + r + tb + s + rp;
-  }, [program]);
+  }, [allGrammar, program]);
 
   const completedProgramCount = useMemo(() => {
     const validIds = new Set([
-      ...ALL_GRAMMAR_MODULES.filter((x) => x.program === program).map((x) => x.id),
+      ...allGrammar.filter((x) => x.program === program).map((x) => x.id),
       ...READING_PASSAGES.filter((x) => x.program === program).map((x) => x.id),
       ...TEXTBOOK_UNITS.filter((x) => x.program === program).map((x) => x.id),
       ...SENTENCE_SCRAMBLE_ITEMS.filter((x) => x.program === program).map((x) => x.id),
       ...ROLEPLAY_SCENARIOS.filter((x) => x.program === program).map((x) => x.id),
     ]);
     return completedModuleIds.filter((id) => validIds.has(id)).length;
-  }, [completedModuleIds, program]);
+  }, [allGrammar, completedModuleIds, program]);
 
   return (
     <div className="space-y-6 animate-fadeIn">
@@ -172,6 +222,7 @@ export default function PracticeModulesTab({
         <FoundationModule
           program={program}
           unlockedJlptTiers={unlockedJlptTiers}
+          unlockedHskTiers={unlockedHskTiers}
           accentBg={accentBg}
           accentBorder={accentBorder}
           accentText={accentText}
@@ -187,6 +238,7 @@ export default function PracticeModulesTab({
           key={`tb-${program}`}
           program={program}
           unlockedJlptTiers={unlockedJlptTiers}
+          unlockedHskTiers={unlockedHskTiers}
           accentBg={accentBg}
           accentBorder={accentBorder}
           accentText={accentText}
@@ -203,6 +255,7 @@ export default function PracticeModulesTab({
         <GrammarModule
           program={program}
           unlockedJlptTiers={unlockedJlptTiers}
+          unlockedHskTiers={unlockedHskTiers}
           accentBg={accentBg}
           accentText={accentText}
           completedIds={completedSet}
@@ -217,6 +270,7 @@ export default function PracticeModulesTab({
           key={`sb-${program}`}
           program={program}
           unlockedJlptTiers={unlockedJlptTiers}
+          unlockedHskTiers={unlockedHskTiers}
           accentBg={accentBg}
           accentBorder={accentBorder}
           accentText={accentText}
@@ -232,6 +286,7 @@ export default function PracticeModulesTab({
         <ReadingModule
           program={program}
           unlockedJlptTiers={unlockedJlptTiers}
+          unlockedHskTiers={unlockedHskTiers}
           accentBg={accentBg}
           accentBorder={accentBorder}
           accentText={accentText}
@@ -247,6 +302,7 @@ export default function PracticeModulesTab({
           key={`rp-${program}`}
           program={program}
           unlockedJlptTiers={unlockedJlptTiers}
+          unlockedHskTiers={unlockedHskTiers}
           accentBg={accentBg}
           accentBorder={accentBorder}
           accentText={accentText}

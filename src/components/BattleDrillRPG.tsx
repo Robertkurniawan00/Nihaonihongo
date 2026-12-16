@@ -2,13 +2,20 @@ import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { Swords, Heart, Flame, RotateCcw, Volume2, ShieldAlert, Trophy } from "lucide-react";
 import { BATTLE_DRILL_POOL, BattleQuestion, ProgramType } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
-import { isJlptLevelLocked, type JlptTier } from "../utils/progression";
+import {
+  isProgramLevelLocked,
+  type HskTier,
+  type JlptTier,
+} from "../utils/progression";
 import { playPentatonicSuccess, playSoftError } from "../utils/sound";
 import { loadBattleStats, saveBattleStats, type BattleStats, type MistakeEntry } from "../utils/storage";
 
 interface BattleDrillRPGProps {
   program: ProgramType;
   unlockedJlptTiers?: JlptTier[];
+  unlockedHskTiers?: HskTier[];
+  mistakes?: MistakeEntry[];
+  onResolveMistake?: (mistakeId: string) => void;
   soundEnabled?: boolean;
   accentBg: string;
   accentBorder: string;
@@ -45,6 +52,9 @@ function pickWeightedQuestion(
 export default function BattleDrillRPG({
   program,
   unlockedJlptTiers = ["N5", "N4", "N3", "N2", "N1"],
+  unlockedHskTiers,
+  mistakes = [],
+  onResolveMistake,
   soundEnabled = true,
   accentBg,
   accentBorder,
@@ -54,12 +64,23 @@ export default function BattleDrillRPG({
   onSpeak,
 }: BattleDrillRPGProps) {
   const { t, lang } = useI18n();
+  const [drillMode, setDrillMode] = useState<"standard" | "mistakes">("standard");
+  const [mistakeIdx, setMistakeIdx] = useState<number>(0);
+  const [mistakeStreaks, setMistakeStreaks] = useState<Record<string, number>>({});
+  const [mistakeFeedback, setMistakeFeedback] = useState<string | null>(null);
+
+  const programMistakes = useMemo(
+    () => mistakes.filter((m) => m.program === program),
+    [mistakes, program]
+  );
+
   const pool = useMemo(() => {
     const progPool = BATTLE_DRILL_POOL.filter((q) => q.program === program);
-    if (program !== "JLPT") return progPool;
-    const unlockedPool = progPool.filter((q) => !isJlptLevelLocked(q.level, unlockedJlptTiers));
+    const unlockedPool = progPool.filter(
+      (q) => !isProgramLevelLocked(program, q.level, unlockedJlptTiers, unlockedHskTiers)
+    );
     return unlockedPool.length > 0 ? unlockedPool : progPool;
-  }, [program, unlockedJlptTiers]);
+  }, [program, unlockedJlptTiers, unlockedHskTiers]);
 
   const recentIdsRef = useRef<string[]>([]);
   const wrongWeightsRef = useRef<Record<string, number>>({});
@@ -277,6 +298,59 @@ export default function BattleDrillRPG({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [activeQuestion.character, activeOptions, isOver, handleAnswer, onSpeak, program]);
 
+  const activeMistake =
+    programMistakes.length > 0
+      ? programMistakes[mistakeIdx % programMistakes.length]
+      : null;
+
+  const mistakeOptions = useMemo(() => {
+    if (!activeMistake) return [];
+    const set = new Set<string>([activeMistake.correctAnswer]);
+    if (activeMistake.userAnswer && activeMistake.userAnswer !== "-") {
+      set.add(activeMistake.userAnswer);
+    }
+    for (const q of pool) {
+      if (set.size >= 3) break;
+      const candidate = lang === "en" ? q.answerEn : q.answer;
+      if (candidate) set.add(candidate);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [activeMistake, pool, lang]);
+
+  const handleAnswerMistake = (chosen: string) => {
+    if (!activeMistake) return;
+    if (chosen === activeMistake.correctAnswer) {
+      if (soundEnabled) playPentatonicSuccess();
+      const nextStreak = (mistakeStreaks[activeMistake.id] ?? 0) + 1;
+      setMistakeStreaks((prev) => ({ ...prev, [activeMistake.id]: nextStreak }));
+      if (nextStreak >= 2 && onResolveMistake) {
+        onAwardXp(25);
+        setMistakeFeedback(
+          lang === "en"
+            ? `Mastered 2x in a row! Removed from weak list (+25 XP).`
+            : `Dikuasai 2x beruntun! Dihapus dari daftar kesalahan (+25 XP).`
+        );
+        onResolveMistake(activeMistake.id);
+      } else {
+        onAwardXp(15);
+        setMistakeFeedback(
+          lang === "en"
+            ? `Correct! 1 more clean answer to clear this item (+15 XP).`
+            : `Benar! 1x jawaban tepat lagi untuk menuntaskan butir ini (+15 XP).`
+        );
+        setMistakeIdx((i) => i + 1);
+      }
+    } else {
+      if (soundEnabled) playSoftError();
+      setMistakeStreaks((prev) => ({ ...prev, [activeMistake.id]: 0 }));
+      setMistakeFeedback(
+        lang === "en"
+          ? `Incorrect — ${activeMistake.explanation}`
+          : `Belum tepat — ${activeMistake.explanation}`
+      );
+    }
+  };
+
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -288,6 +362,33 @@ export default function BattleDrillRPG({
           <p className="text-xs text-zinc-400">{t("battleSubtitle")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
+          {programMistakes.length > 0 && (
+            <div className="flex bg-zinc-900 border border-zinc-800 p-0.5 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setDrillMode("standard")}
+                className={`px-2.5 py-1 rounded-lg font-semibold ${
+                  drillMode === "standard" ? `${accentBg} text-zinc-950` : "text-zinc-400"
+                }`}
+              >
+                {lang === "en" ? "Standard" : "Umum"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDrillMode("mistakes");
+                  setMistakeFeedback(null);
+                }}
+                className={`px-2.5 py-1 rounded-lg font-semibold ${
+                  drillMode === "mistakes" ? `${accentBg} text-zinc-950` : "text-amber-300"
+                }`}
+              >
+                {lang === "en"
+                  ? `Review Mistakes (${programMistakes.length})`
+                  : `Latih Kesalahan (${programMistakes.length})`}
+              </button>
+            </div>
+          )}
           <span className="px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-300">
             {t("battleWave")} #{wave}
           </span>
@@ -299,6 +400,69 @@ export default function BattleDrillRPG({
           </span>
         </div>
       </div>
+
+      {drillMode === "mistakes" ? (
+        activeMistake ? (
+          <div className={`bg-zinc-900 border ${accentBorder} rounded-3xl p-6 space-y-5`}>
+            <div className="flex items-center justify-between text-xs font-mono">
+              <span className="px-2.5 py-1 rounded-full bg-amber-950/60 border border-amber-700/50 text-amber-300">
+                {activeMistake.source}
+              </span>
+              <span className="text-zinc-400">
+                Streak: {mistakeStreaks[activeMistake.id] ?? 0} / 2 • {programMistakes.length}{" "}
+                {lang === "en" ? "left" : "tersisa"}
+              </span>
+            </div>
+
+            <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 space-y-2">
+              <p className="text-base font-bold text-zinc-100 whitespace-pre-line">
+                {activeMistake.prompt}
+              </p>
+              <button
+                type="button"
+                onClick={() => onSpeak(activeMistake.prompt, program)}
+                className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white"
+              >
+                <Volume2 className="w-3.5 h-3.5" /> {lang === "en" ? "Speak" : "Putar Audio"}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {mistakeOptions.map((opt, i) => (
+                <button
+                  key={`${activeMistake.id}-${i}`}
+                  type="button"
+                  onClick={() => handleAnswerMistake(opt)}
+                  className="py-3 px-4 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-zinc-500 hover:bg-zinc-800 text-xs sm:text-sm font-semibold transition text-left"
+                >
+                  {opt}
+                </button>
+              ))}
+            </div>
+
+            {mistakeFeedback && (
+              <div className="bg-zinc-950 border border-zinc-700 rounded-xl px-4 py-3 text-xs text-zinc-200">
+                {mistakeFeedback}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="bg-zinc-900 border border-emerald-500/40 rounded-3xl p-8 text-center space-y-3">
+            <Trophy className="w-8 h-8 text-emerald-400 mx-auto" />
+            <h3 className="text-base font-bold text-zinc-100">
+              {lang === "en" ? "All mistakes cleared!" : "Semua kesalahan sudah dituntaskan!"}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setDrillMode("standard")}
+              className={`px-4 py-2 rounded-xl text-xs font-bold ${accentBg} text-zinc-950`}
+            >
+              {lang === "en" ? "Back to Standard Drill" : "Kembali ke Drill Umum"}
+            </button>
+          </div>
+        )
+      ) : (
+        <>
 
       {/* HP Bars */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -420,6 +584,8 @@ export default function BattleDrillRPG({
           </div>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 }

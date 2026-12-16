@@ -3,15 +3,27 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { addDaysISO, calculateSm2 } from "../src/utils/sm2.ts";
-import { KANA_CHART, JLPT_N5_KANJI_CORE, GRAMMAR_MODULES, READING_PASSAGES } from "../src/data/authenticModules.ts";
+import {
+  HSK1_CORE_WORDS,
+  KANA_CHART,
+  JLPT_N5_KANJI_CORE,
+  GRAMMAR_MODULES,
+  READING_PASSAGES,
+} from "../src/data/authenticModules.ts";
 import {
   EXTENDED_KANA_LIST,
   EXTENDED_KANJI_LIST,
   VOCAB_EXTENDED_BANK,
 } from "../src/data/extendedKanaData.ts";
 import {
+  HANZI_RADICAL_PUZZLES,
+  HSK_VOCAB_BANK,
+} from "../src/data/hskExtendedData.ts";
+import {
   ALL_MOCK_QUESTIONS,
   ALL_GRAMMAR_MODULES,
+  EXPANDED_GRAMMAR_MODULES,
+  EXPANDED_MOCK_QUESTIONS,
 } from "../src/data/expandedExamBank.ts";
 import {
   RADICAL_BUILD_PUZZLES,
@@ -33,9 +45,13 @@ import {
 import { computeGlyphOverlapScore } from "../src/utils/writingEval.ts";
 import {
   evaluateJlptN5Graduation,
+  getUnlockedHskTiers,
   getUnlockedJlptTiers,
+  isHskLevelLocked,
+  isHskMonthLocked,
   isJlptLevelLocked,
   isJlptMonthLocked,
+  isProgramLevelLocked,
   REQUIRED_N5_CORE_MODULES,
 } from "../src/utils/progression.ts";
 import {
@@ -714,4 +730,56 @@ test("splitSpeechChunks chunks long text safely and getUnlockedJlptTiers unlocks
   assert.equal(isJlptLevelLocked("N4", ["N5", "N4"]), false);
   assert.equal(isJlptMonthLocked(3, "JLPT", ["N5", "N4"]), true);
   assert.equal(isJlptMonthLocked(3, "JLPT", ["N5", "N4", "N3"]), false);
+});
+
+test("HSK extended vocab bank, Hanzi radical puzzles, HSK 1->6 progression, and EN exam translations are complete", () => {
+  const coreHsk = new Set(HSK1_CORE_WORDS.map((w) => w.hanzi));
+  const hskKeys = new Set<string>();
+  assert.ok(HSK_VOCAB_BANK.length >= 100);
+  for (const v of HSK_VOCAB_BANK) {
+    assert.ok(!coreHsk.has(v.hanzi), `HSK extended vocab overlaps core: ${v.hanzi}`);
+    const key = `${v.level}:${v.hanzi}`;
+    assert.ok(!hskKeys.has(key), `Duplicate HSK vocab entry: ${key}`);
+    hskKeys.add(key);
+    assert.ok(v.meaningId.length > 0 && v.meaningEn.length > 0, `Missing meaning: ${key}`);
+  }
+
+  assert.equal(HANZI_RADICAL_PUZZLES.length, 12);
+  assert.equal(new Set(HANZI_RADICAL_PUZZLES.map((p) => p.hanzi)).size, 12);
+  for (const p of HANZI_RADICAL_PUZZLES) {
+    assert.equal(p.radicals.length, 2);
+    assert.ok(p.distractors.length >= 3);
+  }
+
+  assert.deepEqual(getUnlockedHskTiers(false, {}), ["HSK1"]);
+  assert.deepEqual(getUnlockedHskTiers(false, { "HSK:HSK1": 74 }), ["HSK1"]);
+  assert.deepEqual(getUnlockedHskTiers(false, { "HSK:HSK1": 75 }), ["HSK1", "HSK2"]);
+  assert.deepEqual(
+    getUnlockedHskTiers(false, { "HSK:HSK1": 80, "HSK:HSK2": 82, "HSK:HSK3": 78 }),
+    ["HSK1", "HSK2", "HSK3", "HSK4"]
+  );
+  assert.deepEqual(
+    getUnlockedHskTiers(true, {
+      "HSK:HSK1": 80,
+      "HSK:HSK2": 82,
+      "HSK:HSK3": 78,
+      "HSK:HSK4": 79,
+      "HSK:HSK5": 88,
+    }),
+    ["HSK1", "HSK2", "HSK3", "HSK4", "HSK5", "HSK6"]
+  );
+  assert.equal(isHskLevelLocked("HSK3", ["HSK1", "HSK2"]), true);
+  assert.equal(isHskLevelLocked("HSK1–3", ["HSK1", "HSK2"]), false);
+  assert.equal(isHskMonthLocked(2, "HSK", ["HSK1"]), true);
+  assert.equal(isHskMonthLocked(2, "HSK", ["HSK1", "HSK2"]), false);
+  assert.equal(isProgramLevelLocked("HSK", "HSK4", ["N5"], ["HSK1", "HSK2"]), true);
+
+  for (const q of EXPANDED_MOCK_QUESTIONS) {
+    assert.equal(/\bPembahasan\b/i.test(q.explanationEn), false, `Untranslated explanationEn: ${q.id}`);
+    assert.equal(/\((Pilih|Apa )/i.test(q.qEn), false, `Untranslated qEn prompt: ${q.id}`);
+  }
+  for (const g of EXPANDED_GRAMMAR_MODULES) {
+    assert.ok(g.meaningEn && g.meaningEn !== g.meaning, `Missing meaningEn: ${g.id}`);
+    assert.ok(g.drillQuestionEn && g.drillOptionsEn?.length === g.drillOptions.length, `Missing EN drill: ${g.id}`);
+  }
 });

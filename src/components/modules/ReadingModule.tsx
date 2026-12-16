@@ -3,12 +3,17 @@ import { Volume2, Eye, EyeOff, Check, X, CheckCircle2, Lock } from "lucide-react
 import { ProgramType } from "../../data/curriculumData";
 import { READING_PASSAGES } from "../../data/authenticModules";
 import { useI18n } from "../../i18n/I18nContext";
-import { isJlptLevelLocked, type JlptTier } from "../../utils/progression";
+import {
+  isProgramLevelLocked,
+  type HskTier,
+  type JlptTier,
+} from "../../utils/progression";
 import type { MistakeEntry } from "../../utils/storage";
 
 interface ReadingModuleProps {
   program: ProgramType;
   unlockedJlptTiers?: JlptTier[];
+  unlockedHskTiers?: HskTier[];
   accentBg: string;
   accentBorder: string;
   accentText: string;
@@ -21,6 +26,7 @@ interface ReadingModuleProps {
 export default function ReadingModule({
   program,
   unlockedJlptTiers = ["N5", "N4", "N3", "N2", "N1"],
+  unlockedHskTiers,
   accentBg,
   accentBorder,
   accentText,
@@ -111,7 +117,12 @@ export default function ReadingModule({
           {passages.map((p) => {
             const active = p.id === activePassage.id;
             const done = completedIds.has(p.id);
-            const locked = program === "JLPT" && isJlptLevelLocked(p.level, unlockedJlptTiers);
+            const locked = isProgramLevelLocked(
+              program,
+              p.level,
+              unlockedJlptTiers,
+              unlockedHskTiers
+            );
             return (
               <button
                 key={p.id}

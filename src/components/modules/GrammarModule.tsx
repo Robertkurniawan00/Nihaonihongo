@@ -1,14 +1,19 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Volume2, CheckCircle2, XCircle, Lock } from "lucide-react";
 import { ProgramType } from "../../data/curriculumData";
-import { ALL_GRAMMAR_MODULES } from "../../data/expandedExamBank";
+import { GRAMMAR_MODULES, type GrammarModuleItem } from "../../data/authenticModules";
 import { useI18n } from "../../i18n/I18nContext";
-import { isJlptLevelLocked, type JlptTier } from "../../utils/progression";
+import {
+  isProgramLevelLocked,
+  type HskTier,
+  type JlptTier,
+} from "../../utils/progression";
 import type { MistakeEntry } from "../../utils/storage";
 
 interface GrammarModuleProps {
   program: ProgramType;
   unlockedJlptTiers?: JlptTier[];
+  unlockedHskTiers?: HskTier[];
   accentBg: string;
   accentText: string;
   completedIds: Set<string>;
@@ -20,6 +25,7 @@ interface GrammarModuleProps {
 export default function GrammarModule({
   program,
   unlockedJlptTiers = ["N5", "N4", "N3", "N2", "N1"],
+  unlockedHskTiers,
   accentBg,
   accentText,
   completedIds,
@@ -31,10 +37,24 @@ export default function GrammarModule({
   const isEn = lang === "en";
   const [levelFilter, setLevelFilter] = useState<string>("ALL");
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
+  const [extraGrammar, setExtraGrammar] = useState<GrammarModuleItem[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    import("../../data/expandedExamBank")
+      .then((m) => {
+        if (!cancelled) setExtraGrammar(m.EXPANDED_GRAMMAR_MODULES);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const items = useMemo(
-    () => ALL_GRAMMAR_MODULES.filter((g) => g.program === program),
-    [program]
+    () =>
+      [...GRAMMAR_MODULES, ...extraGrammar].filter((g) => g.program === program),
+    [program, extraGrammar]
   );
 
   const levels = useMemo(
@@ -49,21 +69,24 @@ export default function GrammarModule({
 
   const handleSelectOption = (modId: string, optIdx: number, correctIdx: number) => {
     const item = items.find((g) => g.id === modId);
-    if (item && program === "JLPT" && isJlptLevelLocked(item.level, unlockedJlptTiers)) {
+    if (item && isProgramLevelLocked(program, item.level, unlockedJlptTiers, unlockedHskTiers)) {
       return;
     }
     setSelectedAnswers((prev) => ({ ...prev, [modId]: optIdx }));
     if (optIdx === correctIdx) {
       onCompleteModule(modId, 20);
     } else if (item) {
+      const qPrompt = isEn && item.drillQuestionEn ? item.drillQuestionEn : item.drillQuestion;
+      const qOpts = isEn && item.drillOptionsEn ? item.drillOptionsEn : item.drillOptions;
+      const qMeaning = isEn && item.meaningEn ? item.meaningEn : item.meaning;
       onRecordMistakes?.([
         {
           program: item.program,
           source: isEn ? `Grammar (${item.level})` : `Tata Bahasa (${item.level})`,
-          prompt: item.drillQuestion,
-          userAnswer: item.drillOptions[optIdx] ?? "-",
-          correctAnswer: item.drillOptions[correctIdx],
-          explanation: `${item.pattern}: ${item.meaning}. ${isEn ? "Example" : "Contoh"}: ${item.example}`,
+          prompt: qPrompt,
+          userAnswer: qOpts[optIdx] ?? "-",
+          correctAnswer: qOpts[correctIdx],
+          explanation: `${item.pattern}: ${qMeaning}. ${isEn ? "Example" : "Contoh"}: ${item.example}`,
         },
       ]);
     }
@@ -96,7 +119,7 @@ export default function GrammarModule({
             {isEn ? "All" : "Semua"}
           </button>
           {levels.map((lvl) => {
-            const lvlLocked = program === "JLPT" && isJlptLevelLocked(lvl, unlockedJlptTiers);
+            const lvlLocked = isProgramLevelLocked(program, lvl, unlockedJlptTiers, unlockedHskTiers);
             return (
               <button
                 key={lvl}
@@ -122,9 +145,14 @@ export default function GrammarModule({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {visibleItems.map((item) => {
           const isDone = completedIds.has(item.id);
-          const itemLocked = program === "JLPT" && isJlptLevelLocked(item.level, unlockedJlptTiers);
+          const itemLocked = isProgramLevelLocked(program, item.level, unlockedJlptTiers, unlockedHskTiers);
           const chosen = selectedAnswers[item.id];
           const isCorrect = chosen === item.drillAnswer;
+          const displayMeaning = isEn && item.meaningEn ? item.meaningEn : item.meaning;
+          const displayDrillQuestion =
+            isEn && item.drillQuestionEn ? item.drillQuestionEn : item.drillQuestion;
+          const displayDrillOptions =
+            isEn && item.drillOptionsEn ? item.drillOptionsEn : item.drillOptions;
 
           return (
             <div
@@ -154,7 +182,7 @@ export default function GrammarModule({
                 <div>
                   <h4 className={`text-lg font-bold ${accentText}`}>{item.pattern}</h4>
                   <p className="text-xs font-mono text-zinc-400 mt-0.5">{item.structure}</p>
-                  <p className="text-sm text-zinc-200 mt-1.5">{item.meaning}</p>
+                  <p className="text-sm text-zinc-200 mt-1.5">{displayMeaning}</p>
                 </div>
 
                 <div className="bg-zinc-950 border border-zinc-800/80 rounded-xl p-3.5 space-y-1">
@@ -176,9 +204,9 @@ export default function GrammarModule({
 
               {/* Mini Drill */}
               <div className="border-t border-zinc-800 pt-3 space-y-2.5">
-                <p className="text-xs font-semibold text-zinc-300">{item.drillQuestion}</p>
+                <p className="text-xs font-semibold text-zinc-300">{displayDrillQuestion}</p>
                 <div className="grid grid-cols-2 gap-2">
-                  {item.drillOptions.map((opt, idx) => {
+                  {displayDrillOptions.map((opt, idx) => {
                     const selected = chosen === idx;
                     let cls = "bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-zinc-600";
                     if (selected) {

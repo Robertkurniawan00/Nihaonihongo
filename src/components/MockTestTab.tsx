@@ -1,13 +1,14 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { Award, Check, X, RotateCcw, Clock, Shuffle, Lock, Volume2 } from "lucide-react";
-import { ProgramType } from "../data/curriculumData";
-import { ALL_MOCK_QUESTIONS } from "../data/expandedExamBank";
+import { MOCK_QUESTIONS, type MockQuestion, type ProgramType } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
 import {
   getHighestUnlockedJlptTier,
-  isJlptLevelLocked,
+  HSK_MOCK_PASS_PCT,
+  isProgramLevelLocked,
   JLPT_UPPER_MOCK_PASS_PCT,
   N5_MOCK_PASS_PCT,
+  type HskTier,
   type JlptTier,
 } from "../utils/progression";
 import { playPentatonicSuccess, playSoftError } from "../utils/sound";
@@ -18,6 +19,7 @@ interface MockTestTabProps {
   recommendedLevel?: string;
   n5Graduated?: boolean;
   unlockedJlptTiers?: JlptTier[];
+  unlockedHskTiers?: HskTier[];
   soundEnabled?: boolean;
   accentBg: string;
   accentBorder: string;
@@ -42,6 +44,7 @@ export default function MockTestTab({
   recommendedLevel,
   n5Graduated = true,
   unlockedJlptTiers = ["N5", "N4", "N3", "N2", "N1"],
+  unlockedHskTiers,
   soundEnabled = true,
   accentBg,
   accentBorder,
@@ -52,36 +55,64 @@ export default function MockTestTab({
 }: MockTestTabProps) {
   const { t, lang } = useI18n();
   const isN5GateActive = program === "JLPT" && !n5Graduated;
-  const highestTier = getHighestUnlockedJlptTier(unlockedJlptTiers);
-  const [levelFilter, setLevelFilter] = useState<string>(isN5GateActive ? "N5" : "ALL");
+  const isHskGateActive =
+    program === "HSK" && unlockedHskTiers && unlockedHskTiers.length <= 1;
+  const highestTier =
+    program === "JLPT"
+      ? getHighestUnlockedJlptTier(unlockedJlptTiers)
+      : unlockedHskTiers?.[unlockedHskTiers.length - 1] ?? "HSK6";
+  const [extraQuestions, setExtraQuestions] = useState<MockQuestion[]>([]);
+  const [levelFilter, setLevelFilter] = useState<string>(
+    isN5GateActive ? "N5" : isHskGateActive ? "HSK1" : "ALL"
+  );
   const [sectionFilter, setSectionFilter] = useState<string>("ALL");
   const [questionCap, setQuestionCap] = useState<number>(10);
   const [shuffleSeed, setShuffleSeed] = useState<number>(0);
   const [examTimed, setExamTimed] = useState<boolean>(false);
   const [examSecondsLeft, setExamSecondsLeft] = useState<number>(EXAM_DURATION_SEC);
+  const [focusedIdx, setFocusedIdx] = useState<number>(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    import("../data/expandedExamBank")
+      .then((m) => {
+        if (!cancelled) setExtraQuestions(m.EXPANDED_MOCK_QUESTIONS);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (isN5GateActive && levelFilter !== "N5") {
       setLevelFilter("N5");
+    } else if (isHskGateActive && levelFilter !== "HSK1") {
+      setLevelFilter("HSK1");
     }
-  }, [isN5GateActive, levelFilter]);
+  }, [isN5GateActive, isHskGateActive, levelFilter]);
+
+  const combinedQuestions = useMemo(
+    () => [...MOCK_QUESTIONS, ...extraQuestions],
+    [extraQuestions]
+  );
 
   const programQuestions = useMemo(
     () =>
-      ALL_MOCK_QUESTIONS.filter(
+      combinedQuestions.filter(
         (q) =>
           q.program === program &&
-          (program !== "JLPT" || !isJlptLevelLocked(q.level, unlockedJlptTiers))
+          !isProgramLevelLocked(program, q.level, unlockedJlptTiers, unlockedHskTiers)
       ),
-    [program, unlockedJlptTiers]
+    [combinedQuestions, program, unlockedJlptTiers, unlockedHskTiers]
   );
 
   const allProgramLevels = useMemo(
     () =>
       Array.from(
-        new Set(ALL_MOCK_QUESTIONS.filter((q) => q.program === program).map((q) => q.level))
+        new Set(combinedQuestions.filter((q) => q.program === program).map((q) => q.level))
       ),
-    [program]
+    [combinedQuestions, program]
   );
 
   const levelAndSectionPool = useMemo(() => {
@@ -121,7 +152,41 @@ export default function MockTestTab({
       ? levelFilter === "N5"
         ? N5_MOCK_PASS_PCT
         : JLPT_UPPER_MOCK_PASS_PCT
-      : 70;
+      : HSK_MOCK_PASS_PCT;
+
+  // Keyboard navigation & option selection: 1-4 answer, ArrowUp/ArrowDown move question, P speak
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      const tag = (ev.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (questions.length === 0) return;
+      const safeFocus = Math.max(0, Math.min(questions.length - 1, focusedIdx));
+      const focusedQ = questions[safeFocus];
+      if (!focusedQ) return;
+
+      if (ev.key === "ArrowDown" || ev.key.toLowerCase() === "j") {
+        ev.preventDefault();
+        setFocusedIdx(Math.min(questions.length - 1, safeFocus + 1));
+      } else if (ev.key === "ArrowUp" || ev.key.toLowerCase() === "k") {
+        ev.preventDefault();
+        setFocusedIdx(Math.max(0, safeFocus - 1));
+      } else if (!quizSubmitted && ["1", "2", "3", "4"].includes(ev.key)) {
+        const optIdx = Number(ev.key) - 1;
+        if (optIdx < focusedQ.options.length) {
+          ev.preventDefault();
+          setQuizAnswers((prev) => ({ ...prev, [focusedQ.id]: optIdx }));
+          if (safeFocus < questions.length - 1) {
+            setFocusedIdx(safeFocus + 1);
+          }
+        }
+      } else if (ev.key.toLowerCase() === "p" && focusedQ.speakText && onSpeak) {
+        ev.preventDefault();
+        onSpeak(focusedQ.speakText, focusedQ.program);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [questions, focusedIdx, quizSubmitted, onSpeak]);
 
   const evaluateQuiz = useCallback(
     (forceSubmit = false) => {
@@ -209,6 +274,7 @@ export default function MockTestTab({
     setQuizAnswers({});
     setQuizScore(null);
     setCorrectCount(0);
+    setFocusedIdx(0);
     setExamSecondsLeft(EXAM_DURATION_SEC);
   }, []);
 
@@ -285,68 +351,70 @@ export default function MockTestTab({
         );
       })()}
 
-      {program === "JLPT" && (
-        <div className="bg-zinc-900/70 border border-zinc-800 rounded-2xl px-4 py-2.5 text-xs text-zinc-300 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            {isN5GateActive ? (
-              <Lock className="w-4 h-4 text-amber-400 shrink-0" />
-            ) : (
-              <Award className="w-4 h-4 text-emerald-400 shrink-0" />
-            )}
-            <span>
-              {isN5GateActive
-                ? lang === "en"
-                  ? `N4–N1 exams are locked until you graduate JLPT N5 (min. ${N5_MOCK_PASS_PCT}% on N5 exam + N5 checklist on Home).`
-                  : `Ujian N4–N1 terkunci sampai lulus JLPT N5 (min. ${N5_MOCK_PASS_PCT}% di ujian N5 + syarat N5 di Beranda).`
-                : lang === "en"
-                ? `Unlocked up to ${highestTier}. Score ≥ ${JLPT_UPPER_MOCK_PASS_PCT}% on a 10+ question level test to unlock the next JLPT tier.`
-                : `Tier terbuka s.d. ${highestTier}. Raih skor ≥ ${JLPT_UPPER_MOCK_PASS_PCT}% pada ujian per-level (min. 10 soal) untuk membuka tier berikutnya.`}
-            </span>
-          </div>
-          <div className="flex items-center gap-1">
-            {[10, 0].map((cap) => (
-              <button
-                key={cap}
-                type="button"
-                onClick={() => {
-                  setQuestionCap(cap);
-                  handleReset();
-                }}
-                className={`px-2 py-0.5 rounded-lg font-mono text-[11px] ${
-                  questionCap === cap
-                    ? `${accentBg} text-zinc-950 font-bold`
-                    : "bg-zinc-950 border border-zinc-800 text-zinc-400"
-                }`}
-              >
-                {cap === 0 ? (lang === "en" ? "All" : "Semua") : `${cap} ${t("mockQuestionsWord")}`}
-              </button>
-            ))}
-          </div>
+      <div className="bg-zinc-900/70 border border-zinc-800 rounded-2xl px-4 py-2.5 text-xs text-zinc-300 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          {(program === "JLPT" && isN5GateActive) || isHskGateActive ? (
+            <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+          ) : (
+            <Award className="w-4 h-4 text-emerald-400 shrink-0" />
+          )}
+          <span>
+            {program === "JLPT" && isN5GateActive
+              ? lang === "en"
+                ? `N4–N1 exams are locked until you graduate JLPT N5 (min. ${N5_MOCK_PASS_PCT}% on N5 exam + N5 checklist on Home).`
+                : `Ujian N4–N1 terkunci sampai lulus JLPT N5 (min. ${N5_MOCK_PASS_PCT}% di ujian N5 + syarat N5 di Beranda).`
+              : isHskGateActive
+              ? lang === "en"
+                ? `HSK 2–6 exams unlock after scoring ≥ ${HSK_MOCK_PASS_PCT}% on HSK1.`
+                : `Ujian HSK 2–6 terbuka setelah lulus ujian HSK1 dengan skor ≥ ${HSK_MOCK_PASS_PCT}%.`
+              : lang === "en"
+              ? `Unlocked up to ${highestTier}. Score ≥ ${passThreshold}% on a level test to unlock the next tier. Shortcuts: 1–4 answer, ↑/↓ navigate.`
+              : `Tier terbuka s.d. ${highestTier}. Raih skor ≥ ${passThreshold}% per-level untuk membuka tier berikutnya. Shortcut: 1–4 jawab, ↑/↓ pindah soal.`}
+          </span>
         </div>
-      )}
+        <div className="flex items-center gap-1">
+          {[10, 0].map((cap) => (
+            <button
+              key={cap}
+              type="button"
+              onClick={() => {
+                setQuestionCap(cap);
+                handleReset();
+              }}
+              className={`px-2 py-0.5 rounded-lg font-mono text-[11px] ${
+                questionCap === cap
+                  ? `${accentBg} text-zinc-950 font-bold`
+                  : "bg-zinc-950 border border-zinc-800 text-zinc-400"
+              }`}
+            >
+              {cap === 0 ? (lang === "en" ? "All" : "Semua") : `${cap} ${t("mockQuestionsWord")}`}
+            </button>
+          ))}
+        </div>
+      </div>
 
       {/* Level Filter Pills */}
       <div className="flex flex-wrap items-center gap-1.5 bg-zinc-900/70 border border-zinc-800 rounded-2xl px-4 py-2.5">
         <button
           type="button"
-          disabled={isN5GateActive}
+          disabled={isN5GateActive || Boolean(isHskGateActive)}
           onClick={() => {
             setLevelFilter("ALL");
             handleReset();
           }}
           className={`px-2.5 py-1 rounded-lg text-xs font-mono flex items-center gap-1 transition ${
-            isN5GateActive
+            isN5GateActive || isHskGateActive
               ? "text-zinc-600 cursor-not-allowed"
               : levelFilter === "ALL"
               ? `${accentBg} text-zinc-950 font-bold`
               : "text-zinc-400 hover:text-zinc-200"
           }`}
         >
-          {isN5GateActive && <Lock className="w-3 h-3" />}
+          {(isN5GateActive || isHskGateActive) && <Lock className="w-3 h-3" />}
           {t("mockLevelAll")} ({programQuestions.length})
         </button>
         {allProgramLevels.map((lvl) => {
-          const locked = program === "JLPT" && isJlptLevelLocked(lvl, unlockedJlptTiers);
+          const locked = isProgramLevelLocked(program, lvl, unlockedJlptTiers, unlockedHskTiers);
           return (
             <button
               key={lvl}
@@ -414,7 +482,10 @@ export default function MockTestTab({
           return (
             <div
               key={item.id}
-              className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-4"
+              onClick={() => setFocusedIdx(idx)}
+              className={`bg-zinc-900 border rounded-2xl p-6 space-y-4 transition ${
+                idx === focusedIdx ? `${accentBorder} ring-1 ring-white/10` : "border-zinc-800"
+              }`}
             >
               <div className="flex items-start justify-between gap-3">
                 <h4 className="font-semibold text-sm leading-relaxed whitespace-pre-line">

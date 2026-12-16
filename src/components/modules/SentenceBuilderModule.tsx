@@ -1,15 +1,21 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Shuffle, RotateCcw, Volume2, CheckCircle2, XCircle, Sparkles, Lock, Layers } from "lucide-react";
 import type { ProgramType } from "../../data/curriculumData";
+import type { HanziRadicalPuzzle } from "../../data/hskExtendedData";
 import { RADICAL_BUILD_PUZZLES } from "../../data/roleplayAndRadicals";
 import { SENTENCE_SCRAMBLE_ITEMS } from "../../data/sentenceScrambleData";
 import { useI18n } from "../../i18n/I18nContext";
-import { isJlptLevelLocked, type JlptTier } from "../../utils/progression";
+import {
+  isProgramLevelLocked,
+  type HskTier,
+  type JlptTier,
+} from "../../utils/progression";
 import type { MistakeEntry } from "../../utils/storage";
 
 interface SentenceBuilderModuleProps {
   program: ProgramType;
   unlockedJlptTiers?: JlptTier[];
+  unlockedHskTiers?: HskTier[];
   accentBg: string;
   accentBorder: string;
   accentText: string;
@@ -23,6 +29,7 @@ interface SentenceBuilderModuleProps {
 export default function SentenceBuilderModule({
   program,
   unlockedJlptTiers = ["N5", "N4", "N3", "N2", "N1"],
+  unlockedHskTiers,
   accentBg,
   accentBorder,
   accentText,
@@ -35,15 +42,47 @@ export default function SentenceBuilderModule({
   const { lang } = useI18n();
   const isEn = lang === "en";
   const [builderMode, setBuilderMode] = useState<"sentence" | "radicals">("sentence");
+  const [hanziRadicals, setHanziRadicals] = useState<HanziRadicalPuzzle[]>([]);
 
-  // Radical Kanji Builder State (JLPT)
-  const availableRadicals = useMemo(
-    () =>
-      RADICAL_BUILD_PUZZLES.filter(
-        (p) => !isJlptLevelLocked(p.level, unlockedJlptTiers)
-      ),
-    [unlockedJlptTiers]
-  );
+  useEffect(() => {
+    if (program !== "HSK") return;
+    let cancelled = false;
+    import("../../data/hskExtendedData")
+      .then((m) => {
+        if (!cancelled) setHanziRadicals(m.HANZI_RADICAL_PUZZLES);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [program]);
+
+  // Unified Radical Assembly Puzzles (JLPT Kanji + HSK Hanzi)
+  const availableRadicals = useMemo(() => {
+    const raw =
+      program === "JLPT"
+        ? RADICAL_BUILD_PUZZLES.map((p) => ({
+            glyph: p.kanji,
+            radicals: p.radicals,
+            meaningId: p.meaning,
+            meaningEn: p.meaningEn,
+            reading: p.reading,
+            level: p.level,
+            distractors: p.distractors,
+          }))
+        : hanziRadicals.map((p) => ({
+            glyph: p.hanzi,
+            radicals: p.radicals,
+            meaningId: p.meaningId,
+            meaningEn: p.meaningEn,
+            reading: p.pinyin,
+            level: p.level,
+            distractors: p.distractors,
+          }));
+    return raw.filter(
+      (p) => !isProgramLevelLocked(program, p.level, unlockedJlptTiers, unlockedHskTiers)
+    );
+  }, [program, hanziRadicals, unlockedJlptTiers, unlockedHskTiers]);
   const [radIdx, setRadIdx] = useState<number>(0);
   const [radPicked, setRadPicked] = useState<string[]>([]);
   const [radStatus, setRadStatus] = useState<"idle" | "correct" | "wrong">("idle");
@@ -126,9 +165,9 @@ export default function SentenceBuilderModule({
       expectedSorted[1] === pickedSorted[1];
     if (ok) {
       setRadStatus("correct");
-      onSpeak(currentRad.kanji, "JLPT");
-      if (!radSolved[currentRad.kanji]) {
-        setRadSolved((prev) => ({ ...prev, [currentRad.kanji]: true }));
+      onSpeak(currentRad.glyph, program);
+      if (!radSolved[currentRad.glyph]) {
+        setRadSolved((prev) => ({ ...prev, [currentRad.glyph]: true }));
         onAwardXp?.(15);
       }
     } else {
@@ -136,19 +175,21 @@ export default function SentenceBuilderModule({
     }
   };
 
-  if (program === "JLPT" && builderMode === "radicals" && currentRad) {
+  if (builderMode === "radicals" && currentRad) {
     return (
       <div className="space-y-5 animate-fadeIn">
         <div className="bg-zinc-900/70 border border-zinc-800 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="font-bold text-base flex items-center gap-2">
               <Layers className={`w-4 h-4 ${accentText}`} />
-              {isEn ? "Kanji Radical Assembly" : "Susun Radikal Kanji"} ({availableRadicals.length})
+              {isEn
+                ? `${program === "JLPT" ? "Kanji" : "Hanzi"} Radical Assembly (${availableRadicals.length})`
+                : `Susun Radikal ${program === "JLPT" ? "Kanji" : "Hanzi"} (${availableRadicals.length})`}
             </h3>
             <p className="text-xs text-zinc-400">
               {isEn
-                ? "Pick 2 radical components that combine into the target Kanji (+15 XP)"
-                : "Pilih 2 komponen radikal yang membentuk kanji target (+15 XP)"}
+                ? `Pick 2 component radicals that combine into the target ${program === "JLPT" ? "Kanji" : "Hanzi"} (+15 XP)`
+                : `Pilih 2 komponen radikal yang membentuk ${program === "JLPT" ? "Kanji" : "Hanzi"} target (+15 XP)`}
             </p>
           </div>
           <div className="flex bg-zinc-950 p-1 rounded-xl border border-zinc-800 text-xs">
@@ -164,7 +205,13 @@ export default function SentenceBuilderModule({
               onClick={() => setBuilderMode("radicals")}
               className={`px-3 py-1 rounded-lg font-semibold ${accentBg} text-zinc-950`}
             >
-              {isEn ? "Kanji Radicals" : "Radikal Kanji"}
+              {program === "JLPT"
+                ? isEn
+                  ? "Kanji Radicals"
+                  : "Radikal Kanji"
+                : isEn
+                ? "Hanzi Radicals"
+                : "Radikal Hanzi"}
             </button>
           </div>
         </div>
@@ -176,14 +223,16 @@ export default function SentenceBuilderModule({
                 {currentRad.level} • #{(radIdx % availableRadicals.length) + 1}/{availableRadicals.length}
               </span>
               <h4 className="text-lg font-bold text-zinc-100 mt-2">
-                {isEn ? `Build Kanji for: ${currentRad.meaningEn}` : `Bentuk Kanji untuk: ${currentRad.meaning}`}
+                {isEn
+                  ? `Build ${program === "JLPT" ? "Kanji" : "Hanzi"} for: ${currentRad.meaningEn}`
+                  : `Bentuk ${program === "JLPT" ? "Kanji" : "Hanzi"} untuk: ${currentRad.meaningId}`}
               </h4>
               <p className="text-xs font-mono text-zinc-400">{currentRad.reading}</p>
             </div>
             <div className="text-center px-4 py-2 rounded-2xl bg-zinc-950 border border-zinc-800">
               <p className="text-[10px] font-mono text-zinc-500">TARGET</p>
               <p className={`text-3xl font-bold ${radStatus === "correct" ? "text-emerald-400" : "text-zinc-300"}`}>
-                {radStatus === "correct" ? currentRad.kanji : "?"}
+                {radStatus === "correct" ? currentRad.glyph : "?"}
               </p>
             </div>
           </div>
@@ -231,11 +280,11 @@ export default function SentenceBuilderModule({
             <div className="bg-emerald-950/40 border border-emerald-700/60 rounded-xl p-3 text-xs text-emerald-300 flex items-center justify-between gap-2">
               <span className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
-                {currentRad.radicals.join(" + ")} = <strong>{currentRad.kanji}</strong> ({currentRad.reading})
+                {currentRad.radicals.join(" + ")} = <strong>{currentRad.glyph}</strong> ({currentRad.reading})
               </span>
               <button
                 type="button"
-                onClick={() => onSpeak(currentRad.kanji, "JLPT")}
+                onClick={() => onSpeak(currentRad.glyph, program)}
                 className="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-200 flex items-center gap-1"
               >
                 <Volume2 className="w-3.5 h-3.5" /> Audio
@@ -246,7 +295,7 @@ export default function SentenceBuilderModule({
           {radStatus === "wrong" && (
             <div className="bg-rose-950/40 border border-rose-700/60 rounded-xl p-3 text-xs text-rose-300 flex items-center gap-2">
               <XCircle className="w-4 h-4 shrink-0" />
-              {isEn ? "That radical pair doesn't form this kanji. Try resetting." : "Kombinasi radikal belum cocok. Coba ulangi."}
+              {isEn ? "That radical pair doesn't match. Try resetting." : "Kombinasi radikal belum cocok. Coba ulangi."}
             </div>
           )}
 
@@ -270,7 +319,7 @@ export default function SentenceBuilderModule({
               }}
               className={`px-4 py-2.5 rounded-xl text-xs font-bold ${accentBg} text-zinc-950`}
             >
-              {isEn ? "Next Kanji →" : "Kanji Berikutnya →"}
+              {isEn ? "Next Character →" : "Karakter Berikutnya →"}
             </button>
           </div>
         </div>
@@ -296,7 +345,7 @@ export default function SentenceBuilderModule({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {program === "JLPT" && availableRadicals.length > 0 && (
+          {availableRadicals.length > 0 && (
             <div className="flex bg-zinc-950 p-1 rounded-xl border border-zinc-800 text-xs">
               <button
                 type="button"
@@ -310,7 +359,13 @@ export default function SentenceBuilderModule({
                 onClick={() => setBuilderMode("radicals")}
                 className="px-2.5 py-1 rounded-lg text-zinc-400 hover:text-zinc-200 font-semibold"
               >
-                {isEn ? "Radicals" : "Radikal Kanji"}
+                {program === "JLPT"
+                  ? isEn
+                    ? "Kanji Radicals"
+                    : "Radikal Kanji"
+                  : isEn
+                  ? "Hanzi Radicals"
+                  : "Radikal Hanzi"}
               </button>
             </div>
           )}
@@ -319,7 +374,7 @@ export default function SentenceBuilderModule({
             {items.map((it, i) => {
               const active = i === idx % items.length;
               const done = completedIds.has(it.id);
-              const locked = program === "JLPT" && isJlptLevelLocked(it.level, unlockedJlptTiers);
+              const locked = isProgramLevelLocked(program, it.level, unlockedJlptTiers, unlockedHskTiers);
             return (
               <button
                 key={it.id}

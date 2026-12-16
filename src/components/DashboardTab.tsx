@@ -16,7 +16,9 @@ import {
 import { DAILY_BLOCKS, DailyTarget, ProgramType, getLocalizedTarget } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
 import {
+  isHskMonthLocked,
   isJlptMonthLocked,
+  type HskTier,
   type JlptN5GraduationStatus,
   type JlptTier,
 } from "../utils/progression";
@@ -39,6 +41,7 @@ interface DashboardTabProps {
   };
   n5Status: JlptN5GraduationStatus;
   unlockedJlptTiers?: JlptTier[];
+  unlockedHskTiers?: HskTier[];
   mascotMood: MascotMood;
   equippedItems: string[];
   points: number;
@@ -71,6 +74,7 @@ export default function DashboardTab({
   rankInfo,
   n5Status,
   unlockedJlptTiers,
+  unlockedHskTiers,
   mascotMood,
   equippedItems,
   points,
@@ -116,7 +120,9 @@ export default function DashboardTab({
               className="bg-zinc-800 text-sm rounded-xl px-3.5 py-2 border border-zinc-700 focus:outline-none focus:border-zinc-500"
             >
               {Array.from({ length: program === "JLPT" ? 5 : 6 }, (_, i) => i + 1).map((m) => {
-                const locked = isJlptMonthLocked(m, program, unlockedJlptTiers ?? n5Status.graduated);
+                const locked =
+                  isJlptMonthLocked(m, program, unlockedJlptTiers ?? n5Status.graduated) ||
+                  isHskMonthLocked(m, program, unlockedHskTiers ?? ["HSK1", "HSK2", "HSK3", "HSK4", "HSK5", "HSK6"]);
                 return (
                   <option key={m} value={m} disabled={locked}>
                     {locked ? `🔒 ` : ""}
