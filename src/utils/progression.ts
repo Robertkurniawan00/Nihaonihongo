@@ -27,6 +27,51 @@ export const N5_MIN_TEXTBOOK_UNITS = 2;
 export const N5_MIN_TUTOR_LESSONS = 1;
 export const N5_MIN_SRS_MATURE_CARDS = 2;
 export const N5_MOCK_PASS_PCT = 80;
+export const JLPT_UPPER_MOCK_PASS_PCT = 75;
+
+export type JlptTier = "N5" | "N4" | "N3" | "N2" | "N1";
+export const JLPT_TIER_ORDER: JlptTier[] = ["N5", "N4", "N3", "N2", "N1"];
+
+/**
+ * Returns unlocked JLPT tiers in strict progressive order:
+ * N5 (always open) -> N4 (requires N5 graduation) -> N3 (requires N4 exam >= 75%)
+ * -> N2 (requires N3 exam >= 75%) -> N1 (requires N2 exam >= 75%).
+ */
+export function getUnlockedJlptTiers(
+  n5Graduated: boolean,
+  passedExams: Record<string, number>
+): JlptTier[] {
+  const unlocked: JlptTier[] = ["N5"];
+  if (!n5Graduated) return unlocked;
+  unlocked.push("N4");
+  if ((passedExams["JLPT:N4"] ?? 0) >= JLPT_UPPER_MOCK_PASS_PCT) {
+    unlocked.push("N3");
+    if ((passedExams["JLPT:N3"] ?? 0) >= JLPT_UPPER_MOCK_PASS_PCT) {
+      unlocked.push("N2");
+      if ((passedExams["JLPT:N2"] ?? 0) >= JLPT_UPPER_MOCK_PASS_PCT) {
+        unlocked.push("N1");
+      }
+    }
+  }
+  return unlocked;
+}
+
+export function getHighestUnlockedJlptTier(unlocked: JlptTier[]): JlptTier {
+  return unlocked[unlocked.length - 1] ?? "N5";
+}
+
+function extractTagTiers(levelTag: string): JlptTier[] {
+  const found = new Set<JlptTier>();
+  for (const m of levelTag.toUpperCase().matchAll(/\b(N[1-5])\b/g)) {
+    found.add(m[1] as JlptTier);
+  }
+  if (/\bA1\b/i.test(levelTag)) found.add("N5");
+  if (/\bA2\b/i.test(levelTag)) found.add("N4");
+  if (/\bB1\b/i.test(levelTag)) found.add("N3");
+  if (/\bB2\b/i.test(levelTag)) found.add("N2");
+  if (/\bC1\b/i.test(levelTag)) found.add("N1");
+  return Array.from(found);
+}
 
 export interface N5CheckItem {
   id: "core" | "textbook_tutor" | "srs" | "exam";
@@ -47,18 +92,38 @@ export interface JlptN5GraduationStatus {
 }
 
 /**
- * Returns true if a JLPT level/tag represents N4–N1 material that remains locked
- * until JLPT N5 graduation requirements are satisfied.
+ * Returns true if a JLPT level/tag requires a higher tier than the user has unlocked.
+ * Accepts either a full unlocked-tier list or legacy boolean (n5Graduated).
  */
-export function isJlptLevelLocked(levelTag: string, n5Graduated: boolean): boolean {
-  if (n5Graduated) return false;
+export function isJlptLevelLocked(
+  levelTag: string,
+  unlockOrN5Graduated: boolean | JlptTier[]
+): boolean {
   if (!levelTag.trim()) return false;
-  if (/\bN5\b/i.test(levelTag)) return false;
-  return /\bN[1-4]\b/i.test(levelTag) || /\b(A2|B1|B2|C1)\b/i.test(levelTag);
+  const tiers = extractTagTiers(levelTag);
+  if (tiers.length === 0) return false;
+
+  if (typeof unlockOrN5Graduated === "boolean") {
+    if (unlockOrN5Graduated) return false;
+    if (tiers.includes("N5")) return false;
+    return tiers.some((t) => t !== "N5");
+  }
+
+  return !tiers.some((t) => unlockOrN5Graduated.includes(t));
 }
 
-export function isJlptMonthLocked(month: number, program: ProgramType, n5Graduated: boolean): boolean {
-  return program === "JLPT" && !n5Graduated && month > 1;
+export function isJlptMonthLocked(
+  month: number,
+  program: ProgramType,
+  unlockOrN5Graduated: boolean | JlptTier[]
+): boolean {
+  if (program !== "JLPT" || month <= 1) return false;
+  if (typeof unlockOrN5Graduated === "boolean") {
+    return !unlockOrN5Graduated;
+  }
+  if (month === 2) return !unlockOrN5Graduated.includes("N4");
+  if (month === 3) return !unlockOrN5Graduated.includes("N3");
+  return !unlockOrN5Graduated.includes("N2");
 }
 
 /**

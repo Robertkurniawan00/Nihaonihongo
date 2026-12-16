@@ -11,13 +11,13 @@ import {
 } from "lucide-react";
 import { Flashcard, ProgramType } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
-import { isJlptLevelLocked } from "../utils/progression";
+import { isJlptLevelLocked, type JlptTier } from "../utils/progression";
 import { calculateSm2, getLocalDateISO, ReviewQuality } from "../utils/sm2";
 
 interface SrsFlashcardTabProps {
   program: ProgramType;
   recommendedLevel?: string;
-  n5Graduated?: boolean;
+  unlockedJlptTiers?: JlptTier[];
   cards: Flashcard[];
   accentBg: string;
   accentBorder: string;
@@ -66,7 +66,7 @@ function parseCsvLine(line: string): string[] {
 export default function SrsFlashcardTab({
   program,
   recommendedLevel,
-  n5Graduated = true,
+  unlockedJlptTiers = ["N5", "N4", "N3", "N2", "N1"],
   cards,
   accentBg,
   accentBorder,
@@ -104,9 +104,9 @@ export default function SrsFlashcardTab({
   const programCards = useMemo(
     () =>
       allProgramCards.filter(
-        (c) => program !== "JLPT" || !isJlptLevelLocked(c.level, n5Graduated)
+        (c) => program !== "JLPT" || !isJlptLevelLocked(c.level, unlockedJlptTiers)
       ),
-    [allProgramCards, program, n5Graduated]
+    [allProgramCards, program, unlockedJlptTiers]
   );
 
   const availableLevels = useMemo(
@@ -386,7 +386,7 @@ export default function SrsFlashcardTab({
               {t("srsAllBtn")} ({programCards.length})
             </button>
             {availableLevels.map((lvl) => {
-              const locked = program === "JLPT" && isJlptLevelLocked(lvl, n5Graduated);
+              const locked = program === "JLPT" && isJlptLevelLocked(lvl, unlockedJlptTiers);
               return (
                 <button
                   key={lvl}

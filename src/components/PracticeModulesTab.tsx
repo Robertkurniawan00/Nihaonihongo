@@ -6,19 +6,24 @@ import {
   FileText,
   GraduationCap,
   Library,
+  MessagesSquare,
   PenTool,
   Shuffle,
 } from "lucide-react";
 import { Flashcard, ProgramType } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
 import type { MistakeEntry } from "../utils/storage";
-import { GRAMMAR_MODULES, READING_PASSAGES } from "../data/authenticModules";
+import { type JlptTier } from "../utils/progression";
+import { READING_PASSAGES } from "../data/authenticModules";
+import { ALL_GRAMMAR_MODULES } from "../data/expandedExamBank";
+import { ROLEPLAY_SCENARIOS } from "../data/roleplayAndRadicals";
 import { TEXTBOOK_UNITS } from "../data/textbookModules";
 import { SENTENCE_SCRAMBLE_ITEMS } from "../data/sentenceScrambleData";
 import FoundationModule from "./modules/FoundationModule";
 import GrammarModule from "./modules/GrammarModule";
 import ReadingModule from "./modules/ReadingModule";
 import ReferenceModule from "./modules/ReferenceModule";
+import RoleplayModule from "./modules/RoleplayModule";
 import SentenceBuilderModule from "./modules/SentenceBuilderModule";
 import TextbookModule from "./modules/TextbookModule";
 import WritingPracticeModule from "./modules/WritingPracticeModule";
@@ -29,6 +34,7 @@ type SubModuleType =
   | "grammar"
   | "scramble"
   | "reading"
+  | "roleplay"
   | "writing"
   | "reference";
 
@@ -36,6 +42,7 @@ interface PracticeModulesTabProps {
   program: ProgramType;
   recommendedLevel?: string;
   n5Graduated: boolean;
+  unlockedJlptTiers?: JlptTier[];
   cards: Flashcard[];
   completedModuleIds: string[];
   accentBg: string;
@@ -59,6 +66,7 @@ export default function PracticeModulesTab({
   program,
   recommendedLevel,
   n5Graduated,
+  unlockedJlptTiers = ["N5", "N4", "N3", "N2", "N1"],
   cards,
   completedModuleIds,
   accentBg,
@@ -81,19 +89,21 @@ export default function PracticeModulesTab({
   );
 
   const totalTrackable = useMemo(() => {
-    const g = GRAMMAR_MODULES.filter((x) => x.program === program).length;
+    const g = ALL_GRAMMAR_MODULES.filter((x) => x.program === program).length;
     const r = READING_PASSAGES.filter((x) => x.program === program).length;
-    const t = TEXTBOOK_UNITS.filter((x) => x.program === program).length;
+    const tb = TEXTBOOK_UNITS.filter((x) => x.program === program).length;
     const s = SENTENCE_SCRAMBLE_ITEMS.filter((x) => x.program === program).length;
-    return g + r + t + s;
+    const rp = ROLEPLAY_SCENARIOS.filter((x) => x.program === program).length;
+    return g + r + tb + s + rp;
   }, [program]);
 
   const completedProgramCount = useMemo(() => {
     const validIds = new Set([
-      ...GRAMMAR_MODULES.filter((x) => x.program === program).map((x) => x.id),
+      ...ALL_GRAMMAR_MODULES.filter((x) => x.program === program).map((x) => x.id),
       ...READING_PASSAGES.filter((x) => x.program === program).map((x) => x.id),
       ...TEXTBOOK_UNITS.filter((x) => x.program === program).map((x) => x.id),
       ...SENTENCE_SCRAMBLE_ITEMS.filter((x) => x.program === program).map((x) => x.id),
+      ...ROLEPLAY_SCENARIOS.filter((x) => x.program === program).map((x) => x.id),
     ]);
     return completedModuleIds.filter((id) => validIds.has(id)).length;
   }, [completedModuleIds, program]);
@@ -129,13 +139,14 @@ export default function PracticeModulesTab({
 
       <div className="flex flex-wrap gap-2">
         {[
-          { id: "foundation", label: lang === "en" ? "1. Basics" : "1. Dasar", icon: BookMarked },
+          { id: "foundation", label: lang === "en" ? "1. Basics & Vocab" : "1. Dasar & Kosakata", icon: BookMarked },
           { id: "textbooks", label: lang === "en" ? "2. Textbooks" : "2. Buku Teks", icon: BookOpenText },
           { id: "grammar", label: lang === "en" ? "3. Grammar" : "3. Tata Bahasa", icon: Library },
-          { id: "scramble", label: lang === "en" ? "4. Sentences" : "4. Susun Kalimat", icon: Shuffle },
+          { id: "scramble", label: lang === "en" ? "4. Sentences & Kanji" : "4. Susun Kalimat", icon: Shuffle },
           { id: "reading", label: lang === "en" ? "5. Reading" : "5. Bacaan", icon: FileText },
-          { id: "writing", label: lang === "en" ? "6. Writing" : "6. Latihan Tulis", icon: PenTool },
-          { id: "reference", label: lang === "en" ? "7. Reference" : "7. Referensi", icon: Compass },
+          { id: "roleplay", label: lang === "en" ? "6. Conversation" : "6. Percakapan", icon: MessagesSquare },
+          { id: "writing", label: lang === "en" ? "7. Writing" : "7. Latihan Tulis", icon: PenTool },
+          { id: "reference", label: lang === "en" ? "8. Reference" : "8. Referensi", icon: Compass },
         ].map((item) => {
           const Icon = item.icon;
           const active = subTab === item.id;
@@ -160,6 +171,7 @@ export default function PracticeModulesTab({
       {subTab === "foundation" && (
         <FoundationModule
           program={program}
+          unlockedJlptTiers={unlockedJlptTiers}
           accentBg={accentBg}
           accentBorder={accentBorder}
           accentText={accentText}
@@ -174,7 +186,7 @@ export default function PracticeModulesTab({
         <TextbookModule
           key={`tb-${program}`}
           program={program}
-          n5Graduated={n5Graduated}
+          unlockedJlptTiers={unlockedJlptTiers}
           accentBg={accentBg}
           accentBorder={accentBorder}
           accentText={accentText}
@@ -190,7 +202,7 @@ export default function PracticeModulesTab({
       {subTab === "grammar" && (
         <GrammarModule
           program={program}
-          n5Graduated={n5Graduated}
+          unlockedJlptTiers={unlockedJlptTiers}
           accentBg={accentBg}
           accentText={accentText}
           completedIds={completedSet}
@@ -204,7 +216,22 @@ export default function PracticeModulesTab({
         <SentenceBuilderModule
           key={`sb-${program}`}
           program={program}
-          n5Graduated={n5Graduated}
+          unlockedJlptTiers={unlockedJlptTiers}
+          accentBg={accentBg}
+          accentBorder={accentBorder}
+          accentText={accentText}
+          completedIds={completedSet}
+          onCompleteModule={onCompleteModule}
+          onRecordMistakes={onRecordMistakes}
+          onSpeak={onSpeak}
+          onAwardXp={onAwardXp}
+        />
+      )}
+
+      {subTab === "reading" && (
+        <ReadingModule
+          program={program}
+          unlockedJlptTiers={unlockedJlptTiers}
           accentBg={accentBg}
           accentBorder={accentBorder}
           accentText={accentText}
@@ -215,16 +242,16 @@ export default function PracticeModulesTab({
         />
       )}
 
-      {subTab === "reading" && (
-        <ReadingModule
+      {subTab === "roleplay" && (
+        <RoleplayModule
+          key={`rp-${program}`}
           program={program}
-          n5Graduated={n5Graduated}
+          unlockedJlptTiers={unlockedJlptTiers}
           accentBg={accentBg}
           accentBorder={accentBorder}
           accentText={accentText}
           completedIds={completedSet}
           onCompleteModule={onCompleteModule}
-          onRecordMistakes={onRecordMistakes}
           onSpeak={onSpeak}
         />
       )}

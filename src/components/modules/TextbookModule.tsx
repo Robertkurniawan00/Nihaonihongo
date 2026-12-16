@@ -7,12 +7,12 @@ import {
   TextbookSeriesId,
 } from "../../data/textbookModules";
 import { useI18n } from "../../i18n/I18nContext";
-import { isJlptLevelLocked } from "../../utils/progression";
+import { isJlptLevelLocked, type JlptTier } from "../../utils/progression";
 import type { MistakeEntry } from "../../utils/storage";
 
 interface TextbookModuleProps {
   program: ProgramType;
-  n5Graduated?: boolean;
+  unlockedJlptTiers?: JlptTier[];
   accentBg: string;
   accentBorder: string;
   accentText: string;
@@ -33,7 +33,7 @@ interface TextbookModuleProps {
 
 export default function TextbookModule({
   program,
-  n5Graduated = true,
+  unlockedJlptTiers = ["N5", "N4", "N3", "N2", "N1"],
   accentBg,
   accentBorder,
   accentText,
@@ -70,7 +70,7 @@ export default function TextbookModule({
 
   const handleAnswer = (unitId: string, optIdx: number, correctIdx: number) => {
     const targetUnit = units.find((u) => u.id === unitId);
-    if (targetUnit && program === "JLPT" && isJlptLevelLocked(targetUnit.levelTag, n5Graduated)) {
+    if (targetUnit && program === "JLPT" && isJlptLevelLocked(targetUnit.levelTag, unlockedJlptTiers)) {
       return;
     }
     setAnswers((prev) => ({ ...prev, [unitId]: optIdx }));
@@ -104,8 +104,7 @@ export default function TextbookModule({
           const doneCount = seriesUnits.filter((u) => completedIds.has(u.id)).length;
           const seriesLocked =
             program === "JLPT" &&
-            !n5Graduated &&
-            seriesUnits.every((u) => isJlptLevelLocked(u.levelTag, n5Graduated));
+            seriesUnits.every((u) => isJlptLevelLocked(u.levelTag, unlockedJlptTiers));
           return (
             <button
               key={series.id}
@@ -167,7 +166,7 @@ export default function TextbookModule({
         {units.map((unit) => {
           const isDone = completedIds.has(unit.id);
           const isUnitLocked =
-            program === "JLPT" && isJlptLevelLocked(unit.levelTag, n5Graduated);
+            program === "JLPT" && isJlptLevelLocked(unit.levelTag, unlockedJlptTiers);
           const chosen = answers[unit.id];
           const isCorrect = chosen === unit.drill.correct;
           const isShaking = shakeUnitId === unit.id;

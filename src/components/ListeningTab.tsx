@@ -18,7 +18,12 @@ import {
   VocabularyItem,
 } from "../data/listeningData";
 import { useI18n } from "../i18n/I18nContext";
-import { isDictationMatch, runShadowingCheck, type ShadowingCheckResult } from "../utils/pronunciation";
+import {
+  getVoiceAvailability,
+  isDictationMatch,
+  runShadowingCheck,
+  type ShadowingCheckResult,
+} from "../utils/pronunciation";
 import { playPentatonicSuccess, playSoftError } from "../utils/sound";
 
 interface ListeningTabProps {
@@ -235,6 +240,8 @@ export default function ListeningTab({
     setDictationResult("wrong");
   };
 
+  const voiceStatus = getVoiceAvailability(program);
+
   return (
     <div className="max-w-3xl mx-auto space-y-6 animate-fadeIn">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -242,17 +249,39 @@ export default function ListeningTab({
           <h2 className="text-xl font-bold">
             {t("listeningTitle")} ({program})
           </h2>
-          <p className="text-xs text-zinc-400">{t("listeningSubtitle")}</p>
+          <div className="flex flex-wrap items-center gap-2 mt-0.5">
+            <p className="text-xs text-zinc-400">{t("listeningSubtitle")}</p>
+            <span
+              className={`text-[11px] font-mono px-2 py-0.5 rounded-full border ${
+                goServiceStatus === "online" || voiceStatus === "available"
+                  ? "bg-emerald-950/40 border-emerald-700/50 text-emerald-300"
+                  : "bg-amber-950/40 border-amber-700/50 text-amber-300"
+              }`}
+            >
+              {goServiceStatus === "online"
+                ? lang === "en"
+                  ? "Neural Audio (:8080)"
+                  : "Audio Neural (:8080)"
+                : voiceStatus === "available"
+                ? lang === "en"
+                  ? "OS Native Voice Ready"
+                  : "Suara Native OS Siap"
+                : lang === "en"
+                ? "Install OS Voice Pack or Start :8080"
+                : "Suara OS Belum Ada / Nyalakan :8080"}
+            </span>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5 bg-zinc-900 border border-zinc-800 px-3 py-1.5 rounded-xl">
             <span className="text-xs text-zinc-400 font-mono">{t("listeningSpeedLabel")}</span>
-            {[0.75, 1.0, 1.25].map((rate) => (
+            {[0.65, 0.75, 1.0, 1.25].map((rate) => (
               <button
                 key={rate}
                 type="button"
                 onClick={() => onChangeSpeechRate(rate)}
+                title={rate === 0.65 ? (lang === "en" ? "Slow Clear Articulation" : "Pelafalan Lambat Jelas") : undefined}
                 className={`px-2 py-1 rounded text-xs font-mono ${
                   speechRate === rate
                     ? `${accentBg} text-zinc-950 font-bold`

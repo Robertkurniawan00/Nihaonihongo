@@ -1,14 +1,14 @@
 import { useState, useMemo } from "react";
 import { Volume2, CheckCircle2, XCircle, Lock } from "lucide-react";
 import { ProgramType } from "../../data/curriculumData";
-import { GRAMMAR_MODULES } from "../../data/authenticModules";
+import { ALL_GRAMMAR_MODULES } from "../../data/expandedExamBank";
 import { useI18n } from "../../i18n/I18nContext";
-import { isJlptLevelLocked } from "../../utils/progression";
+import { isJlptLevelLocked, type JlptTier } from "../../utils/progression";
 import type { MistakeEntry } from "../../utils/storage";
 
 interface GrammarModuleProps {
   program: ProgramType;
-  n5Graduated?: boolean;
+  unlockedJlptTiers?: JlptTier[];
   accentBg: string;
   accentText: string;
   completedIds: Set<string>;
@@ -19,7 +19,7 @@ interface GrammarModuleProps {
 
 export default function GrammarModule({
   program,
-  n5Graduated = true,
+  unlockedJlptTiers = ["N5", "N4", "N3", "N2", "N1"],
   accentBg,
   accentText,
   completedIds,
@@ -33,7 +33,7 @@ export default function GrammarModule({
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
 
   const items = useMemo(
-    () => GRAMMAR_MODULES.filter((g) => g.program === program),
+    () => ALL_GRAMMAR_MODULES.filter((g) => g.program === program),
     [program]
   );
 
@@ -49,7 +49,7 @@ export default function GrammarModule({
 
   const handleSelectOption = (modId: string, optIdx: number, correctIdx: number) => {
     const item = items.find((g) => g.id === modId);
-    if (item && program === "JLPT" && isJlptLevelLocked(item.level, n5Graduated)) {
+    if (item && program === "JLPT" && isJlptLevelLocked(item.level, unlockedJlptTiers)) {
       return;
     }
     setSelectedAnswers((prev) => ({ ...prev, [modId]: optIdx }));
@@ -96,7 +96,7 @@ export default function GrammarModule({
             {isEn ? "All" : "Semua"}
           </button>
           {levels.map((lvl) => {
-            const lvlLocked = program === "JLPT" && isJlptLevelLocked(lvl, n5Graduated);
+            const lvlLocked = program === "JLPT" && isJlptLevelLocked(lvl, unlockedJlptTiers);
             return (
               <button
                 key={lvl}
@@ -122,7 +122,7 @@ export default function GrammarModule({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {visibleItems.map((item) => {
           const isDone = completedIds.has(item.id);
-          const itemLocked = program === "JLPT" && isJlptLevelLocked(item.level, n5Graduated);
+          const itemLocked = program === "JLPT" && isJlptLevelLocked(item.level, unlockedJlptTiers);
           const chosen = selectedAnswers[item.id];
           const isCorrect = chosen === item.drillAnswer;
 
@@ -140,7 +140,7 @@ export default function GrammarModule({
                   </span>
                   {itemLocked ? (
                     <span className="text-xs font-mono flex items-center gap-1 text-amber-400">
-                      <Lock className="w-3.5 h-3.5" /> {isEn ? "Pass N5 to unlock" : "Lulus N5 dulu"}
+                      <Lock className="w-3.5 h-3.5" /> {isEn ? "Pass prev tier" : "Lulus level sblm"}
                     </span>
                   ) : (
                     isDone && (

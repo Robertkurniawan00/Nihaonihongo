@@ -10,6 +10,7 @@ export type TextbookSeriesId =
   | "try_jlpt"
   | "somatome"
   | "shinkanzen"
+  | "basic_kanji"
   | "hsk_standard"
   | "npcr"
   | "boya";
@@ -129,6 +130,15 @@ export const TEXTBOOK_SERIES: TextbookSeriesMeta[] = [
     levels: "JLPT N3 – N1",
     description:
       "Seri persiapan ujian JLPT tingkat lanjut yang dikelompokkan per nuansa semantik, wacana tulis formal, dan perbedaan pola mirip.",
+  },
+  {
+    id: "basic_kanji",
+    program: "JLPT",
+    name: "Basic Kanji Book Vol. 1 & 2 (基本漢字500)",
+    publisher: "Bonjinsha (凡人社)",
+    levels: "JLPT N5 – N4 (500 Kanji)",
+    description:
+      "Buku kanji klasik berbasis piktograf, komponen radikal, dan kombinasi kata Jukugo dari alam hingga kehidupan kerja Jepang.",
   },
   {
     id: "hsk_standard",
@@ -869,6 +879,56 @@ export const TEXTBOOK_UNITS: TextbookLessonUnit[] = [
       options: ["然而 (rán'ér)", "于是 (yúshì)", "因此 (yīncǐ)", "另外 (lìngwài)"],
       correct: 0,
       explanation: "然而 (rán'ér) dipakai dalam ragam tulis untuk menyambung dua fakta yang saling bertentangan.",
+    },
+  },
+  {
+    id: "bkb-1",
+    series: "basic_kanji",
+    program: "JLPT",
+    volume: "Basic Kanji Book Vol. 1",
+    levelTag: "N5",
+    topic: "Piktograf Alam, Angka & Bagian Tubuh (象形文字)",
+    canDoOrFocus:
+      "Memahami asal-usul bentuk gambar kanji alam dan membedakan bacaan Onyomi vs Kunyomi.",
+    keyPatterns: ["火山 (かざん)", "人口 (じんこう)", "休む (やすむ)", "水曜日 (すいようび)"],
+    example: "火曜日と水曜日に日本人の友達と温泉のある火山へ行きました。",
+    reading: "かようび と すいようび に にほんじん の ともだち と おんせん の ある かざん へ いきました。",
+    meaning: "Pada hari Selasa dan Rabu saya pergi ke gunung berapi bersumber air panas bersama teman Jepang.",
+    vocabImport: {
+      character: "火山",
+      reading: "かざん",
+      meaning: "Gunung berapi (火 + 山 Onyomi)",
+    },
+    drill: {
+      question: "Bacaan dan arti gabungan kanji 「火 + 山」 pada Basic Kanji Book Vol. 1?",
+      options: ["かざん (Gunung berapi)", "ひやま (Api hutan)", "かわやま (Sungai gunung)", "みずやま (Air terjun)"],
+      correct: 0,
+      explanation: "Kombinasi dua kanji memakai bacaan Onyomi: 火 (カ) + 山 (ザン) = かざん.",
+    },
+  },
+  {
+    id: "bkb-2",
+    series: "basic_kanji",
+    program: "JLPT",
+    volume: "Basic Kanji Book Vol. 2",
+    levelTag: "N4",
+    topic: "Kanji Transportasi, Masyarakat & Pekerjaan (基本漢字)",
+    canDoOrFocus:
+      "Menguasai gabungan kanji Jukugo level N4 yang paling sering muncul di papan petunjuk dan lingkungan kerja.",
+    keyPatterns: ["運転手 (うんてんしゅ)", "経験 (けいけん)", "図書館 (としょかん)"],
+    example: "毎日図書館で勉強した経験のおかげで、漢字がよく読めるようになりました。",
+    reading: "まいにち としょかん で べんきょうした けいけん の おかげで、かんじ が よく よめる ようになりました。",
+    meaning: "Berkat pengalaman belajar di perpustakaan setiap hari, saya jadi lancar membaca kanji.",
+    vocabImport: {
+      character: "経験",
+      reading: "けいけん",
+      meaning: "Pengalaman (dalam belajar/bekerja)",
+    },
+    drill: {
+      question: "Siapakah yang dimaksud dengan 「運転手 (うんてんしゅ)」 (Basic Kanji Book Vol. 2)?",
+      options: ["Sopir / pengemudi", "Pramugari", "Petugas tiket", "Penumpang"],
+      correct: 0,
+      explanation: "運転 (mengemudi) + 手 (orang yang ahli melakukan) = pengemudi / sopir.",
     },
   },
 ];

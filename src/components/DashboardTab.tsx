@@ -15,7 +15,11 @@ import {
 } from "lucide-react";
 import { DAILY_BLOCKS, DailyTarget, ProgramType, getLocalizedTarget } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
-import type { JlptN5GraduationStatus } from "../utils/progression";
+import {
+  isJlptMonthLocked,
+  type JlptN5GraduationStatus,
+  type JlptTier,
+} from "../utils/progression";
 import MascotBuddy, { MascotMood } from "./MascotBuddy";
 
 interface DashboardTabProps {
@@ -34,6 +38,7 @@ interface DashboardTabProps {
     progressPct: number;
   };
   n5Status: JlptN5GraduationStatus;
+  unlockedJlptTiers?: JlptTier[];
   mascotMood: MascotMood;
   equippedItems: string[];
   points: number;
@@ -65,6 +70,7 @@ export default function DashboardTab({
   xp,
   rankInfo,
   n5Status,
+  unlockedJlptTiers,
   mascotMood,
   equippedItems,
   points,
@@ -110,12 +116,12 @@ export default function DashboardTab({
               className="bg-zinc-800 text-sm rounded-xl px-3.5 py-2 border border-zinc-700 focus:outline-none focus:border-zinc-500"
             >
               {Array.from({ length: program === "JLPT" ? 5 : 6 }, (_, i) => i + 1).map((m) => {
-                const locked = program === "JLPT" && !n5Status.graduated && m > 1;
+                const locked = isJlptMonthLocked(m, program, unlockedJlptTiers ?? n5Status.graduated);
                 return (
                   <option key={m} value={m} disabled={locked}>
                     {locked ? `🔒 ` : ""}
                     {t("monthWord")} {m}
-                    {locked ? (isEn ? " (Pass N5 first)" : " (Lulus N5 dulu)") : ""}
+                    {locked ? (isEn ? " (Pass prev tier)" : " (Lulus level sblm)") : ""}
                   </option>
                 );
               })}

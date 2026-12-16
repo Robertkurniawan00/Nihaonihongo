@@ -1,14 +1,15 @@
 import { useState, useMemo } from "react";
-import { Shuffle, RotateCcw, Volume2, CheckCircle2, XCircle, Sparkles, Lock } from "lucide-react";
+import { Shuffle, RotateCcw, Volume2, CheckCircle2, XCircle, Sparkles, Lock, Layers } from "lucide-react";
 import type { ProgramType } from "../../data/curriculumData";
+import { RADICAL_BUILD_PUZZLES } from "../../data/roleplayAndRadicals";
 import { SENTENCE_SCRAMBLE_ITEMS } from "../../data/sentenceScrambleData";
 import { useI18n } from "../../i18n/I18nContext";
-import { isJlptLevelLocked } from "../../utils/progression";
+import { isJlptLevelLocked, type JlptTier } from "../../utils/progression";
 import type { MistakeEntry } from "../../utils/storage";
 
 interface SentenceBuilderModuleProps {
   program: ProgramType;
-  n5Graduated?: boolean;
+  unlockedJlptTiers?: JlptTier[];
   accentBg: string;
   accentBorder: string;
   accentText: string;
@@ -16,11 +17,12 @@ interface SentenceBuilderModuleProps {
   onCompleteModule: (moduleId: string, xpReward: number) => void;
   onRecordMistakes?: (mistakes: Omit<MistakeEntry, "id" | "recordedAt">[]) => void;
   onSpeak: (text: string, prog: ProgramType) => void;
+  onAwardXp?: (amount: number) => void;
 }
 
 export default function SentenceBuilderModule({
   program,
-  n5Graduated = true,
+  unlockedJlptTiers = ["N5", "N4", "N3", "N2", "N1"],
   accentBg,
   accentBorder,
   accentText,
@@ -28,9 +30,34 @@ export default function SentenceBuilderModule({
   onCompleteModule,
   onRecordMistakes,
   onSpeak,
+  onAwardXp,
 }: SentenceBuilderModuleProps) {
   const { lang } = useI18n();
   const isEn = lang === "en";
+  const [builderMode, setBuilderMode] = useState<"sentence" | "radicals">("sentence");
+
+  // Radical Kanji Builder State (JLPT)
+  const availableRadicals = useMemo(
+    () =>
+      RADICAL_BUILD_PUZZLES.filter(
+        (p) => !isJlptLevelLocked(p.level, unlockedJlptTiers)
+      ),
+    [unlockedJlptTiers]
+  );
+  const [radIdx, setRadIdx] = useState<number>(0);
+  const [radPicked, setRadPicked] = useState<string[]>([]);
+  const [radStatus, setRadStatus] = useState<"idle" | "correct" | "wrong">("idle");
+  const [radSolved, setRadSolved] = useState<Record<string, boolean>>({});
+  const currentRad =
+    availableRadicals[radIdx % Math.max(1, availableRadicals.length)];
+  const radicalChoices = useMemo(() => {
+    if (!currentRad) return [];
+    const pool = Array.from(
+      new Set([...currentRad.radicals, ...currentRad.distractors])
+    );
+    return pool.sort((a, b) => a.localeCompare(b));
+  }, [currentRad]);
+
   const items = useMemo(
     () => SENTENCE_SCRAMBLE_ITEMS.filter((item) => item.program === program),
     [program]
@@ -90,6 +117,167 @@ export default function SentenceBuilderModule({
     setStatus("idle");
   };
 
+  const handleCheckRadical = (picked: string[]) => {
+    if (!currentRad || picked.length < 2) return;
+    const expectedSorted = [...currentRad.radicals].sort();
+    const pickedSorted = [...picked].sort();
+    const ok =
+      expectedSorted[0] === pickedSorted[0] &&
+      expectedSorted[1] === pickedSorted[1];
+    if (ok) {
+      setRadStatus("correct");
+      onSpeak(currentRad.kanji, "JLPT");
+      if (!radSolved[currentRad.kanji]) {
+        setRadSolved((prev) => ({ ...prev, [currentRad.kanji]: true }));
+        onAwardXp?.(15);
+      }
+    } else {
+      setRadStatus("wrong");
+    }
+  };
+
+  if (program === "JLPT" && builderMode === "radicals" && currentRad) {
+    return (
+      <div className="space-y-5 animate-fadeIn">
+        <div className="bg-zinc-900/70 border border-zinc-800 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-bold text-base flex items-center gap-2">
+              <Layers className={`w-4 h-4 ${accentText}`} />
+              {isEn ? "Kanji Radical Assembly" : "Susun Radikal Kanji"} ({availableRadicals.length})
+            </h3>
+            <p className="text-xs text-zinc-400">
+              {isEn
+                ? "Pick 2 radical components that combine into the target Kanji (+15 XP)"
+                : "Pilih 2 komponen radikal yang membentuk kanji target (+15 XP)"}
+            </p>
+          </div>
+          <div className="flex bg-zinc-950 p-1 rounded-xl border border-zinc-800 text-xs">
+            <button
+              type="button"
+              onClick={() => setBuilderMode("sentence")}
+              className="px-3 py-1 rounded-lg text-zinc-400 hover:text-zinc-200 font-semibold"
+            >
+              {isEn ? "Sentences" : "Susun Kalimat"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setBuilderMode("radicals")}
+              className={`px-3 py-1 rounded-lg font-semibold ${accentBg} text-zinc-950`}
+            >
+              {isEn ? "Kanji Radicals" : "Radikal Kanji"}
+            </button>
+          </div>
+        </div>
+
+        <div className={`bg-zinc-900 border ${accentBorder} rounded-2xl p-6 space-y-5 ${radStatus === "wrong" ? "animate-shake" : radStatus === "correct" ? "animate-scalePop" : ""}`}>
+          <div className="flex items-center justify-between">
+            <div>
+              <span className="text-xs font-mono px-2.5 py-0.5 rounded-full bg-zinc-800 text-zinc-300">
+                {currentRad.level} • #{(radIdx % availableRadicals.length) + 1}/{availableRadicals.length}
+              </span>
+              <h4 className="text-lg font-bold text-zinc-100 mt-2">
+                {isEn ? `Build Kanji for: ${currentRad.meaningEn}` : `Bentuk Kanji untuk: ${currentRad.meaning}`}
+              </h4>
+              <p className="text-xs font-mono text-zinc-400">{currentRad.reading}</p>
+            </div>
+            <div className="text-center px-4 py-2 rounded-2xl bg-zinc-950 border border-zinc-800">
+              <p className="text-[10px] font-mono text-zinc-500">TARGET</p>
+              <p className={`text-3xl font-bold ${radStatus === "correct" ? "text-emerald-400" : "text-zinc-300"}`}>
+                {radStatus === "correct" ? currentRad.kanji : "?"}
+              </p>
+            </div>
+          </div>
+
+          <div className="bg-zinc-950 border border-dashed border-zinc-700 rounded-2xl p-4 flex items-center justify-center gap-3 min-h-[72px]">
+            {[0, 1].map((slot) => (
+              <div
+                key={slot}
+                className="w-16 h-14 rounded-xl bg-zinc-900 border border-zinc-700 flex items-center justify-center text-2xl font-bold text-zinc-100"
+              >
+                {radPicked[slot] ?? "＿"}
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+            {radicalChoices.map((part) => {
+              const selected = radPicked.includes(part);
+              return (
+                <button
+                  key={part}
+                  type="button"
+                  disabled={radStatus === "correct" || (selected && currentRad.radicals[0] !== currentRad.radicals[1])}
+                  onClick={() => {
+                    if (radPicked.length >= 2) return;
+                    const next = [...radPicked, part];
+                    setRadPicked(next);
+                    if (next.length === 2) {
+                      handleCheckRadical(next);
+                    }
+                  }}
+                  className={`py-3 rounded-xl border text-2xl font-bold transition ${
+                    selected
+                      ? `${accentBorder} bg-zinc-800 text-white`
+                      : "bg-zinc-950 border-zinc-800 hover:border-zinc-600 text-zinc-200"
+                  }`}
+                >
+                  {part}
+                </button>
+              );
+            })}
+          </div>
+
+          {radStatus === "correct" && (
+            <div className="bg-emerald-950/40 border border-emerald-700/60 rounded-xl p-3 text-xs text-emerald-300 flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                {currentRad.radicals.join(" + ")} = <strong>{currentRad.kanji}</strong> ({currentRad.reading})
+              </span>
+              <button
+                type="button"
+                onClick={() => onSpeak(currentRad.kanji, "JLPT")}
+                className="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-200 flex items-center gap-1"
+              >
+                <Volume2 className="w-3.5 h-3.5" /> Audio
+              </button>
+            </div>
+          )}
+
+          {radStatus === "wrong" && (
+            <div className="bg-rose-950/40 border border-rose-700/60 rounded-xl p-3 text-xs text-rose-300 flex items-center gap-2">
+              <XCircle className="w-4 h-4 shrink-0" />
+              {isEn ? "That radical pair doesn't form this kanji. Try resetting." : "Kombinasi radikal belum cocok. Coba ulangi."}
+            </div>
+          )}
+
+          <div className="flex gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setRadPicked([]);
+                setRadStatus("idle");
+              }}
+              className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold flex items-center gap-1.5"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> {isEn ? "Reset" : "Ulang"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setRadIdx((prev) => (prev + 1) % availableRadicals.length);
+                setRadPicked([]);
+                setRadStatus("idle");
+              }}
+              className={`px-4 py-2.5 rounded-xl text-xs font-bold ${accentBg} text-zinc-950`}
+            >
+              {isEn ? "Next Kanji →" : "Kanji Berikutnya →"}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5 animate-fadeIn">
       <div className="bg-zinc-900/70 border border-zinc-800 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -107,11 +295,31 @@ export default function SentenceBuilderModule({
           </p>
         </div>
 
-        <div className="flex gap-1.5">
-          {items.map((it, i) => {
-            const active = i === idx % items.length;
-            const done = completedIds.has(it.id);
-            const locked = program === "JLPT" && isJlptLevelLocked(it.level, n5Graduated);
+        <div className="flex flex-wrap items-center gap-2">
+          {program === "JLPT" && availableRadicals.length > 0 && (
+            <div className="flex bg-zinc-950 p-1 rounded-xl border border-zinc-800 text-xs">
+              <button
+                type="button"
+                onClick={() => setBuilderMode("sentence")}
+                className={`px-2.5 py-1 rounded-lg font-semibold ${accentBg} text-zinc-950`}
+              >
+                {isEn ? "Sentences" : "Kalimat"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setBuilderMode("radicals")}
+                className="px-2.5 py-1 rounded-lg text-zinc-400 hover:text-zinc-200 font-semibold"
+              >
+                {isEn ? "Radicals" : "Radikal Kanji"}
+              </button>
+            </div>
+          )}
+
+          <div className="flex gap-1.5 flex-wrap">
+            {items.map((it, i) => {
+              const active = i === idx % items.length;
+              const done = completedIds.has(it.id);
+              const locked = program === "JLPT" && isJlptLevelLocked(it.level, unlockedJlptTiers);
             return (
               <button
                 key={it.id}
@@ -137,6 +345,7 @@ export default function SentenceBuilderModule({
               </button>
             );
           })}
+          </div>
         </div>
       </div>
 

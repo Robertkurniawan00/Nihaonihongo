@@ -3,7 +3,20 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { addDaysISO, calculateSm2 } from "../src/utils/sm2.ts";
-import { KANA_CHART, GRAMMAR_MODULES, READING_PASSAGES } from "../src/data/authenticModules.ts";
+import { KANA_CHART, JLPT_N5_KANJI_CORE, GRAMMAR_MODULES, READING_PASSAGES } from "../src/data/authenticModules.ts";
+import {
+  EXTENDED_KANA_LIST,
+  EXTENDED_KANJI_LIST,
+  VOCAB_EXTENDED_BANK,
+} from "../src/data/extendedKanaData.ts";
+import {
+  ALL_MOCK_QUESTIONS,
+  ALL_GRAMMAR_MODULES,
+} from "../src/data/expandedExamBank.ts";
+import {
+  RADICAL_BUILD_PUZZLES,
+  ROLEPLAY_SCENARIOS,
+} from "../src/data/roleplayAndRadicals.ts";
 import { TEXTBOOK_SERIES, TEXTBOOK_UNITS } from "../src/data/textbookModules.ts";
 import { MOCK_QUESTIONS, BATTLE_DRILL_POOL } from "../src/data/curriculumData.ts";
 import { MINIMAL_PAIR_DRILLS } from "../src/data/listeningData.ts";
@@ -15,10 +28,12 @@ import {
   computeShadowingSimilarity,
   isDictationMatch,
   sanitizeSpeechText,
+  splitSpeechChunks,
 } from "../src/utils/pronunciation.ts";
 import { computeGlyphOverlapScore } from "../src/utils/writingEval.ts";
 import {
   evaluateJlptN5Graduation,
+  getUnlockedJlptTiers,
   isJlptLevelLocked,
   isJlptMonthLocked,
   REQUIRED_N5_CORE_MODULES,
@@ -98,6 +113,7 @@ test("Authentic datasets have valid structure and in-bounds answer indices", () 
     "try_jlpt",
     "somatome",
     "shinkanzen",
+    "basic_kanji",
     "hsk_standard",
     "npcr",
     "boya",
@@ -624,4 +640,78 @@ test("JLPT N5 graduation gate strictly locks N4+ until all 4 N5 pillars are met"
       });
     }
   }
+});
+
+test("Extended kana, kanji, vocab, grammar, mocks, roleplays, and radicals have zero duplicates or invalid fields", () => {
+  const allKana = [...KANA_CHART.map((k) => k.kana), ...EXTENDED_KANA_LIST.map((k) => k.kana)];
+  assert.equal(allKana.length, 104);
+  assert.equal(new Set(allKana).size, 104, "Duplicate kana character detected");
+
+  const coreKanjiChars = new Set(JLPT_N5_KANJI_CORE.map((k) => k.kanji));
+  const extKanjiChars = EXTENDED_KANJI_LIST.map((k) => k.kanji);
+  assert.equal(new Set(extKanjiChars).size, extKanjiChars.length, "Duplicate kanji inside EXTENDED_KANJI_LIST");
+  for (const ch of extKanjiChars) {
+    assert.ok(!coreKanjiChars.has(ch), `Extended kanji overlaps core kanji: ${ch}`);
+  }
+
+  const vocabKeys = VOCAB_EXTENDED_BANK.map((v) => `${v.jlpt}:${v.word}`);
+  assert.equal(new Set(vocabKeys).size, vocabKeys.length, "Duplicate vocabulary entry");
+  assert.ok(VOCAB_EXTENDED_BANK.length >= 600);
+
+  const mockIds = ALL_MOCK_QUESTIONS.map((q) => q.id);
+  assert.equal(new Set(mockIds).size, mockIds.length, "Duplicate mock question ID");
+  const mockPrompts = ALL_MOCK_QUESTIONS.map((q) => `${q.program}:${q.q}`);
+  assert.equal(new Set(mockPrompts).size, mockPrompts.length, "Duplicate mock question prompt");
+  for (const q of ALL_MOCK_QUESTIONS) {
+    assert.ok(q.correct >= 0 && q.correct < q.options.length, `Out-of-bounds mock answer: ${q.id}`);
+    assert.ok(q.qEn.length > 0 && q.optionsEn.length === q.options.length, `Missing EN localization: ${q.id}`);
+  }
+
+  const grammarIds = ALL_GRAMMAR_MODULES.map((g) => g.id);
+  assert.equal(new Set(grammarIds).size, grammarIds.length, "Duplicate grammar ID");
+  const grammarKeys = ALL_GRAMMAR_MODULES.map((g) => `${g.program}:${g.level}:${g.pattern}`);
+  assert.equal(new Set(grammarKeys).size, grammarKeys.length, "Duplicate grammar pattern");
+  for (const g of ALL_GRAMMAR_MODULES) {
+    assert.ok(g.drillAnswer >= 0 && g.drillAnswer < g.drillOptions.length, `Invalid grammar answer: ${g.id}`);
+  }
+
+  assert.equal(RADICAL_BUILD_PUZZLES.length, 16);
+  const puzzleKanji = new Set(RADICAL_BUILD_PUZZLES.map((p) => p.kanji));
+  assert.equal(puzzleKanji.size, 16, "Duplicate radical puzzle kanji");
+  for (const p of RADICAL_BUILD_PUZZLES) {
+    assert.equal(p.radicals.length, 2);
+    assert.ok(p.distractors.length >= 3);
+  }
+
+  assert.ok(ROLEPLAY_SCENARIOS.length >= 5);
+  assert.equal(new Set(ROLEPLAY_SCENARIOS.map((r) => r.id)).size, ROLEPLAY_SCENARIOS.length);
+
+  for (const dataFile of ["extendedKanaData.ts", "expandedExamBank.ts", "roleplayAndRadicals.ts"]) {
+    const content = fs.readFileSync(path.join(process.cwd(), "src", "data", dataFile), "utf-8");
+    assert.equal(/\b(Schatetsu|IndJapan|Japan Tech Career)\b/i.test(content), false, `Stale brand in ${dataFile}`);
+  }
+});
+
+test("splitSpeechChunks chunks long text safely and getUnlockedJlptTiers unlocks N5->N4->N3->N2->N1", () => {
+  const longText =
+    "昨日は友達と駅前の新しい図書館へ行きました。たくさんの日本語の本を借りて、午後まで一緒に勉強しました。それから近くの喫茶店でコーヒーを飲みながら、来月の旅行の計画について楽しく話しました。夜になって雨が降り始めたので、電車に乗って急いで家へ帰りました。";
+  const chunks = splitSpeechChunks(longText, 120);
+  assert.ok(chunks.length >= 2);
+  for (const c of chunks) {
+    assert.ok(c.length <= 120, `Chunk exceeded maxLen: ${c.length}`);
+  }
+
+  assert.deepEqual(getUnlockedJlptTiers(false, {}), ["N5"]);
+  assert.deepEqual(getUnlockedJlptTiers(true, { "JLPT:N5": 85 }), ["N5", "N4"]);
+  assert.deepEqual(getUnlockedJlptTiers(true, { "JLPT:N5": 85, "JLPT:N4": 74 }), ["N5", "N4"]);
+  assert.deepEqual(getUnlockedJlptTiers(true, { "JLPT:N5": 85, "JLPT:N4": 80 }), ["N5", "N4", "N3"]);
+  assert.deepEqual(
+    getUnlockedJlptTiers(true, { "JLPT:N5": 85, "JLPT:N4": 80, "JLPT:N3": 78, "JLPT:N2": 82 }),
+    ["N5", "N4", "N3", "N2", "N1"]
+  );
+
+  assert.equal(isJlptLevelLocked("N3", ["N5", "N4"]), true);
+  assert.equal(isJlptLevelLocked("N4", ["N5", "N4"]), false);
+  assert.equal(isJlptMonthLocked(3, "JLPT", ["N5", "N4"]), true);
+  assert.equal(isJlptMonthLocked(3, "JLPT", ["N5", "N4", "N3"]), false);
 });

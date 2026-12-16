@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { Volume2, Plus, Check, Sparkles, RotateCcw } from "lucide-react";
+import { Volume2, Plus, Check, Sparkles, Lock, Search, RotateCcw } from "lucide-react";
 import { ProgramType } from "../../data/curriculumData";
 import {
   HSK1_CORE_WORDS,
@@ -7,10 +7,17 @@ import {
   KANA_CHART,
   MANDARIN_TONE_GROUPS,
 } from "../../data/authenticModules";
+import {
+  EXTENDED_KANA_LIST,
+  EXTENDED_KANJI_LIST,
+  VOCAB_EXTENDED_BANK,
+} from "../../data/extendedKanaData";
 import { useI18n } from "../../i18n/I18nContext";
+import { isJlptLevelLocked, type JlptTier } from "../../utils/progression";
 
 interface FoundationModuleProps {
   program: ProgramType;
+  unlockedJlptTiers?: JlptTier[];
   accentBg: string;
   accentBorder: string;
   accentText: string;
@@ -45,6 +52,7 @@ const HSK_CATEGORIES = [
 
 export default function FoundationModule({
   program,
+  unlockedJlptTiers = ["N5", "N4", "N3", "N2", "N1"],
   accentBg,
   accentBorder,
   accentText,
@@ -58,7 +66,12 @@ export default function FoundationModule({
 
   // JLPT States
   const [kanaScript, setKanaScript] = useState<"hiragana" | "katakana">("hiragana");
+  const [kanaGroup, setKanaGroup] = useState<"gojuon" | "dakuten" | "yoon" | "all">("gojuon");
   const [kanjiCategory, setKanjiCategory] = useState<string>("Semua");
+  const [kanjiLevelTab, setKanjiLevelTab] = useState<"N5-core" | "N5-ext" | "N4" | "N3">("N5-core");
+  const [vocabLevel, setVocabLevel] = useState<string>("N5");
+  const [vocabQuery, setVocabQuery] = useState<string>("");
+  const [vocabPage, setVocabPage] = useState<number>(0);
   const [kanaQuizIdx, setKanaQuizIdx] = useState<number>(0);
   const [kanaQuizFeedback, setKanaQuizFeedback] = useState<string | null>(null);
   const [kanaQuizScore, setKanaQuizScore] = useState<number>(0);
@@ -71,15 +84,32 @@ export default function FoundationModule({
   }>({ groupIdx: 0, toneIdx: 0 });
   const [toneFeedback, setToneFeedback] = useState<string | null>(null);
 
+  const visibleKana = useMemo(() => {
+    const gojuon = KANA_CHART.map((k) => ({ ...k, mnemonic: "" }));
+    if (kanaGroup === "gojuon") return gojuon;
+    if (kanaGroup === "dakuten") {
+      return EXTENDED_KANA_LIST.filter(
+        (k) => k.type === "dakuten" || k.type === "handakuten"
+      );
+    }
+    if (kanaGroup === "yoon") {
+      return EXTENDED_KANA_LIST.filter((k) => k.type.startsWith("yoon"));
+    }
+    return [...gojuon, ...EXTENDED_KANA_LIST];
+  }, [kanaGroup]);
+
+  const kanaQuizPool = visibleKana.length >= 4 ? visibleKana : KANA_CHART;
+
   const kanaQuizOptions = useMemo(() => {
-    const target = KANA_CHART[kanaQuizIdx % KANA_CHART.length];
-    const distractors = KANA_CHART.filter((k) => k.romaji !== target.romaji)
+    const target = kanaQuizPool[kanaQuizIdx % kanaQuizPool.length];
+    const distractors = kanaQuizPool
+      .filter((k) => k.romaji !== target.romaji)
       .slice(0, 12)
       .sort((a, b) => a.romaji.localeCompare(b.romaji))
       .slice(0, 3)
       .map((d) => d.romaji);
     return [target.romaji, ...distractors].sort();
-  }, [kanaQuizIdx]);
+  }, [kanaQuizIdx, kanaQuizPool]);
 
   const filteredKanji = useMemo(
     () =>
@@ -87,6 +117,35 @@ export default function FoundationModule({
         (k) => kanjiCategory === "Semua" || k.category === kanjiCategory
       ),
     [kanjiCategory]
+  );
+
+  const filteredExtendedKanji = useMemo(() => {
+    if (kanjiLevelTab === "N5-core") return [];
+    const targetTier = kanjiLevelTab === "N5-ext" ? "N5" : kanjiLevelTab;
+    return EXTENDED_KANJI_LIST.filter((k) => k.jlpt === targetTier);
+  }, [kanjiLevelTab]);
+
+  const filteredExtendedVocab = useMemo(() => {
+    const q = vocabQuery.trim().toLowerCase();
+    return VOCAB_EXTENDED_BANK.filter((v) => {
+      if (isJlptLevelLocked(v.jlpt, unlockedJlptTiers)) return false;
+      if (vocabLevel !== "ALL" && v.jlpt !== vocabLevel) return false;
+      if (!q) return true;
+      return (
+        v.word.toLowerCase().includes(q) ||
+        v.reading.toLowerCase().includes(q) ||
+        v.romaji.toLowerCase().includes(q) ||
+        v.meaningId.toLowerCase().includes(q) ||
+        v.meaningEn.toLowerCase().includes(q)
+      );
+    });
+  }, [vocabLevel, vocabQuery, unlockedJlptTiers]);
+
+  const VOCAB_PAGE_SIZE = 18;
+  const totalVocabPages = Math.max(1, Math.ceil(filteredExtendedVocab.length / VOCAB_PAGE_SIZE));
+  const pagedVocab = filteredExtendedVocab.slice(
+    vocabPage * VOCAB_PAGE_SIZE,
+    (vocabPage + 1) * VOCAB_PAGE_SIZE
   );
 
   const filteredHskWords = useMemo(
@@ -98,7 +157,7 @@ export default function FoundationModule({
   );
 
   const handleAnswerKana = (choice: string) => {
-    const target = KANA_CHART[kanaQuizIdx % KANA_CHART.length];
+    const target = kanaQuizPool[kanaQuizIdx % kanaQuizPool.length];
     if (choice === target.romaji) {
       setKanaQuizScore((s) => s + 1);
       onAwardXp(10);
@@ -107,7 +166,7 @@ export default function FoundationModule({
           ? `Correct! "${kanaScript === "hiragana" ? target.kana : target.katakana}" is read "${target.romaji}" (+10 XP)`
           : `Benar! "${kanaScript === "hiragana" ? target.kana : target.katakana}" dibaca "${target.romaji}" (+10 XP)`
       );
-      setKanaQuizIdx((i) => (i + 7) % KANA_CHART.length);
+      setKanaQuizIdx((i) => (i + 7) % kanaQuizPool.length);
     } else {
       setKanaQuizFeedback(
         isEn
@@ -147,21 +206,23 @@ export default function FoundationModule({
   };
 
   if (program === "JLPT") {
-    const currentKana = KANA_CHART[kanaQuizIdx % KANA_CHART.length];
+    const currentKana = kanaQuizPool[kanaQuizIdx % kanaQuizPool.length];
     return (
       <div className="space-y-6">
-        {/* Section 1: Kana Chart & Speed Drill */}
+        {/* Section 1: Kana Chart (104 Gojuon + Dakuten + Yoon) & Speed Drill */}
         <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="font-bold text-base">
-                  {isEn ? "Interactive Gojuon Chart (Tap for Audio)" : "Tabel Gojuon Interaktif (Klik untuk Audio)"}
+                  {isEn
+                    ? `Interactive Kana Chart (${visibleKana.length} — Tap for Audio)`
+                    : `Tabel Kana Interaktif (${visibleKana.length} — Klik untuk Audio)`}
                 </h3>
                 <p className="text-xs text-zinc-400">
                   {isEn
-                    ? "JLPT N5 Days 1-3 Goal: Master the 46 core Hiragana & Katakana"
-                    : "Target Hari 1–3 JLPT N5: Kuasai 46 Hiragana & Katakana dasar"}
+                    ? "Master 46 Gojuon + 25 Dakuten/Handakuten + 33 Yoon characters (104 total)"
+                    : "Kuasai 46 Gojuon dasar + 25 Dakuten/Handakuten + 33 Yoon (total 104 huruf)"}
                 </p>
               </div>
               <div className="flex bg-zinc-950 p-1 rounded-xl border border-zinc-800 text-xs">
@@ -186,13 +247,42 @@ export default function FoundationModule({
               </div>
             </div>
 
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { key: "gojuon", label: "Gojuon (46)" },
+                  { key: "dakuten", label: "Dakuten & Handakuten (25)" },
+                  { key: "yoon", label: "Yoon / Kombinasi (33)" },
+                  { key: "all", label: isEn ? "All (104)" : "Semua (104)" },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => {
+                    setKanaGroup(tab.key);
+                    setKanaQuizIdx(0);
+                    setKanaQuizFeedback(null);
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-mono transition ${
+                    kanaGroup === tab.key
+                      ? `${accentBg} text-zinc-950 font-bold`
+                      : "bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
             <div className="grid grid-cols-5 sm:grid-cols-8 gap-2">
-              {KANA_CHART.map((item) => {
+              {visibleKana.map((item) => {
                 const glyph = kanaScript === "hiragana" ? item.kana : item.katakana;
                 return (
                   <button
                     key={item.romaji + item.kana}
                     type="button"
+                    title={item.mnemonic || undefined}
                     onClick={() => onSpeak(item.kana, "JLPT")}
                     className="bg-zinc-950 border border-zinc-800 hover:border-emerald-500/60 rounded-xl py-2 px-1 text-center transition group"
                   >
@@ -249,14 +339,14 @@ export default function FoundationModule({
           </div>
         </section>
 
-        {/* Section 2: N5 Core Kanji Bank */}
+        {/* Section 2: N5–N3 Kanji Bank (32 Core + 127 Extended) */}
         <section className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="font-bold text-base">
                 {isEn
-                  ? `JLPT N5 Core Kanji Bank (${filteredKanji.length} Characters)`
-                  : `Bank Kanji Inti JLPT N5 (${filteredKanji.length} Karakter)`}
+                  ? "JLPT Kanji Bank (N5 Core + N5–N3 Extended)"
+                  : "Bank Kanji JLPT (N5 Inti + Lanjutan N5–N3)"}
               </h3>
               <p className="text-xs text-zinc-400">
                 {isEn
@@ -265,78 +355,313 @@ export default function FoundationModule({
               </p>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {KANJI_CATEGORIES.map((cat) => (
-                <button
-                  key={cat.key}
-                  type="button"
-                  onClick={() => setKanjiCategory(cat.key)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition ${
-                    kanjiCategory === cat.key
-                      ? `${accentBg} text-zinc-950 font-semibold`
-                      : "bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-zinc-200"
-                  }`}
-                >
-                  {isEn ? cat.en : cat.id}
-                </button>
-              ))}
+              {(
+                [
+                  { id: "N5-core", tier: "N5", label: isEn ? "N5 Core (32)" : "N5 Inti (32)" },
+                  { id: "N5-ext", tier: "N5", label: isEn ? "N5 Extended (64)" : "N5 Lanjutan (64)" },
+                  { id: "N4", tier: "N4", label: "N4 (35)" },
+                  { id: "N3", tier: "N3", label: "N3 (28)" },
+                ] as const
+              ).map((tab) => {
+                const locked = isJlptLevelLocked(tab.tier, unlockedJlptTiers);
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    disabled={locked}
+                    onClick={() => setKanjiLevelTab(tab.id)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-mono flex items-center gap-1 transition ${
+                      locked
+                        ? "bg-zinc-950 border border-zinc-800/60 text-zinc-600 cursor-not-allowed"
+                        : kanjiLevelTab === tab.id
+                        ? `${accentBg} text-zinc-950 font-bold`
+                        : "bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    {locked && <Lock className="w-3 h-3" />}
+                    {tab.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {filteredKanji.map((item) => {
-              const inDeck = existingCharacters.has(item.kanji);
+          {kanjiLevelTab === "N5-core" ? (
+            <>
+              <div className="flex flex-wrap gap-1.5">
+                {KANJI_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.key}
+                    type="button"
+                    onClick={() => setKanjiCategory(cat.key)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-medium transition ${
+                      kanjiCategory === cat.key
+                        ? "bg-zinc-200 text-zinc-950 font-semibold"
+                        : "bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    {isEn ? cat.en : cat.id}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {filteredKanji.map((item) => {
+                  const inDeck = existingCharacters.has(item.kanji);
+                  return (
+                    <div
+                      key={item.kanji}
+                      className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 flex flex-col justify-between gap-3"
+                    >
+                      <div>
+                        <div className="flex items-start justify-between">
+                          <span className="text-3xl font-bold">{item.kanji}</span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => onSpeak(item.kanji, "JLPT")}
+                              className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300"
+                              title={isEn ? "Play audio" : "Putar audio"}
+                            >
+                              <Volume2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={inDeck}
+                              onClick={() =>
+                                onImportToSrs({
+                                  program: "JLPT",
+                                  level: "N5",
+                                  character: item.kanji,
+                                  reading: `On: ${item.onyomi} | Kun: ${item.kunyomi}`,
+                                  meaning: item.meaning,
+                                  example: item.example,
+                                })
+                              }
+                              className={`px-2 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 ${
+                                inDeck
+                                  ? "bg-emerald-950/60 text-emerald-400 border border-emerald-800/50"
+                                  : "bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
+                              }`}
+                            >
+                              {inDeck ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+                              {inDeck ? (isEn ? "In SRS" : "Di SRS") : "SRS"}
+                            </button>
+                          </div>
+                        </div>
+                        <p className="text-sm font-semibold text-zinc-100 mt-2">{item.meaning}</p>
+                        <p className="text-[11px] font-mono text-amber-400 mt-1">On: {item.onyomi}</p>
+                        <p className="text-[11px] font-mono text-emerald-400">Kun: {item.kunyomi}</p>
+                      </div>
+                      <p className="text-[11px] text-zinc-400 border-t border-zinc-800/80 pt-2">
+                        {item.example}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {filteredExtendedKanji.map((item) => {
+                const inDeck = existingCharacters.has(item.kanji);
+                const meaning = isEn ? item.meaningEn : item.meaningId;
+                return (
+                  <div
+                    key={item.kanji}
+                    className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 flex flex-col justify-between gap-2.5"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between">
+                        <div>
+                          <span className="text-3xl font-bold">{item.kanji}</span>
+                          <span className="ml-2 text-[10px] font-mono text-zinc-500">
+                            {item.strokes} {isEn ? "strokes" : "goresan"}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onSpeak(item.kanji, "JLPT")}
+                            className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300"
+                          >
+                            <Volume2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={inDeck}
+                            onClick={() =>
+                              onImportToSrs({
+                                program: "JLPT",
+                                level: item.jlpt,
+                                character: item.kanji,
+                                reading: `On: ${item.onyomi} | Kun: ${item.kunyomi}`,
+                                meaning,
+                                example: "-",
+                              })
+                            }
+                            className={`px-2 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 ${
+                              inDeck
+                                ? "bg-emerald-950/60 text-emerald-400 border border-emerald-800/50"
+                                : "bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
+                            }`}
+                          >
+                            {inDeck ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+                            {inDeck ? (isEn ? "In SRS" : "Di SRS") : "SRS"}
+                          </button>
+                        </div>
+                      </div>
+                      <p className="text-sm font-semibold text-zinc-100 mt-2">{meaning}</p>
+                      <p className="text-[11px] font-mono text-amber-400 mt-1">On: {item.onyomi}</p>
+                      <p className="text-[11px] font-mono text-emerald-400">Kun: {item.kunyomi}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Section 3: Searchable JLPT Vocabulary Bank (661 Entries, Gated by Unlocked Tier) */}
+        <section className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-bold text-base">
+                {isEn
+                  ? `JLPT Vocabulary Bank (${filteredExtendedVocab.length} unlocked / ${VOCAB_EXTENDED_BANK.length} total)`
+                  : `Bank Kosakata JLPT (${filteredExtendedVocab.length} terbuka / ${VOCAB_EXTENDED_BANK.length} total)`}
+              </h3>
+              <p className="text-xs text-zinc-400">
+                {isEn
+                  ? "Search by Kanji, Hiragana, Romaji, or meaning and send directly to SRS"
+                  : "Cari berdasarkan Kanji, Hiragana, Romaji, atau arti lalu kirim langsung ke SRS"}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(["ALL", "N5", "N4", "N3", "N2", "N1"] as const).map((lvl) => {
+                const locked = lvl !== "ALL" && isJlptLevelLocked(lvl, unlockedJlptTiers);
+                return (
+                  <button
+                    key={lvl}
+                    type="button"
+                    disabled={locked}
+                    onClick={() => {
+                      setVocabLevel(lvl);
+                      setVocabPage(0);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-mono flex items-center gap-1 transition ${
+                      locked
+                        ? "bg-zinc-950 border border-zinc-800/60 text-zinc-600 cursor-not-allowed"
+                        : vocabLevel === lvl
+                        ? `${accentBg} text-zinc-950 font-bold`
+                        : "bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    {locked && <Lock className="w-3 h-3" />}
+                    {lvl === "ALL" ? (isEn ? "All" : "Semua") : lvl}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="relative">
+            <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              value={vocabQuery}
+              onChange={(e) => {
+                setVocabQuery(e.target.value);
+                setVocabPage(0);
+              }}
+              placeholder={
+                isEn ? "Search word, reading, romaji, or meaning..." : "Cari kata, cara baca, romaji, atau arti..."
+              }
+              className="w-full bg-zinc-950 border border-zinc-800 rounded-xl pl-9 pr-3 py-2 text-xs text-zinc-100 focus:outline-none focus:border-zinc-500"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {pagedVocab.map((v) => {
+              const inDeck = existingCharacters.has(v.word);
+              const meaning = isEn ? v.meaningEn : v.meaningId;
               return (
                 <div
-                  key={item.kanji}
-                  className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 flex flex-col justify-between gap-3"
+                  key={`${v.jlpt}-${v.word}-${v.romaji}`}
+                  className="bg-zinc-950 border border-zinc-800 rounded-xl p-3.5 flex items-start justify-between gap-2"
                 >
-                  <div>
-                    <div className="flex items-start justify-between">
-                      <span className="text-3xl font-bold">{item.kanji}</span>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onSpeak(item.kanji, "JLPT")}
-                          className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300"
-                          title={isEn ? "Play audio" : "Putar audio"}
-                        >
-                          <Volume2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={inDeck}
-                          onClick={() =>
-                            onImportToSrs({
-                              program: "JLPT",
-                              level: "N5",
-                              character: item.kanji,
-                              reading: `On: ${item.onyomi} | Kun: ${item.kunyomi}`,
-                              meaning: item.meaning,
-                              example: item.example,
-                            })
-                          }
-                          className={`px-2 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 ${
-                            inDeck
-                              ? "bg-emerald-950/60 text-emerald-400 border border-emerald-800/50"
-                              : "bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
-                          }`}
-                        >
-                          {inDeck ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
-                          {inDeck ? (isEn ? "In SRS" : "Di SRS") : "SRS"}
-                        </button>
-                      </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-base font-bold text-zinc-100 truncate">{v.word}</span>
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400">
+                        {v.jlpt}
+                      </span>
                     </div>
-                    <p className="text-sm font-semibold text-zinc-100 mt-2">{item.meaning}</p>
-                    <p className="text-[11px] font-mono text-amber-400 mt-1">On: {item.onyomi}</p>
-                    <p className="text-[11px] font-mono text-emerald-400">Kun: {item.kunyomi}</p>
+                    <p className="text-xs font-mono text-emerald-400 truncate">
+                      {v.reading} ({v.romaji})
+                    </p>
+                    <p className="text-xs text-zinc-300 mt-1 line-clamp-2">{meaning}</p>
                   </div>
-                  <p className="text-[11px] text-zinc-400 border-t border-zinc-800/80 pt-2">
-                    {item.example}
-                  </p>
+                  <div className="flex flex-col items-end gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onSpeak(v.reading || v.word, "JLPT")}
+                      className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300"
+                      title={isEn ? "Play audio" : "Putar audio"}
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={inDeck}
+                      onClick={() =>
+                        onImportToSrs({
+                          program: "JLPT",
+                          level: v.jlpt,
+                          character: v.word,
+                          reading: `${v.reading} (${v.romaji})`,
+                          meaning,
+                          example: "-",
+                        })
+                      }
+                      className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold flex items-center gap-1 ${
+                        inDeck
+                          ? "bg-emerald-950/60 text-emerald-400 border border-emerald-800/50"
+                          : "bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
+                      }`}
+                    >
+                      {inDeck ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+                      {inDeck ? "SRS" : "+SRS"}
+                    </button>
+                  </div>
                 </div>
               );
             })}
           </div>
+
+          {totalVocabPages > 1 && (
+            <div className="flex items-center justify-between pt-2 border-t border-zinc-800 text-xs font-mono text-zinc-400">
+              <button
+                type="button"
+                disabled={vocabPage === 0}
+                onClick={() => setVocabPage((p) => Math.max(0, p - 1))}
+                className="px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 disabled:opacity-40"
+              >
+                ← {isEn ? "Prev" : "Seb."}
+              </button>
+              <span>
+                {vocabPage + 1} / {totalVocabPages}
+              </span>
+              <button
+                type="button"
+                disabled={vocabPage + 1 >= totalVocabPages}
+                onClick={() => setVocabPage((p) => Math.min(totalVocabPages - 1, p + 1))}
+                className="px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 disabled:opacity-40"
+              >
+                {isEn ? "Next" : "Berikut."} →
+              </button>
+            </div>
+          )}
         </section>
       </div>
     );

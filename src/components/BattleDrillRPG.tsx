@@ -2,12 +2,13 @@ import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { Swords, Heart, Flame, RotateCcw, Volume2, ShieldAlert, Trophy } from "lucide-react";
 import { BATTLE_DRILL_POOL, BattleQuestion, ProgramType } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
+import { isJlptLevelLocked, type JlptTier } from "../utils/progression";
 import { playPentatonicSuccess, playSoftError } from "../utils/sound";
 import { loadBattleStats, saveBattleStats, type BattleStats, type MistakeEntry } from "../utils/storage";
 
 interface BattleDrillRPGProps {
   program: ProgramType;
-  n5Graduated?: boolean;
+  unlockedJlptTiers?: JlptTier[];
   soundEnabled?: boolean;
   accentBg: string;
   accentBorder: string;
@@ -17,14 +18,33 @@ interface BattleDrillRPGProps {
   onSpeak: (text: string, prog: ProgramType) => void;
 }
 
-function pickRandomQuestion(pool: BattleQuestion[], excludeId?: string): BattleQuestion {
-  const candidates = pool.length > 1 && excludeId ? pool.filter((q) => q.id !== excludeId) : pool;
-  return candidates[Math.floor(Math.random() * candidates.length)];
+function pickWeightedQuestion(
+  pool: BattleQuestion[],
+  recentIds: string[],
+  wrongWeights: Record<string, number>,
+  excludeId?: string
+): BattleQuestion {
+  const fresh = pool.filter((q) => q.id !== excludeId && !recentIds.includes(q.id));
+  const candidates =
+    fresh.length > 0
+      ? fresh
+      : pool.length > 1 && excludeId
+      ? pool.filter((q) => q.id !== excludeId)
+      : pool;
+
+  const weights = candidates.map((q) => 1 + (wrongWeights[q.id] ?? 0) * 2);
+  const totalWeight = weights.reduce((acc, w) => acc + w, 0);
+  let r = Math.random() * totalWeight;
+  for (let i = 0; i < candidates.length; i += 1) {
+    r -= weights[i];
+    if (r <= 0) return candidates[i];
+  }
+  return candidates[candidates.length - 1];
 }
 
 export default function BattleDrillRPG({
   program,
-  n5Graduated = true,
+  unlockedJlptTiers = ["N5", "N4", "N3", "N2", "N1"],
   soundEnabled = true,
   accentBg,
   accentBorder,
@@ -36,12 +56,26 @@ export default function BattleDrillRPG({
   const { t, lang } = useI18n();
   const pool = useMemo(() => {
     const progPool = BATTLE_DRILL_POOL.filter((q) => q.program === program);
-    if (program === "JLPT" && !n5Graduated) {
-      const n5Only = progPool.filter((q) => q.level === "N5");
-      if (n5Only.length > 0) return n5Only;
-    }
-    return progPool;
-  }, [program, n5Graduated]);
+    if (program !== "JLPT") return progPool;
+    const unlockedPool = progPool.filter((q) => !isJlptLevelLocked(q.level, unlockedJlptTiers));
+    return unlockedPool.length > 0 ? unlockedPool : progPool;
+  }, [program, unlockedJlptTiers]);
+
+  const recentIdsRef = useRef<string[]>([]);
+  const wrongWeightsRef = useRef<Record<string, number>>({});
+  const pickNextQuestion = useCallback(
+    (excludeId?: string) => {
+      const nextQ = pickWeightedQuestion(
+        pool,
+        recentIdsRef.current,
+        wrongWeightsRef.current,
+        excludeId
+      );
+      recentIdsRef.current = [...recentIdsRef.current.slice(-7), nextQ.id];
+      return nextQ;
+    },
+    [pool]
+  );
 
   const [playerHp, setPlayerHp] = useState<number>(100);
   const [bossHp, setBossHp] = useState<number>(100);
@@ -49,7 +83,7 @@ export default function BattleDrillRPG({
   const [wave, setWave] = useState<number>(1);
   const [score, setScore] = useState<number>(0);
   const [records, setRecords] = useState<BattleStats>(() => loadBattleStats());
-  const [question, setQuestion] = useState<BattleQuestion>(() => pickRandomQuestion(pool));
+  const [question, setQuestion] = useState<BattleQuestion>(() => pool[0]);
   const [hitState, setHitState] = useState<"idle" | "boss" | "player">("idle");
   const [hasActed, setHasActed] = useState<boolean>(false);
   const [battleLog, setBattleLog] = useState<string>(() => t("battleInitLog"));
@@ -70,7 +104,7 @@ export default function BattleDrillRPG({
   }, []);
 
   // Sync question when program switches
-  const activeQuestion = question.program === program ? question : pickRandomQuestion(pool);
+  const activeQuestion = question.program === program ? question : pool[0];
   const activeOptions = lang === "en" ? activeQuestion.optionsEn : activeQuestion.options;
   const activeAnswer = lang === "en" ? activeQuestion.answerEn : activeQuestion.answer;
 
@@ -106,10 +140,10 @@ export default function BattleDrillRPG({
         setScore(0);
       }
       setHasActed(false);
-      setQuestion(pickRandomQuestion(pool, activeQuestion.id));
+      setQuestion(pickNextQuestion(activeQuestion.id));
       setBattleLog(nextWave ? t("battleNextWaveLog") : t("battleNewGameLog"));
     },
-    [pool, activeQuestion.id, score, t, updateRecords]
+    [pickNextQuestion, activeQuestion.id, score, t, updateRecords]
   );
 
   const handleAnswer = useCallback(
@@ -122,6 +156,12 @@ export default function BattleDrillRPG({
 
       if (option === activeAnswer) {
         if (soundEnabled) playPentatonicSuccess();
+        if (wrongWeightsRef.current[activeQuestion.id]) {
+          wrongWeightsRef.current[activeQuestion.id] = Math.max(
+            0,
+            wrongWeightsRef.current[activeQuestion.id] - 1
+          );
+        }
         const nextCombo = combo + 1;
         const dmg = 25 + Math.min(nextCombo * 5, 25);
         const nextBossHp = Math.max(0, bossHp - dmg);
@@ -150,10 +190,12 @@ export default function BattleDrillRPG({
               ? `DIRECT HIT! -${dmg} HP (Combo ${nextCombo}x). +15 XP!`
               : `SERANGAN MASUK! -${dmg} HP (Combo ${nextCombo}x). +15 XP!`
           );
-          setQuestion(pickRandomQuestion(pool, activeQuestion.id));
+          setQuestion(pickNextQuestion(activeQuestion.id));
         }
       } else {
         if (soundEnabled) playSoftError();
+        wrongWeightsRef.current[activeQuestion.id] =
+          (wrongWeightsRef.current[activeQuestion.id] ?? 0) + 1;
         const nextPlayerHp = Math.max(0, playerHp - 20);
         setCombo(0);
         setPlayerHp(nextPlayerHp);
@@ -192,7 +234,7 @@ export default function BattleDrillRPG({
               ? `MISS! Correct answer: "${activeAnswer}". You took -20 HP.`
               : `SALAH! Jawaban benar: "${activeAnswer}". Kamu terkena -20 HP.`
           );
-          setQuestion(pickRandomQuestion(pool, activeQuestion.id));
+          setQuestion(pickNextQuestion(activeQuestion.id));
         }
       }
     },
@@ -206,7 +248,7 @@ export default function BattleDrillRPG({
       score,
       wave,
       playerHp,
-      pool,
+      pickNextQuestion,
       lang,
       onAwardXp,
       onRecordMistakes,

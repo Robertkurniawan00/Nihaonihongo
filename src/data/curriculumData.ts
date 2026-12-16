@@ -39,6 +39,8 @@ export interface MockQuestion {
   id: string;
   program: ProgramType;
   level: string;
+  section?: string;
+  speakText?: string;
   q: string;
   qEn: string;
   options: string[];

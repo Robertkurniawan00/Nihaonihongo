@@ -64,6 +64,7 @@ import {
 } from "./utils/storage";
 import {
   evaluateJlptN5Graduation,
+  getUnlockedJlptTiers,
   isJlptMonthLocked,
 } from "./utils/progression";
 import { I18nProvider } from "./i18n/I18nContext";
@@ -455,12 +456,16 @@ export default function App() {
     [completedModuleIds, cards, passedExams]
   );
   const n5Graduated = n5Status.graduated;
+  const unlockedJlptTiers = useMemo(
+    () => getUnlockedJlptTiers(n5Graduated, passedExams),
+    [n5Graduated, passedExams]
+  );
 
   useEffect(() => {
-    if (isJlptMonthLocked(month, program, n5Graduated)) {
+    if (isJlptMonthLocked(month, program, unlockedJlptTiers)) {
       setMonth(1);
     }
-  }, [month, program, n5Graduated]);
+  }, [month, program, unlockedJlptTiers]);
 
   useEffect(() => {
     if (n5Graduated && !completedModuleIds.includes("milestone-n5-grad")) {
@@ -477,10 +482,10 @@ export default function App() {
 
   const handleChangeMonth = useCallback(
     (nextMonth: number) => {
-      if (isJlptMonthLocked(nextMonth, program, n5Graduated)) return;
+      if (isJlptMonthLocked(nextMonth, program, unlockedJlptTiers)) return;
       setMonth(nextMonth);
     },
-    [program, n5Graduated]
+    [program, unlockedJlptTiers]
   );
 
   const recommendedLevel = useMemo(
@@ -1135,6 +1140,7 @@ export default function App() {
             xp={xp}
             rankInfo={rankInfo}
             n5Status={n5Status}
+            unlockedJlptTiers={unlockedJlptTiers}
             mascotMood={mascotMood}
             equippedItems={pointsState.equippedItems}
             points={pointsState.points}
@@ -1191,6 +1197,7 @@ export default function App() {
               program={program}
               recommendedLevel={recommendedLevel}
               n5Graduated={n5Graduated}
+              unlockedJlptTiers={unlockedJlptTiers}
               cards={cards}
               completedModuleIds={completedModuleIds}
               accentBg={accentBg}
@@ -1209,7 +1216,7 @@ export default function App() {
               key={`srs-${program}`}
               program={program}
               recommendedLevel={recommendedLevel}
-              n5Graduated={n5Graduated}
+              unlockedJlptTiers={unlockedJlptTiers}
               cards={cards}
               accentBg={accentBg}
               accentBorder={accentBorder}
@@ -1245,12 +1252,14 @@ export default function App() {
               program={program}
               recommendedLevel={recommendedLevel}
               n5Graduated={n5Graduated}
+              unlockedJlptTiers={unlockedJlptTiers}
               soundEnabled={timerSoundEnabled}
               accentBg={accentBg}
               accentBorder={accentBorder}
               onAwardXp={awardXp}
               onPassLevel={(lvl, pct) => handlePassExamLevel(program, lvl, pct)}
               onRecordMistakes={handleRecordMistakes}
+              onSpeak={(txt, prog) => speakText(txt, prog)}
             />
           )}
 
@@ -1258,7 +1267,7 @@ export default function App() {
             <BattleDrillRPG
               key={`battle-${program}`}
               program={program}
-              n5Graduated={n5Graduated}
+              unlockedJlptTiers={unlockedJlptTiers}
               soundEnabled={timerSoundEnabled}
               accentBg={accentBg}
               accentBorder={accentBorder}
