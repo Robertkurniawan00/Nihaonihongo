@@ -47,19 +47,69 @@ export const HSK_TIER_ORDER: HskTier[] = ["HSK1", "HSK2", "HSK3", "HSK4", "HSK5"
 /**
  * Evaluates whether the learner has mastered HSK 1 basics cleanly before opening HSK 2+.
  */
+export function evaluateHsk1GraduationStatus(params: {
+  completedModuleIds: string[];
+  cards: Flashcard[];
+  passedExams: Record<string, number>;
+}): JlptN5GraduationStatus {
+  const doneSet = new Set(params.completedModuleIds);
+  const coreDone = REQUIRED_HSK1_CORE_MODULES.filter((id) => doneSet.has(id)).length;
+  const corePassed = coreDone >= REQUIRED_HSK1_CORE_MODULES.length;
+
+  const srsMature = params.cards.filter(
+    (c) => c.program === "HSK" && c.level === "HSK1" && c.intervalDays >= 6
+  ).length;
+  const srsPassed = srsMature >= HSK1_MIN_SRS_MATURE_CARDS;
+
+  const bestHsk1Exam = params.passedExams["HSK:HSK1"] ?? 0;
+  const examPassed = bestHsk1Exam >= HSK_MOCK_PASS_PCT;
+
+  const checks: N5CheckItem[] = [
+    {
+      id: "core",
+      passed: corePassed,
+      current: coreDone,
+      target: REQUIRED_HSK1_CORE_MODULES.length,
+      labelId: "Lulus 4 materi inti HSK 1 (Tata Bahasa, Bacaan, Kalimat, Tutor)",
+      labelEn: "Pass 4 core HSK 1 lessons (Grammar, Reading, Sentences, Tutor)",
+      targetTab: doneSet.has("vt-hsk-shi-hen") ? "modules" : "teacher",
+    },
+    {
+      id: "srs",
+      passed: srsPassed,
+      current: Math.min(HSK1_MIN_SRS_MATURE_CARDS, srsMature),
+      target: HSK1_MIN_SRS_MATURE_CARDS,
+      labelId: "Review sukses min. 2 Kartu Kata HSK 1 hingga interval ≥ 6 hari",
+      labelEn: "Successfully review min. 2 HSK 1 Flashcards to ≥ 6-day interval",
+      targetTab: "srs",
+    },
+    {
+      id: "exam",
+      passed: examPassed,
+      current: examPassed ? HSK_MOCK_PASS_PCT : bestHsk1Exam,
+      target: HSK_MOCK_PASS_PCT,
+      labelId: `Lulus Ujian Simulasi filter HSK1 dengan skor ≥ ${HSK_MOCK_PASS_PCT}%`,
+      labelEn: `Pass HSK1-filtered Practice Exam with score ≥ ${HSK_MOCK_PASS_PCT}%`,
+      targetTab: "mocktest",
+    },
+  ];
+
+  const doneCount = checks.filter((c) => c.passed).length;
+  return {
+    graduated: doneCount === checks.length,
+    doneCount,
+    totalCount: checks.length,
+    progressPct: Math.round((doneCount / checks.length) * 100),
+    checks,
+  };
+}
+
 export function evaluateHsk1Graduation(params: {
   completedModuleIds: string[];
   cards: Flashcard[];
   passedExams: Record<string, number>;
 }): boolean {
-  const doneSet = new Set(params.completedModuleIds);
-  const coreOk = REQUIRED_HSK1_CORE_MODULES.every((id) => doneSet.has(id));
-  const srsOk =
-    params.cards.filter(
-      (c) => c.program === "HSK" && c.level === "HSK1" && c.intervalDays >= 6
-    ).length >= HSK1_MIN_SRS_MATURE_CARDS;
-  const examOk = (params.passedExams["HSK:HSK1"] ?? 0) >= HSK_MOCK_PASS_PCT;
-  return coreOk && srsOk && examOk;
+  return evaluateHsk1GraduationStatus(params).graduated;
 }
 
 export function getUnlockedHskTiers(

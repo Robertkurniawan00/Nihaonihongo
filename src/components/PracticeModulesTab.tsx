@@ -116,9 +116,17 @@ export default function PracticeModulesTab({
 
   useEffect(() => {
     let cancelled = false;
-    import("../data/expandedExamBank")
-      .then((m) => {
-        if (!cancelled) setExtraGrammar(m.EXPANDED_GRAMMAR_MODULES);
+    Promise.all([
+      import("../data/expandedExamBank"),
+      import("../data/hskExtendedData"),
+    ])
+      .then(([jlptMod, hskMod]) => {
+        if (!cancelled) {
+          setExtraGrammar([
+            ...jlptMod.EXPANDED_GRAMMAR_MODULES,
+            ...hskMod.HSK_GRAMMAR_MODULES,
+          ]);
+        }
       })
       .catch(() => {});
     return () => {

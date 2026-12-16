@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import React from "react";
+import { renderToString } from "react-dom/server";
+import { createServer } from "vite";
 import { addDaysISO, calculateSm2 } from "../src/utils/sm2.ts";
 import {
   HSK1_CORE_WORDS,
@@ -17,6 +20,8 @@ import {
 } from "../src/data/extendedKanaData.ts";
 import {
   HANZI_RADICAL_PUZZLES,
+  HSK_EXTRA_MOCK_QUESTIONS,
+  HSK_GRAMMAR_MODULES,
   HSK_VOCAB_BANK,
 } from "../src/data/hskExtendedData.ts";
 import {
@@ -44,6 +49,7 @@ import {
 } from "../src/utils/pronunciation.ts";
 import { computeGlyphOverlapScore } from "../src/utils/writingEval.ts";
 import {
+  evaluateHsk1GraduationStatus,
   evaluateJlptN5Graduation,
   getUnlockedHskTiers,
   getUnlockedJlptTiers,
@@ -52,6 +58,7 @@ import {
   isJlptLevelLocked,
   isJlptMonthLocked,
   isProgramLevelLocked,
+  REQUIRED_HSK1_CORE_MODULES,
   REQUIRED_N5_CORE_MODULES,
 } from "../src/utils/progression.ts";
 import {
@@ -781,5 +788,111 @@ test("HSK extended vocab bank, Hanzi radical puzzles, HSK 1->6 progression, and 
   for (const g of EXPANDED_GRAMMAR_MODULES) {
     assert.ok(g.meaningEn && g.meaningEn !== g.meaning, `Missing meaningEn: ${g.id}`);
     assert.ok(g.drillQuestionEn && g.drillOptionsEn?.length === g.drillOptions.length, `Missing EN drill: ${g.id}`);
+  }
+
+  // HSK expanded grammar (24) & HSK6 extra mocks (10)
+  assert.equal(HSK_GRAMMAR_MODULES.length, 24);
+  const allGramIds = new Set([...ALL_GRAMMAR_MODULES, ...HSK_GRAMMAR_MODULES].map((g) => g.id));
+  assert.equal(allGramIds.size, ALL_GRAMMAR_MODULES.length + HSK_GRAMMAR_MODULES.length);
+  for (const hg of HSK_GRAMMAR_MODULES) {
+    assert.equal(hg.program, "HSK");
+    assert.ok(hg.meaningEn && hg.drillQuestionEn && hg.drillOptionsEn?.length === hg.drillOptions.length);
+    assert.ok(hg.drillAnswer >= 0 && hg.drillAnswer < hg.drillOptions.length);
+  }
+
+  assert.equal(HSK_EXTRA_MOCK_QUESTIONS.length, 10);
+  const combinedMockIds = new Set([...ALL_MOCK_QUESTIONS, ...HSK_EXTRA_MOCK_QUESTIONS].map((q) => q.id));
+  assert.equal(combinedMockIds.size, ALL_MOCK_QUESTIONS.length + HSK_EXTRA_MOCK_QUESTIONS.length);
+  for (const hq of HSK_EXTRA_MOCK_QUESTIONS) {
+    assert.equal(hq.program, "HSK");
+    assert.equal(hq.level, "HSK6");
+    assert.ok(hq.correct >= 0 && hq.correct < hq.options.length);
+  }
+
+  // Full tier coverage across Readings & Sentence Scrambles
+  for (const lvl of ["N5", "N4", "N3", "N2", "N1", "HSK1", "HSK2", "HSK3", "HSK4", "HSK5", "HSK6"]) {
+    assert.ok(READING_PASSAGES.some((r) => r.level === lvl), `Missing reading passage for ${lvl}`);
+    assert.ok(SENTENCE_SCRAMBLE_ITEMS.some((s) => s.level === lvl), `Missing sentence scramble for ${lvl}`);
+  }
+
+  // Structured HSK1 graduation checklist status
+  const starterCards = createInitialFlashcards("2026-12-16");
+  const hskPending = evaluateHsk1GraduationStatus({
+    completedModuleIds: [],
+    cards: starterCards,
+    passedExams: {},
+  });
+  assert.equal(hskPending.graduated, false);
+  assert.equal(hskPending.totalCount, 3);
+
+  const matureHskCards = starterCards.map((c) =>
+    c.program === "HSK" && c.level === "HSK1" ? { ...c, intervalDays: 6 } : c
+  );
+  const hskReady = evaluateHsk1GraduationStatus({
+    completedModuleIds: [...REQUIRED_HSK1_CORE_MODULES],
+    cards: matureHskCards,
+    passedExams: { "HSK:HSK1": 80 },
+  });
+  assert.equal(hskReady.graduated, true);
+  assert.equal(hskReady.progressPct, 100);
+});
+
+test("Vite SSR render smoke test renders App cleanly without runtime throw", async () => {
+  const srv = await createServer({
+    server: { middlewareMode: true },
+    appType: "custom",
+    logLevel: "silent",
+  });
+  try {
+    const { default: App } = await srv.ssrLoadModule("/src/App.tsx");
+    const { I18nProvider } = await srv.ssrLoadModule("/src/i18n/I18nContext.tsx");
+    const { default: MockTestTab } = await srv.ssrLoadModule("/src/components/MockTestTab.tsx");
+    const { default: PracticeModulesTab } = await srv.ssrLoadModule("/src/components/PracticeModulesTab.tsx");
+
+    const appHtml = renderToString(React.createElement(App)).replace(/<!--.*?-->/g, "");
+    assert.ok(appHtml.includes("NIHAONIHONGO"), "App title did not render");
+    assert.ok(appHtml.includes("JLPT") && appHtml.includes("HSK"), "Program toggle did not render");
+
+    const mockHtml = renderToString(
+      React.createElement(
+        I18nProvider,
+        { lang: "en", onChangeLang: () => {} },
+        React.createElement(MockTestTab, {
+          program: "HSK",
+          n5Graduated: true,
+          unlockedJlptTiers: ["N5"],
+          unlockedHskTiers: ["HSK1"],
+          accentBg: "bg-amber-500",
+          accentBorder: "border-amber-500/40",
+          onAwardXp: () => {},
+        })
+      )
+    ).replace(/<!--.*?-->/g, "");
+    assert.ok(mockHtml.includes("HSK1"), "MockTestTab HSK filter failed to render");
+
+    const modulesHtml = renderToString(
+      React.createElement(
+        I18nProvider,
+        { lang: "id", onChangeLang: () => {} },
+        React.createElement(PracticeModulesTab, {
+          program: "JLPT",
+          n5Graduated: false,
+          unlockedJlptTiers: ["N5"],
+          unlockedHskTiers: ["HSK1"],
+          cards: createInitialFlashcards("2026-12-16"),
+          completedModuleIds: [],
+          accentBg: "bg-emerald-500",
+          accentBorder: "border-emerald-500/40",
+          accentText: "text-emerald-400",
+          onCompleteModule: () => {},
+          onImportToSrs: () => {},
+          onSpeak: () => {},
+          onAwardXp: () => {},
+        })
+      )
+    ).replace(/<!--.*?-->/g, "");
+    assert.ok(modulesHtml.includes("Percakapan"), "PracticeModulesTab subtabs failed to render");
+  } finally {
+    await srv.close();
   }
 });

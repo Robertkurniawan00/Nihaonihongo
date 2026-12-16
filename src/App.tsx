@@ -63,7 +63,7 @@ import {
   PointsState,
 } from "./utils/storage";
 import {
-  evaluateHsk1Graduation,
+  evaluateHsk1GraduationStatus,
   evaluateJlptN5Graduation,
   getUnlockedHskTiers,
   getUnlockedJlptTiers,
@@ -463,10 +463,11 @@ export default function App() {
     () => getUnlockedJlptTiers(n5Graduated, passedExams),
     [n5Graduated, passedExams]
   );
-  const hsk1Graduated = useMemo(
-    () => evaluateHsk1Graduation({ completedModuleIds, cards, passedExams }),
+  const hsk1Status = useMemo(
+    () => evaluateHsk1GraduationStatus({ completedModuleIds, cards, passedExams }),
     [completedModuleIds, cards, passedExams]
   );
+  const hsk1Graduated = hsk1Status.graduated;
   const unlockedHskTiers = useMemo(
     () => getUnlockedHskTiers(hsk1Graduated, passedExams),
     [hsk1Graduated, passedExams]
@@ -1159,6 +1160,7 @@ export default function App() {
             xp={xp}
             rankInfo={rankInfo}
             n5Status={n5Status}
+            hsk1Status={hsk1Status}
             unlockedJlptTiers={unlockedJlptTiers}
             unlockedHskTiers={unlockedHskTiers}
             mascotMood={mascotMood}

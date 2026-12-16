@@ -4,42 +4,47 @@
 
 # NihaoNihongo
 
-Local-first study tracker and practice suite for Japanese (**JLPT N5–N1**, 5-month plan) and Mandarin Chinese (**HSK 1–6**, 6-month plan). Built with React, TypeScript, Tailwind CSS, Tauri (Rust + SQLite), and an optional Go audio microservice. Includes an **English (`en`)** and **Indonesian (`id`)** UI switcher and installable PWA manifest.
+Local-first study tracker and curriculum suite for Japanese (**JLPT N5–N1**, 5-month plan) and Mandarin Chinese (**HSK 1–6**, 6-month plan). Built with React, TypeScript, Tailwind CSS, Tauri 2 (Rust + SQLite), and an optional Go audio microservice. Includes an **English (`en`)** and **Indonesian (`id`)** UI switcher and an offline-capable PWA service worker.
 
-## What It Includes
+## Features
 
-- **Daily Schedule & Phase Tracker**: 5-block daily checklist (10h total), bilingual month-by-month target levels (`N5`–`N1` / `HSK1`–`HSK6`), 7-day bar chart, 14-day heatmap, streak counter, Deep Work timer with live tab countdown, and auto-saving notes.
-- **Spaced Repetition (SM-2)**: Flashcard drill (`Again` / `Hard` / `Good` / `Easy`) with `easeFactor` and `intervalDays` scheduling, Anki-compatible CSV/JSON import and export, two-way SQLite persistence in Tauri desktop mode, multi-tier TTS playback, and keyboard shortcuts (`Space`, `1–4`, `A`).
-- **Virtual Teacher & Rule Engines**:
-  - Live priority diagnostics computed from due SRS cards, remaining daily blocks, and recorded mistakes.
-  - Step-by-step guided lessons (`N5`–`N1` and `HSK 1–6`) with feedback per wrong option.
-  - Rule-based Japanese verb conjugator (Godan, Ichidan, Irregular, `行く`/`帰る` exceptions, plus custom verb input) and Mandarin tone sandhi analyzer (consecutive 3rd tones, `不 bù`, `一 yī`).
-  - Mistake Clinic aggregating wrong answers across textbook drills, grammar, sentence scramble, reading, mock tests, and Battle Drill RPG.
-- **Curriculum Modules**:
-  - **JLPT (9 textbook series)**: *Irodori*, *Marugoto*, *Minna no Nihongo*, *Genki*, *Quartet*, *Tobira*, *TRY!*, *Nihongo Sō-Matome*, *Shin Kanzen Master*.
-  - **HSK (3 textbook series)**: *HSK Standard Course*, *New Practical Chinese Reader (NPCR)*, *Boya Chinese*.
-  - Kana & 4-Tone foundation tables, grammar drills, token-scramble sentence builder, reading comprehension passages, HTML5 character writing canvas, and official exam links.
-- **Audio Shadowing, Minimal Pairs & Quizzes**: Microphone shadowing recorder, live speech similarity check (`SpeechRecognition`), Japanese Pitch Accent & Mandarin 4-Tone minimal pair trainer, optional Go audio/TTS cache service, level-filtered Mock Test with 10-minute exam timer and question shuffling, Battle Drill RPG with saved high scores, and full JSON backup/restore.
+- **Daily Schedule & Mastery Progression**:
+  - 5-block daily checklist (10h/day target), 7-day bar chart, 14-day study heatmap, streak tracker, focus timer with live tab countdown, and auto-saving study notes.
+  - Strict progressive tier unlocking: **JLPT (`N5 → N4 → N3 → N2 → N1`)** requires passing 4 N5 milestones (core modules, textbooks/tutor, SM-2 card reviews, and ≥80% N5 mock exam) before `N4`, then ≥75% on each level exam for subsequent tiers. **HSK (`HSK1 → HSK2 → ... → HSK6`)** enforces HSK 1 mastery + ≥75% per tier exam.
+- **Spaced Repetition (SM-2)**: Flashcard review (`Again` / `Hard` / `Good` / `Easy`) with SM-2 interval scheduling, deck search/filtering, Anki CSV import/export, JSON backup/restore, Tauri SQLite sync, TTS playback, and keyboard shortcuts (`Space`, `1–4`, `A`).
+- **Virtual Teacher & Linguistics Engines**:
+  - Priority study queue computed live from due flashcards, remaining daily checklist blocks, and recorded mistakes.
+  - Guided lessons (`N5–N1` and `HSK 1–6`) with diagnostic feedback per option.
+  - Rule-based Japanese verb conjugator (Godan, Ichidan, Irregular, `行く`/`帰る` exceptions) and Mandarin tone sandhi analyzer (consecutive 3rd tones, `不 bù`, `一 yī`).
+  - Mistake Clinic plus an interactive **Review Mistakes** quiz mode inside Battle Drill RPG that clears items after 2 consecutive correct answers.
+- **Structured Curriculum & Drills** (dynamically code-split by tier/module):
+  - **Foundations & Searchable Vocabulary**: `104` Kana (46 Gojuon, 25 Dakuten/Handakuten, 33 Yoon), `159` Kanji (`N5–N3`), `661` JLPT vocabulary entries (`N5–N1`), Mandarin 4-Tone trainer, and `140` HSK vocabulary entries (`HSK 1–6`) with 1-click `+SRS`.
+  - **13 Textbook Series (`28` units)**: *Irodori*, *Marugoto*, *Minna no Nihongo*, *Genki*, *Quartet*, *Tobira*, *TRY!*, *Nihongo Sō-Matome*, *Shin Kanzen Master*, *Basic Kanji Book Vol. 1 & 2* (JLPT), plus *HSK Standard Course*, *New Practical Chinese Reader (NPCR)*, and *Boya Chinese* (HSK).
+  - **Grammar, Sentences, Reading & Writing**: `108` grammar patterns (`78` JLPT + `30` HSK), `13` token-order sentence scrambles (`N5–N1` & `HSK1–6`), `28` radical assembly puzzles (`16` Kanji + `12` Hanzi), `11` reading comprehension passages (`N5–N1` & `HSK1–6`), HTML5 stroke canvas with glyph overlap scoring, and `5` multi-step situational roleplays.
+- **Audio Studio, Mock Exams & Fast Drills**:
+  - Multi-tier TTS (`splitSpeechChunks` at ≤165 chars for Go `/api/tts`, Web Audio `decodeAudioData` fallback, OS `SpeechSynthesis`, `0.65x`–`1.25x` playback speed, and alternating 2-speaker dialog reading), voice shadowing recorder, dictation matcher, and pitch/tone minimal pair drills.
+  - `198` bilingual mock exam questions (`124` JLPT across `Moji-Goi` / `Bunpou` / `Dokkai` / `Choukai` + `74` HSK across `HSK1–6`) with 10-minute timer, section filter, numbered question jump pills, and keyboard navigation (`1–4`, `↑/↓`, `P` for audio).
+  - Battle Drill RPG with anti-repeat weakness-weighted question selection and Review Mistakes mode.
 
 ## Repository Structure
 
 ```text
 .
 ├── .github/workflows/
-│   ├── ci.yml                 # Node tests/build, Go vet/tests, and Windows Tauri cargo check
+│   ├── ci.yml                 # TypeScript/Node tests & build, Go vet/tests, and Windows Tauri check
 │   └── release.yml            # Tag-triggered Windows desktop release build
 ├── audio_service/             # Optional Go HTTP shadowing & LRU-cached /api/tts service (:8080)
-├── public/                    # PWA manifest, service worker, favicons, and NihaoNihongo SVG emblem
+├── public/                    # PWA manifest, network-first offline service worker, SVG/PNG icons
 ├── src/
-│   ├── components/            # Tab views, ErrorBoundary, AppIcon, MascotBuddy, drill modules
-│   │   └── modules/           # Foundation, Textbook, Grammar, Scramble, Reading, Writing, Reference
-│   ├── data/                  # Bilingual curriculum, textbooks, guided lessons, minimal pairs, rewards
+│   ├── components/            # Tab views, ErrorBoundary, AppIcon, MascotBuddy, RPG drill
+│   │   └── modules/           # Foundation, Textbook, Grammar, Scramble/Radicals, Reading, Roleplay, Writing, Reference
+│   ├── data/                  # Curriculum banks (core, extended kana/kanji/vocab, HSK 1-6, roleplay, exams)
 │   ├── i18n/                  # Typed EN / ID dictionaries and React context
-│   ├── utils/                 # SM-2, linguistics rules, multi-tier pronunciation, WebAudio SFX, storage
+│   ├── utils/                 # SM-2, linguistics rules, multi-tier TTS, progression gates, WebAudio SFX, storage
 │   ├── App.tsx                # Application shell with React.lazy code splitting
-│   └── main.tsx               # React entry point with ErrorBoundary and PWA registration
+│   └── main.tsx               # Entry point with ErrorBoundary and PWA registration
 ├── src-tauri/                 # Tauri 2 desktop wrapper and SQLite persistence (Rust)
-├── tests/                     # Node.js unit test suite
+├── tests/                     # Node.js unit & Vite SSR component render smoke tests
 └── package.json
 ```
 
@@ -58,11 +63,12 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:1420`. User preferences, flashcards, daily progress, mistakes, and notes persist in `localStorage`, and can be exported/restored as JSON from the Analytics tab.
+Open `http://localhost:1420`. Preferences, flashcards, daily progress, exam passes, mistakes, and study notes persist in `localStorage` and can be exported/restored as JSON from the Analytics tab.
 
 ### Tests & Production Build
 
 ```bash
+npx tsc --noEmit --noUnusedLocals --noUnusedParameters
 npm test
 npm run build
 ```
@@ -74,15 +80,15 @@ Runs on `http://localhost:8080` and exposes `/health`, `/api/shadowing/{lang}/{l
 ```bash
 cd audio_service
 go vet ./...
-go test -v ./...
+go test -count=1 -v ./...
 go run main.go
 ```
 
-If the Go service is offline, audio playback falls back to the browser's Web Speech API.
+If the Go service is offline, audio playback falls back to Web Audio / browser Web Speech Synthesis.
 
 ### Desktop App (Optional)
 
-Requires Rust and Cargo installed via `rustup`:
+Requires Rust and Cargo via `rustup`:
 
 ```bash
 npm run tauri dev

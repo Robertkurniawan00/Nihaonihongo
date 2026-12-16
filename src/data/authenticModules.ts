@@ -578,6 +578,126 @@ export const READING_PASSAGES: ReadingPassageItem[] = [
       },
     ],
   },
+  {
+    id: "jlpt-read-n2",
+    program: "JLPT",
+    level: "N2",
+    title: "Kerja Jarak Jauh & Komunikasi Tim (テレワークと連携)",
+    passage:
+      "在宅勤務が普及したことで、通勤時間の削減や育児との両立など多くの利点が生まれた。一方で、雑談の機会が減り、若手社員が些細な疑問を相談しにくくなる課題も指摘されている。そのため、業務の進捗共有だけでなく、意識的に短いオンライン面談を設ける企業が増えている。",
+    readingAid:
+      "Zaitaku kinmu ga fukyuu shita koto de, tsuukin jikan no sakugen ya ikuji to no ryouritsu nado ooku no riten ga umareta. Ippou de, zatsudan no kikai ga heri, wakate shain ga sasai na gimon o soudan shinikuku naru kadai mo shiteki sarete iru. Sono tame, gyoumu no shinchoku kyouyuu dake de naku, ishikiteki ni mijikai onrain mendan o moukeru kigyou ga fuete iru.",
+    translation:
+      "Meluasnya kerja dari rumah menghadirkan banyak keuntungan seperti berkurangnya waktu komuter dan keseimbangan dengan pengasuhan anak. Di sisi lain, berkurangnya obrolan santai membuat karyawan muda segan menanyakan keraguan kecil. Karena itu, makin banyak perusahaan sengaja menjadwalkan sesi bincang daring singkat selain laporan progres kerja.",
+    questions: [
+      {
+        q: "なぜ短いオンライン面談を設ける企業が増えていますか？",
+        options: [
+          "通勤時間をさらに増やすため",
+          "若手社員がちょっとした疑問を相談しやすい環境を補うため",
+          "対面会議を完全に禁止するため",
+          "雑談を一切なくして作業効率だけを上げるため",
+        ],
+        correct: 1,
+        explanation:
+          "Kalimat kedua dan ketiga menjelaskan bahwa kurangnya kesempatan mengobrol santai membuat staf muda sulit berkonsultasi tentang hal kecil, sehingga perusahaan menambah sesi daring singkat.",
+      },
+    ],
+  },
+  {
+    id: "jlpt-read-n1",
+    program: "JLPT",
+    level: "N1",
+    title: "Paradoks Kemudahan Teknologi (利便性の逆説)",
+    passage:
+      "技術の進歩は我々の生活から「待つ時間」や「試行錯誤の手間」を劇的に減らしてきた。しかし、あらゆる答えが瞬時に得られる環境では、あえて遠回りをして自分で考え抜く知的な忍耐力が育ちにくいという逆説も潜んでいる。効率化の恩恵を受けつつも、思考の余白を意図的に残す姿勢が問われている。",
+    readingAid:
+      "Gijutsu no shinpo wa wareware no seikatsu kara 'matsu jikan' ya 'shikousakugo no tema' o gekiteki ni herashite kita. Shikashi, arayuru kotae ga shunji ni erareru kankyou de wa, aete toomawari o shite jibun de kangaenuku chiteki na nintairyoku ga sodachinikui to iu gyakusetsu mo hisonde iru. Kouritsuka no onkei o uketsutsu mo, shikou no yohaku o itoteki ni nokosu shisei ga towarete iru.",
+    translation:
+      "Kemajuan teknologi mengurangi drastis waktu tunggu dan kerepotan uji coba dalam hidup kita. Namun di balik lingkungan serba instan, tersembunyi paradoks bahwa daya tahan berpikir mendalam melalui jalan memutar justru sulit tumbuh. Sembari menikmati efisiensi, kita dituntut sengaja menyisakan ruang jeda untuk berpikir.",
+    questions: [
+      {
+        q: "筆者が指摘している「技術進歩の逆説」とは何ですか？",
+        options: [
+          "答えがすぐ得られる便利さが、かえって粘り強く考え抜く力を弱めうること",
+          "技術の進歩によって計算速度が遅くなったこと",
+          "効率化された社会では手作業が法的に禁止されること",
+          "試行錯誤をすればするほど必ず失敗すること",
+        ],
+        correct: 0,
+        explanation:
+          "Kalimat kedua secara eksplisit menyatakan bahwa lingkungan di mana segala jawaban langsung tersedia membuat daya tahan berpikir mandiri sulit berkembang.",
+      },
+    ],
+  },
+  {
+    id: "hsk-read-2",
+    program: "HSK",
+    level: "HSK2",
+    title: "Berolahraga di Taman Pagi (早上去公园锻炼)",
+    passage:
+      "我爷爷今年七十岁了，身体非常好。每天早上六点，他都去家旁边的公园散步，有时候还和朋友一起打太极拳。回家以后，他喝一杯热茶，然后看早报。爷爷说：“每天运动让心情越来越好。”",
+    readingAid:
+      "Wǒ yéye jīnnián qīshí suì le, shēntǐ fēicháng hǎo. Měitiān zǎoshang liù diǎn, tā dōu qù jiā pángbiān de gōngyuán sànbù, yǒu shíhou hái hé péngyou yìqǐ dǎ tàijíquán. Huí jiā yǐhòu, tā hē yì bēi rè chá, ránhòu kàn zǎobào. Yéye shuō: 'Měitiān yùndòng ràng xīnqíng yuè lái yuè hǎo.'",
+    translation:
+      "Kakek saya tahun ini berusia 70 tahun dan tubuhnya sangat sehat. Setiap pagi pukul 6, beliau selalu berjalan kaki ke taman di sebelah rumah, dan terkadang berlatih Tai Chi bersama teman-teman. Sepulang ke rumah, beliau minum secangkir teh hangat lalu membaca koran pagi. Kakek berkata: 'Berolahraga setiap hari membuat suasana hati semakin baik.'",
+    questions: [
+      {
+        q: "爷爷每天早上六点去哪里？ (Ke mana kakek pergi setiap jam 6 pagi?)",
+        options: ["去医院", "去公园散步", "去公司上班"],
+        correct: 1,
+        explanation: "Teks menyebut 每天早上六点，他都去家旁边的公园散步.",
+      },
+    ],
+  },
+  {
+    id: "hsk-read-4",
+    program: "HSK",
+    level: "HSK4",
+    title: "Mengatur Jadwal & Prioritas Kerja (学会安排时间)",
+    passage:
+      "工作一忙起来，很多人就容易觉得紧张，甚至不知道先做哪件事才好。其实，只要每天早上花十分钟列一张清单，把最重要、最紧急的任务排在前面，效率就会明显提高。无论任务有多少，一步一步认真完成，就不会轻易出错。",
+    readingAid:
+      "Gōngzuò yì máng qǐlái, hěn duō rén jiù róngyì juéde jǐnzhāng, shènzhì bù zhīdào xiān zuò nǎ jiàn shì cái hǎo. Qíshí, zhǐyào měitiān zǎoshang huā shí fēnzhōng liè yì zhāng qīngdān, bǎ zuì zhòngyào, zuì jǐnjí de rènwu pái zài qiánmiàn, xiàolǜ jiù huì míngxiǎn tígāo. Wúlùn rènwu yǒu duōshao, yí bù yí bù rènzhēn wánchéng, jiù bú huì qīngyì chū cuò.",
+    translation:
+      "Begitu pekerjaan sibuk, banyak orang mudah gugup hingga bingung mana yang harus dikerjakan dulu. Padahal asalkan meluangkan 10 menit setiap pagi untuk membuat daftar dan menempatkan tugas terpenting dan paling mendesak di depan, efisiensi akan meningkat jelas. Berapa pun jumlah tugasnya, bila diselesaikan bertahap dengan cermat, kita tak mudah berbuat salah.",
+    questions: [
+      {
+        q: "文章建议每天早上花十分钟做什么？",
+        options: [
+          "把所有工作推迟到下午",
+          "列任务清单并排出重要顺序",
+          "只处理最轻松的小任务",
+        ],
+        correct: 1,
+        explanation: "Teks menyatakan: 每天早上花十分钟列一张清单，把最重要、最紧急的任务排在前面.",
+      },
+    ],
+  },
+  {
+    id: "hsk-read-6",
+    program: "HSK",
+    level: "HSK6",
+    title: "Inovasi & Ketahanan Belajar Sejati (深度学习的价值)",
+    passage:
+      "在信息触手可及的时代，人们获取碎片知识的成本几乎为零，然而真正难得的是将零散事实串联成体系的洞察力。之所以不少学者仍强调精读经典原著，并非固守成规，而是因为严密的逻辑推演唯有通过完整文本的浸润方能养成。归根到底，阅读的深度往往决定了一名学习者思维的上限。",
+    readingAid:
+      "Zài xìnxī chùshǒu-kějì de shídài, rénmen huòqǔ suìpiàn zhīshi de chéngběn jīhū wéi líng, rán'ér zhēnzhèng nándé de shì jiāng língsǎn shìshí chuànlián chéng tǐxì de dòngchálì. Zhīsuǒyǐ bùshǎo xuézhě réng qiángdiào jīngdú jīngdiǎn yuánzhù, bìngfēi gùshǒu chéngguī, érshì yīnwèi yánmì de luójí tuīyǎn wéiyǒu tōngguò wánzhěng wénběn de jìnrùn fāng néng yǎngchéng. Guīgēn-dàodǐ, yuèdú de shēndù wǎngwǎng juédìng le yì míng xuéxízhě sīwéi de shàngxiàn.",
+    translation:
+      "Di era informasi yang mudah dijangkau, biaya memperoleh pengetahuan terfragmentasi nyaris nol; namun yang langka adalah ketajaman wawasan untuk merangkai fakta-fakta terpisah menjadi sistem utuh. Alasan para sarjana tetap menekankan pembacaan mendalam atas karya utuh bukanlah kekakuan tradisi, melainkan karena penalaran logis yang ketat hanya tumbuh lewat peresapan teks utuh. Pada akhirnya, kedalaman membaca kerap menentukan batas tertinggi cara berpikir seorang pembelajar.",
+    questions: [
+      {
+        q: "学者仍强调精读完整原著的根本原因是什么？",
+        options: [
+          "为了完全拒绝现代电子信息",
+          "因为严密的逻辑思维需要通过完整文本的阅读积累来养成",
+          "因为经典原著比短视频更容易快速浏览",
+        ],
+        correct: 1,
+        explanation: "Kalimat kedua: 严密的逻辑推演唯有通过完整文本的浸润方能养成.",
+      },
+    ],
+  },
 ];
 
 export const OFFICIAL_RESOURCES: OfficialResourceLink[] = [

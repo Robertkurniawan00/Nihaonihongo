@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { Award, Check, X, RotateCcw, Clock, Shuffle, Lock, Volume2 } from "lucide-react";
 import { MOCK_QUESTIONS, type MockQuestion, type ProgramType } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
@@ -71,12 +71,21 @@ export default function MockTestTab({
   const [examTimed, setExamTimed] = useState<boolean>(false);
   const [examSecondsLeft, setExamSecondsLeft] = useState<number>(EXAM_DURATION_SEC);
   const [focusedIdx, setFocusedIdx] = useState<number>(0);
+  const cardRefs = useRef<Array<HTMLDivElement | null>>([]);
 
   useEffect(() => {
     let cancelled = false;
-    import("../data/expandedExamBank")
-      .then((m) => {
-        if (!cancelled) setExtraQuestions(m.EXPANDED_MOCK_QUESTIONS);
+    Promise.all([
+      import("../data/expandedExamBank"),
+      import("../data/hskExtendedData"),
+    ])
+      .then(([jlptMod, hskMod]) => {
+        if (!cancelled) {
+          setExtraQuestions([
+            ...jlptMod.EXPANDED_MOCK_QUESTIONS,
+            ...hskMod.HSK_EXTRA_MOCK_QUESTIONS,
+          ]);
+        }
       })
       .catch(() => {});
     return () => {
@@ -464,6 +473,43 @@ export default function MockTestTab({
         </div>
       )}
 
+      {questions.length > 1 && (
+        <div className="flex flex-wrap items-center gap-1.5 bg-zinc-900/50 border border-zinc-800/80 rounded-2xl px-3.5 py-2">
+          <span className="text-[11px] font-mono text-zinc-500 mr-1">
+            {lang === "en" ? "Jump:" : "Soal:"}
+          </span>
+          {questions.map((qItem, idx) => {
+            const ans = quizAnswers[qItem.id];
+            const isAnswered = ans !== undefined;
+            const isRight = quizSubmitted && ans === qItem.correct;
+            const isWrong = quizSubmitted && ans !== qItem.correct;
+            let pillCls = "bg-zinc-950 border-zinc-800 text-zinc-400 hover:border-zinc-600";
+            if (isRight) {
+              pillCls = "bg-emerald-950/60 border-emerald-500/60 text-emerald-300";
+            } else if (isWrong) {
+              pillCls = "bg-rose-950/60 border-rose-500/60 text-rose-300";
+            } else if (idx === focusedIdx) {
+              pillCls = `${accentBg} text-zinc-950 border-transparent font-bold`;
+            } else if (isAnswered) {
+              pillCls = "bg-zinc-800 border-zinc-600 text-zinc-100";
+            }
+            return (
+              <button
+                key={`jump-${qItem.id}`}
+                type="button"
+                onClick={() => {
+                  setFocusedIdx(idx);
+                  cardRefs.current[idx]?.scrollIntoView({ behavior: "smooth", block: "center" });
+                }}
+                className={`w-7 h-7 rounded-lg border text-[11px] font-mono transition ${pillCls}`}
+              >
+                {idx + 1}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       <div className="space-y-5">
         {questions.length === 0 ? (
           <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-8 text-center text-xs text-zinc-400">
@@ -482,6 +528,9 @@ export default function MockTestTab({
           return (
             <div
               key={item.id}
+              ref={(el) => {
+                cardRefs.current[idx] = el;
+              }}
               onClick={() => setFocusedIdx(idx)}
               className={`bg-zinc-900 border rounded-2xl p-6 space-y-4 transition ${
                 idx === focusedIdx ? `${accentBorder} ring-1 ring-white/10` : "border-zinc-800"

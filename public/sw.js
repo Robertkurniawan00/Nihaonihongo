@@ -1,5 +1,5 @@
-const CACHE_NAME = "nihaonihongo-v1";
-const STATIC_ASSETS = ["/manifest.json", "/app-icon.svg", "/favicon-32x32.png", "/apple-touch-icon.png"];
+const CACHE_NAME = "nihaonihongo-v2";
+const STATIC_ASSETS = ["/", "/manifest.json", "/app-icon.svg", "/favicon-32x32.png", "/apple-touch-icon.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -27,16 +27,32 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Always network-fresh for HTML, JS/CSS bundles, and API calls
+  if (url.pathname.startsWith("/api/")) {
+    event.respondWith(fetch(req));
+    return;
+  }
+
+  // Network-First with cache fallback for HTML, JS, CSS, and SPA routes so offline PWA stays functional
   if (
     req.mode === "navigate" ||
     url.pathname === "/" ||
     url.pathname.endsWith(".html") ||
     url.pathname.endsWith(".js") ||
-    url.pathname.endsWith(".css") ||
-    url.pathname.startsWith("/api/")
+    url.pathname.endsWith(".css")
   ) {
-    event.respondWith(fetch(req));
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => undefined);
+          }
+          return res;
+        })
+        .catch(() =>
+          caches.match(req).then((cached) => cached || (req.mode === "navigate" ? caches.match("/") : undefined))
+        )
+    );
     return;
   }
 

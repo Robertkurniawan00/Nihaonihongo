@@ -40,6 +40,7 @@ interface DashboardTabProps {
     progressPct: number;
   };
   n5Status: JlptN5GraduationStatus;
+  hsk1Status?: JlptN5GraduationStatus;
   unlockedJlptTiers?: JlptTier[];
   unlockedHskTiers?: HskTier[];
   mascotMood: MascotMood;
@@ -73,6 +74,7 @@ export default function DashboardTab({
   xp,
   rankInfo,
   n5Status,
+  hsk1Status,
   unlockedJlptTiers,
   unlockedHskTiers,
   mascotMood,
@@ -144,98 +146,122 @@ export default function DashboardTab({
           </div>
         </section>
 
-        {/* JLPT N5 -> N4 Graduation Gate Card */}
-        {program === "JLPT" && (
-          <section
-            className={`rounded-2xl p-5 border space-y-4 ${
-              n5Status.graduated
-                ? "bg-emerald-950/20 border-emerald-700/50"
-                : "bg-zinc-900 border-amber-500/40"
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                {n5Status.graduated ? (
-                  <Unlock className="w-5 h-5 text-emerald-400" />
-                ) : (
-                  <Lock className="w-5 h-5 text-amber-400" />
-                )}
-                <div>
-                  <h3 className="text-sm font-bold">
-                    {n5Status.graduated
-                      ? isEn
-                        ? "JLPT N5 Graduated — N4 Unlocked!"
-                        : "Lulus JLPT N5 — Level N4 Terbuka!"
-                      : isEn
-                      ? "N5 Mastery Gate (Required to Unlock N4)"
-                      : "Syarat Lulus N5 (Untuk Membuka Level N4)"}
-                  </h3>
-                  <p className="text-xs text-zinc-400">
-                    {n5Status.graduated
-                      ? isEn
-                        ? "All N4–N1 months, lessons, flashcards, and exams are unlocked."
-                        : "Bulan 2–5 serta materi & ujian N4–N1 sekarang bebas diakses."
-                      : isEn
-                      ? "Complete all 4 N5 milestones below before advancing to N4."
-                      : "Selesaikan semua 4 syarat di bawah agar benar-benar siap lanjut ke N4."}
-                  </p>
+        {/* Progressive Mastery Gate Card (JLPT N5->N4 or HSK1->HSK2) */}
+        {(program === "JLPT" || hsk1Status) && (() => {
+          const isJlpt = program === "JLPT";
+          const gate = isJlpt ? n5Status : hsk1Status!;
+          const tierTrail = isJlpt
+            ? (unlockedJlptTiers ?? ["N5"]).join(" → ")
+            : (unlockedHskTiers ?? ["HSK1"]).join(" → ");
+          return (
+            <section
+              className={`rounded-2xl p-5 border space-y-4 ${
+                gate.graduated
+                  ? "bg-emerald-950/20 border-emerald-700/50"
+                  : "bg-zinc-900 border-amber-500/40"
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  {gate.graduated ? (
+                    <Unlock className="w-5 h-5 text-emerald-400" />
+                  ) : (
+                    <Lock className="w-5 h-5 text-amber-400" />
+                  )}
+                  <div>
+                    <h3 className="text-sm font-bold">
+                      {isJlpt
+                        ? gate.graduated
+                          ? isEn
+                            ? "JLPT N5 Graduated — N4+ Progression Open!"
+                            : "Lulus JLPT N5 — Tangga N4–N1 Terbuka!"
+                          : isEn
+                          ? "N5 Mastery Gate (Required to Unlock N4)"
+                          : "Syarat Lulus N5 (Untuk Membuka Level N4)"
+                        : gate.graduated
+                        ? isEn
+                          ? "HSK 1 Graduated — HSK 2+ Progression Open!"
+                          : "Lulus HSK 1 — Tangga HSK 2–6 Terbuka!"
+                        : isEn
+                        ? "HSK 1 Mastery Gate (Required to Unlock HSK 2)"
+                        : "Syarat Lulus HSK 1 (Untuk Membuka HSK 2)"}
+                    </h3>
+                    <p className="text-xs text-zinc-400">
+                      {gate.graduated
+                        ? isEn
+                          ? `Active unlocked tiers: ${tierTrail}. Score ≥ 75% on level exams to unlock higher tiers.`
+                          : `Tier aktif terbuka: ${tierTrail}. Raih ≥ 75% di ujian per-level untuk naik tier.`
+                        : isJlpt
+                        ? isEn
+                          ? "Complete all 4 N5 milestones below before advancing to N4."
+                          : "Selesaikan semua 4 syarat di bawah agar benar-benar siap lanjut ke N4."
+                        : isEn
+                        ? "Complete all 3 HSK 1 milestones below before advancing to HSK 2."
+                        : "Selesaikan 3 syarat dasar di bawah sebelum membuka HSK 2–6."}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-zinc-950 border border-zinc-800 text-zinc-300">
+                    {tierTrail}
+                  </span>
+                  <span className="text-xs font-mono px-2.5 py-1 rounded-full bg-zinc-950 border border-zinc-800 text-zinc-200">
+                    {gate.doneCount} / {gate.totalCount} ({gate.progressPct}%)
+                  </span>
                 </div>
               </div>
-              <span className="text-xs font-mono px-2.5 py-1 rounded-full bg-zinc-950 border border-zinc-800 text-zinc-200">
-                {n5Status.doneCount} / {n5Status.totalCount} ({n5Status.progressPct}%)
-              </span>
-            </div>
 
-            <div className="w-full h-2 bg-zinc-800 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-emerald-500 transition-all duration-500"
-                style={{ width: `${n5Status.progressPct}%` }}
-              />
-            </div>
-
-            {!n5Status.graduated && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {n5Status.checks.map((chk) => (
-                  <div
-                    key={chk.id}
-                    className={`rounded-xl p-3 border flex items-center justify-between gap-2 text-xs ${
-                      chk.passed
-                        ? "bg-emerald-950/30 border-emerald-700/50 text-emerald-200"
-                        : "bg-zinc-950 border-zinc-800 text-zinc-300"
-                    }`}
-                  >
-                    <div className="flex items-start gap-2 min-w-0">
-                      {chk.passed ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                      ) : (
-                        <Circle className="w-4 h-4 text-zinc-500 shrink-0 mt-0.5" />
-                      )}
-                      <div>
-                        <p className="font-medium leading-snug">
-                          {isEn ? chk.labelEn : chk.labelId}
-                        </p>
-                        <span className="text-[11px] font-mono text-zinc-400">
-                          {chk.id === "exam"
-                            ? `${chk.current}% / ${chk.target}%`
-                            : `${chk.current} / ${chk.target}`}
-                        </span>
-                      </div>
-                    </div>
-                    {!chk.passed && (
-                      <button
-                        type="button"
-                        onClick={() => onNavigateTab(chk.targetTab)}
-                        className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-[11px] font-semibold shrink-0"
-                      >
-                        {isEn ? "Go →" : "Kerjakan →"}
-                      </button>
-                    )}
-                  </div>
-                ))}
+              <div className="w-full h-2 bg-zinc-800 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-emerald-500 transition-all duration-500"
+                  style={{ width: `${gate.progressPct}%` }}
+                />
               </div>
-            )}
-          </section>
-        )}
+
+              {!gate.graduated && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {gate.checks.map((chk) => (
+                    <div
+                      key={chk.id}
+                      className={`rounded-xl p-3 border flex items-center justify-between gap-2 text-xs ${
+                        chk.passed
+                          ? "bg-emerald-950/30 border-emerald-700/50 text-emerald-200"
+                          : "bg-zinc-950 border-zinc-800 text-zinc-300"
+                      }`}
+                    >
+                      <div className="flex items-start gap-2 min-w-0">
+                        {chk.passed ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                        ) : (
+                          <Circle className="w-4 h-4 text-zinc-500 shrink-0 mt-0.5" />
+                        )}
+                        <div>
+                          <p className="font-medium leading-snug">
+                            {isEn ? chk.labelEn : chk.labelId}
+                          </p>
+                          <span className="text-[11px] font-mono text-zinc-400">
+                            {chk.id === "exam"
+                              ? `${chk.current}% / ${chk.target}%`
+                              : `${chk.current} / ${chk.target}`}
+                          </span>
+                        </div>
+                      </div>
+                      {!chk.passed && (
+                        <button
+                          type="button"
+                          onClick={() => onNavigateTab(chk.targetTab)}
+                          className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-[11px] font-semibold shrink-0"
+                        >
+                          {isEn ? "Go →" : "Kerjakan →"}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          );
+        })()}
 
         <section className="space-y-3">
           <div className="flex items-center justify-between">
