@@ -231,7 +231,11 @@ export default function MockTestTab({
         if (pct >= passThreshold) playPentatonicSuccess();
         else playSoftError();
       }
-      const minUnlockQuestions = Math.min(10, levelAndSectionPool.length);
+      const totalInLevel =
+        levelFilter === "ALL"
+          ? 0
+          : programQuestions.filter((q) => q.level === levelFilter).length;
+      const minUnlockQuestions = Math.min(10, totalInLevel);
       if (
         pct >= passThreshold &&
         levelFilter !== "ALL" &&
@@ -250,7 +254,7 @@ export default function MockTestTab({
       quizSubmitted,
       allAnswered,
       questions,
-      levelAndSectionPool.length,
+      programQuestions,
       quizAnswers,
       lang,
       soundEnabled,

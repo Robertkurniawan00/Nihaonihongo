@@ -1120,8 +1120,8 @@ export default function App() {
               </p>
               <p className="text-xs text-zinc-300">
                 {lang === "en"
-                  ? "All N4–N1 lessons, textbooks, flashcards, and exams are now open."
-                  : "Seluruh materi, buku teks, kartu kata, dan ujian N4–N1 kini terbuka."}
+                  ? "Level N4 lessons, textbooks, flashcards, and exams are now open (pass N4 ≥75% to unlock N3)."
+                  : "Materi, buku teks, kartu kata, dan ujian Level N4 kini terbuka (lulus ujian N4 ≥75% untuk buka N3)."}
               </p>
             </div>
             <div className="flex items-center gap-2">

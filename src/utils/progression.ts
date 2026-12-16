@@ -117,9 +117,7 @@ export function getUnlockedHskTiers(
   passedExams: Record<string, number>
 ): HskTier[] {
   const unlocked: HskTier[] = ["HSK1"];
-  const canEnterHsk2 =
-    hsk1Graduated || (passedExams["HSK:HSK1"] ?? 0) >= HSK_MOCK_PASS_PCT;
-  if (!canEnterHsk2) return unlocked;
+  if (!hsk1Graduated) return unlocked;
   unlocked.push("HSK2");
   if ((passedExams["HSK:HSK2"] ?? 0) >= HSK_MOCK_PASS_PCT) {
     unlocked.push("HSK3");

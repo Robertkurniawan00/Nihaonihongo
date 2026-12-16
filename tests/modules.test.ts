@@ -759,10 +759,10 @@ test("HSK extended vocab bank, Hanzi radical puzzles, HSK 1->6 progression, and 
   }
 
   assert.deepEqual(getUnlockedHskTiers(false, {}), ["HSK1"]);
-  assert.deepEqual(getUnlockedHskTiers(false, { "HSK:HSK1": 74 }), ["HSK1"]);
-  assert.deepEqual(getUnlockedHskTiers(false, { "HSK:HSK1": 75 }), ["HSK1", "HSK2"]);
+  assert.deepEqual(getUnlockedHskTiers(false, { "HSK:HSK1": 75 }), ["HSK1"]);
+  assert.deepEqual(getUnlockedHskTiers(true, { "HSK:HSK1": 75 }), ["HSK1", "HSK2"]);
   assert.deepEqual(
-    getUnlockedHskTiers(false, { "HSK:HSK1": 80, "HSK:HSK2": 82, "HSK:HSK3": 78 }),
+    getUnlockedHskTiers(true, { "HSK:HSK1": 80, "HSK:HSK2": 82, "HSK:HSK3": 78 }),
     ["HSK1", "HSK2", "HSK3", "HSK4"]
   );
   assert.deepEqual(
