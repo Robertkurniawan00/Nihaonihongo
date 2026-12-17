@@ -1,5 +1,20 @@
 import { useState, useEffect, useRef } from "react";
-import { Coins, Gift, CheckCircle2, Sparkles, ShoppingBag, History, Volume2 } from "lucide-react";
+import {
+  Award,
+  CheckCircle2,
+  Coins,
+  Crown,
+  Gift,
+  Glasses,
+  GraduationCap,
+  History,
+  RefreshCw,
+  Ribbon,
+  ScrollText,
+  ShoppingBag,
+  Sparkles,
+  Volume2,
+} from "lucide-react";
 import type { ProgramType } from "../data/curriculumData";
 import { FORTUNE_GACHA_POOL, FortuneQuote, MASCOT_SHOP_ITEMS } from "../data/rewardsData";
 import { useI18n } from "../i18n/I18nContext";
@@ -9,6 +24,21 @@ import {
   type PointsState,
 } from "../utils/storage";
 import MascotBuddy from "./MascotBuddy";
+
+function renderShopAccessoryIcon(id: string) {
+  switch (id) {
+    case "hat-cap":
+      return <GraduationCap className="w-5 h-5 c-jp" />;
+    case "face-glasses":
+      return <Glasses className="w-5 h-5 text-sky-400" />;
+    case "hat-ribbon":
+      return <Ribbon className="w-5 h-5 c-jp" />;
+    case "hat-crown":
+      return <Crown className="w-5 h-5 text-amber-400" />;
+    default:
+      return <Sparkles className="w-5 h-5 text-amber-400" />;
+  }
+}
 
 interface PointsQuestsShopTabProps {
   program: ProgramType;
@@ -110,17 +140,18 @@ export default function PointsQuestsShopTab({
   return (
     <div className="space-y-6 animate-fadeIn">
       {/* Top Row: Mascot Preview & Point Wallet */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-zinc-900 border border-zinc-800 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="lg:col-span-2 bg-panel border b-hairline rounded p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
-            <h2 className="text-xl font-bold flex items-center gap-2">
-              <Coins className="w-6 h-6 text-amber-400 animate-floatSlow" />
+            <h2 className="text-lg font-semibold tracking-tight ink flex items-center gap-2">
+              <Award className={`w-5 h-5 ${program === "JLPT" ? "c-jp" : "c-zh"}`} />
               {t("rewardsTitle")}
             </h2>
-            <p className="text-xs text-zinc-400">{t("rewardsSubtitle")}</p>
+            <p className="text-xs ink-2">{t("rewardsSubtitle")}</p>
           </div>
-          <div className="px-4 py-2.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-300 font-mono font-bold text-lg animate-scalePop">
-            🪙 {pointsState.points} {t("pointsUnit")}
+          <div className="px-3.5 py-2 rounded border b-strong bg-surface font-mono font-semibold text-base ink inline-flex items-center gap-2 tnum">
+            <Coins className="w-4 h-4 text-amber-400" />
+            {pointsState.points} {t("pointsUnit")}
           </div>
         </div>
 
@@ -136,9 +167,9 @@ export default function PointsQuestsShopTab({
       </div>
 
       {/* Daily Quests */}
-      <section className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4">
-        <h3 className="font-bold text-base flex items-center gap-2">
-          <Gift className={`w-5 h-5 ${accentText}`} />{" "}
+      <section className="bg-panel border b-hairline rounded p-5 space-y-4">
+        <h3 className="font-semibold text-sm uppercase tracking-wider ink flex items-center gap-2">
+          <Gift className={`w-4 h-4 ${accentText}`} />{" "}
           {lang === "en" ? "Daily Quests (Bonus Points)" : "Misi Harian (Bonus Poin)"}
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -150,21 +181,23 @@ export default function PointsQuestsShopTab({
             return (
               <div
                 key={q.id}
-                className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 flex flex-col justify-between gap-3"
+                className="bg-canvas border b-hairline rounded p-4 flex flex-col justify-between gap-3"
               >
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <h4 className="font-bold text-sm">{q.title}</h4>
-                    <span className="text-xs font-mono text-amber-400">+{q.reward} 🪙</span>
+                    <h4 className="font-semibold text-sm ink">{q.title}</h4>
+                    <span className="text-xs font-mono ink-2 inline-flex items-center gap-1 tnum">
+                      +{q.reward} <Coins className="w-3 h-3 text-amber-400" />
+                    </span>
                   </div>
-                  <p className="text-xs text-zinc-400">{q.desc}</p>
-                  <div className="w-full h-2 bg-zinc-800 rounded-full overflow-hidden mt-2">
+                  <p className="text-xs ink-2">{q.desc}</p>
+                  <div className="w-full h-1.5 bg-surface rounded overflow-hidden mt-2">
                     <div
-                      className={`${accentBg} h-full transition-all duration-500`}
+                      className={`${accentBg} h-full transition-all duration-300`}
                       style={{ width: `${pct}%` }}
                     />
                   </div>
-                  <p className="text-[11px] font-mono text-zinc-500">
+                  <p className="text-[11px] font-mono ink-3 tnum">
                     {lang === "en" ? "Progress" : "Progres"}: {q.current} / {q.target}
                   </p>
                 </div>
@@ -175,12 +208,12 @@ export default function PointsQuestsShopTab({
                   onClick={() =>
                     onClaimQuest(q.id, q.reward, `${lang === "en" ? "Quest" : "Misi"}: ${q.title}`)
                   }
-                  className={`w-full py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                  className={`w-full py-2 rounded text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
                     claimed
                       ? "bg-emerald-950/50 border border-emerald-700/50 text-emerald-300 cursor-default"
                       : ready
-                      ? `${accentBg} text-zinc-950 hover:opacity-90 animate-scalePop`
-                      : "bg-zinc-900 border border-zinc-800 text-zinc-500 cursor-not-allowed"
+                      ? "btn-solid"
+                      : "bg-surface border b-hairline ink-3 cursor-not-allowed"
                   }`}
                 >
                   {claimed ? (
@@ -190,7 +223,7 @@ export default function PointsQuestsShopTab({
                     </>
                   ) : ready ? (
                     <>
-                      {lang === "en" ? "Claim" : "Klaim"} +{q.reward} {t("pointsUnit")}!
+                      {lang === "en" ? "Claim" : "Klaim"} +{q.reward} {t("pointsUnit")}
                     </>
                   ) : lang === "en" ? (
                     "In Progress"
@@ -205,11 +238,11 @@ export default function PointsQuestsShopTab({
       </section>
 
       {/* Mascot Accessory Shop & Fortune Gacha */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <section className="lg:col-span-2 bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4">
-          <h3 className="font-bold text-base flex items-center gap-2">
-            <ShoppingBag className={`w-5 h-5 ${accentText}`} />{" "}
-            {lang === "en" ? "Mascot Accessory Shop" : "Toko Aksesoris Maskot"}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <section className="lg:col-span-2 bg-panel border b-hairline rounded p-5 space-y-4">
+          <h3 className="font-semibold text-sm uppercase tracking-wider ink flex items-center gap-2">
+            <ShoppingBag className={`w-4 h-4 ${accentText}`} />{" "}
+            {lang === "en" ? "Companion Wardrobe" : "Aksesoris Pendamping"}
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {MASCOT_SHOP_ITEMS.map((item) => {
@@ -220,17 +253,19 @@ export default function PointsQuestsShopTab({
               return (
                 <div
                   key={item.id}
-                  className={`bg-zinc-950 border rounded-2xl p-4 flex flex-col justify-between gap-3 transition ${
-                    equipped ? accentBorder : "border-zinc-800"
+                  className={`bg-canvas border rounded p-4 flex flex-col justify-between gap-3 transition ${
+                    equipped ? accentBorder : "b-hairline"
                   }`}
                 >
                   <div className="flex items-start gap-3">
-                    <span className="text-3xl select-none animate-floatSlow">{item.emoji}</span>
+                    <div className="w-10 h-10 rounded border b-hairline bg-panel flex items-center justify-center shrink-0">
+                      {renderShopAccessoryIcon(item.id)}
+                    </div>
                     <div>
-                      <h4 className="font-bold text-sm">
+                      <h4 className="font-semibold text-sm ink">
                         {lang === "en" ? item.nameEn : item.name}
                       </h4>
-                      <p className="text-xs text-zinc-400 mt-0.5">
+                      <p className="text-xs ink-2 mt-0.5">
                         {lang === "en" ? item.descriptionEn : item.description}
                       </p>
                     </div>
@@ -240,25 +275,25 @@ export default function PointsQuestsShopTab({
                     type="button"
                     disabled={!unlocked && !canAfford}
                     onClick={() => onBuyOrToggleItem(item.id)}
-                    className={`w-full py-2 rounded-xl text-xs font-bold transition ${
+                    className={`w-full py-2 rounded text-xs font-semibold transition inline-flex items-center justify-center gap-1.5 ${
                       equipped
-                        ? "bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
+                        ? "border b-strong bg-surface ink hover-surface"
                         : unlocked
-                        ? `${accentBg} text-zinc-950 hover:opacity-90`
+                        ? "btn-solid"
                         : canAfford
                         ? "bg-amber-500 hover:bg-amber-400 text-zinc-950"
-                        : "bg-zinc-900 border border-zinc-800 text-zinc-500 cursor-not-allowed"
+                        : "bg-surface border b-hairline ink-3 cursor-not-allowed"
                     }`}
                   >
                     {equipped
                       ? lang === "en"
                         ? "Unequip"
-                        : "Lepas Aksesoris"
+                        : "Lepas"
                       : unlocked
                       ? lang === "en"
-                        ? "Equip on Mascot"
-                        : "Pakai di Maskot"
-                      : `${lang === "en" ? "Buy" : "Beli"} (${item.cost} 🪙)`}
+                        ? "Equip"
+                        : "Pasang"
+                      : `${lang === "en" ? "Unlock" : "Buka"} (${item.cost} ${t("pointsUnit")})`}
                   </button>
                 </div>
               );
@@ -266,33 +301,33 @@ export default function PointsQuestsShopTab({
           </div>
         </section>
 
-        {/* Omikuji / Lucky Cookie Gacha */}
-        <section className={`bg-zinc-900 border ${accentBorder} rounded-2xl p-5 flex flex-col justify-between space-y-4`}>
+        {/* Omikuji / Proverb Draw */}
+        <section className={`bg-panel border ${accentBorder} rounded p-5 flex flex-col justify-between space-y-4`}>
           <div className="space-y-1">
-            <h3 className="font-bold text-base flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-pink-400" /> Gacha Omikuji ({collectedFortunes.length}/
-              {FORTUNE_GACHA_POOL.length} {lang === "en" ? "Collected" : "Terkumpul"})
+            <h3 className="font-semibold text-sm uppercase tracking-wider ink flex items-center gap-2">
+              <ScrollText className={`w-4 h-4 ${program === "JLPT" ? "c-jp" : "c-zh"}`} /> Omikuji (
+              {collectedFortunes.length}/{FORTUNE_GACHA_POOL.length})
             </h3>
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs ink-2">
               {lang === "en"
-                ? "Spend 50 Points to draw an authentic study fortune & proverb!"
-                : "Tukar 50 Poin untuk menarik ramalan keberuntungan belajar & peribahasa otentik!"}
+                ? "Exchange 50 Points to draw a classical study proverb."
+                : "Tukar 50 Poin untuk menarik peribahasa belajar otentik."}
             </p>
           </div>
 
-          <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 text-center space-y-2 min-h-[150px] flex flex-col items-center justify-center">
+          <div className="bg-canvas border b-hairline rounded p-5 text-center space-y-2 min-h-[150px] flex flex-col items-center justify-center">
             {isSpinning ? (
-              <div className="text-4xl animate-wiggle">🏮</div>
+              <RefreshCw className="w-7 h-7 ink-2 animate-spin" />
             ) : drawnFortune ? (
               <div className="space-y-1.5 animate-scalePop">
-                <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-pink-500/15 text-pink-300 border border-pink-500/30">
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-surface ink-2 border b-hairline">
                   {lang === "en" ? drawnFortune.luckEn : drawnFortune.luck}
                 </span>
-                <div className="text-xl font-bold text-zinc-100 mt-1">
+                <div className="font-serif text-xl font-semibold ink mt-1">
                   {drawnFortune.japaneseOrChinese}
                 </div>
                 <p className="text-xs font-mono text-amber-400">{drawnFortune.reading}</p>
-                <p className="text-xs text-zinc-300">
+                <p className="text-xs ink-2">
                   {lang === "en" ? drawnFortune.meaningEn : drawnFortune.meaning}
                 </p>
                 <button
@@ -303,18 +338,18 @@ export default function PointsQuestsShopTab({
                       /[\u3040-\u30ff]/.test(drawnFortune.japaneseOrChinese) ? "JLPT" : "HSK"
                     )
                   }
-                  className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-300 mt-1"
+                  className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded border b-hairline bg-panel hover-surface ink-2 hover:ink mt-1"
                 >
                   <Volume2 className="w-3 h-3" /> {lang === "en" ? "Listen" : "Dengarkan"}
                 </button>
               </div>
             ) : (
-              <div className="space-y-1 text-zinc-500">
-                <div className="text-3xl">🎋</div>
+              <div className="space-y-1.5 ink-3">
+                <ScrollText className="w-6 h-6 mx-auto opacity-60" />
                 <p className="text-xs">
                   {lang === "en"
-                    ? "Click the button below to draw an Omikuji!"
-                    : "Klik tombol di bawah untuk menarik Omikuji!"}
+                    ? "Draw an Omikuji slip to collect proverbs."
+                    : "Tarik Omikuji untuk mengoleksi peribahasa."}
                 </p>
               </div>
             )}
@@ -324,31 +359,31 @@ export default function PointsQuestsShopTab({
             type="button"
             disabled={pointsState.points < 50 || isSpinning}
             onClick={handleDrawFortune}
-            className={`w-full py-3 rounded-xl font-bold text-xs transition ${
+            className={`w-full py-2.5 rounded font-semibold text-xs transition ${
               pointsState.points >= 50
-                ? "bg-pink-500 hover:bg-pink-400 text-zinc-950"
-                : "bg-zinc-800 text-zinc-500 cursor-not-allowed"
+                ? "btn-solid"
+                : "bg-surface border b-hairline ink-3 cursor-not-allowed"
             }`}
           >
             {isSpinning
               ? lang === "en"
-                ? "Shaking Omikuji Box..."
-                : "Mengocok Tabung Omikuji..."
+                ? "Drawing Omikuji..."
+                : "Menarik Omikuji..."
               : lang === "en"
-              ? "Draw Omikuji (50 🪙)"
-              : "Tarik Omikuji (50 🪙)"}
+              ? `Draw Omikuji (50 ${t("pointsUnit")})`
+              : `Tarik Omikuji (50 ${t("pointsUnit")})`}
           </button>
         </section>
       </div>
 
       {/* Point Transaction Log */}
-      <section className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-3">
-        <h3 className="font-bold text-sm flex items-center gap-2 text-zinc-300">
+      <section className="bg-panel border b-hairline rounded p-5 space-y-3">
+        <h3 className="font-semibold text-xs uppercase tracking-wider flex items-center gap-2 ink-2">
           <History className="w-4 h-4" />{" "}
           {lang === "en" ? "Recent Point History" : "Riwayat Poin Terbaru"}
         </h3>
         {pointsState.pointLog.length === 0 ? (
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs ink-3">
             {lang === "en" ? "No point transactions yet." : "Belum ada transaksi poin."}
           </p>
         ) : (
@@ -356,15 +391,15 @@ export default function PointsQuestsShopTab({
             {pointsState.pointLog.map((entry) => (
               <div
                 key={entry.id}
-                className="flex items-center justify-between text-xs bg-zinc-950 border border-zinc-800/80 rounded-xl px-3.5 py-2"
+                className="flex items-center justify-between text-xs bg-canvas border b-hairline rounded px-3.5 py-2 tnum"
               >
-                <span className="text-zinc-300">{entry.label}</span>
+                <span className="ink-2">{entry.label}</span>
                 <span
-                  className={`font-mono font-bold ${
+                  className={`font-mono font-semibold ${
                     entry.delta >= 0 ? "text-emerald-400" : "text-rose-400"
                   }`}
                 >
-                  {entry.delta >= 0 ? `+${entry.delta}` : entry.delta} 🪙
+                  {entry.delta >= 0 ? `+${entry.delta}` : entry.delta} {t("pointsUnit")}
                 </span>
               </div>
             ))}

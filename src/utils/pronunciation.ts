@@ -171,7 +171,7 @@ export function getVoicesForProgram(program: ProgramType): Array<{ name: string;
   }
 }
 
-export function unlockSpeechAudio(): void {
+function unlockSpeechAudio(): void {
   try {
     if (speechCtx && speechCtx.state === "suspended") {
       void speechCtx.resume().catch(() => {});
@@ -480,7 +480,7 @@ async function playSequence(opts: {
   });
 }
 
-export async function speakDialogWithFallback(opts: {
+async function speakDialogWithFallback(opts: {
   lines: Array<{ speaker: "A" | "B"; text: string }>;
   program: ProgramType;
   rate: number;

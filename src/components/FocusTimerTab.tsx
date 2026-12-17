@@ -23,50 +23,93 @@ export default function FocusTimerTab({
   timerPreset,
   timerRunning,
   timerSoundEnabled,
-  accentBg,
   accentBorder,
   onToggleSound,
   onSelectPreset,
   onToggleTimer,
   onResetTimer,
 }: FocusTimerTabProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const isEn = lang === "en";
+  const remainingSecs = Number(mins) * 60 + Number(secs);
+  const ratio =
+    timerPreset > 0
+      ? Math.max(0, Math.min(1, 1 - remainingSecs / timerPreset))
+      : 0;
+  const pct = Math.round(ratio * 100);
+  const radius = 56;
+  const circumference = 2 * Math.PI * radius;
+  const strokeDashoffset = circumference * (1 - ratio);
+
   return (
-    <div className="max-w-xl mx-auto bg-zinc-900 border border-zinc-800 rounded-3xl p-8 text-center space-y-6 animate-fadeIn">
-      <div className="flex items-start justify-between gap-3 text-left">
+    <div className="max-w-xl mx-auto bg-panel border b-hairline rounded p-6 sm:p-8 text-center space-y-6 animate-fadeIn">
+      <div className="flex items-start justify-between gap-3 text-left pb-4 border-b b-hairline">
         <div>
-          <h2 className="text-xl font-bold">{t("timerHeading")}</h2>
-          <p className="text-sm text-zinc-400 mt-1">{t("timerDesc")}</p>
+          <h2 className="text-lg font-semibold tracking-tight ink">{t("timerHeading")}</h2>
+          <p className="text-xs ink-2 mt-0.5">{t("timerDesc")}</p>
         </div>
         <button
           type="button"
           onClick={onToggleSound}
-          className="px-3 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-zinc-600 text-xs font-semibold flex items-center gap-1.5 text-zinc-300 shrink-0"
+          className="px-2.5 py-1.5 rounded border b-hairline bg-canvas hover-surface text-xs font-mono flex items-center gap-1.5 ink-2 hover:ink shrink-0"
           title={t("bellOn")}
         >
           {timerSoundEnabled ? (
             <>
-              <Bell className="w-3.5 h-3.5 text-amber-400" /> {t("bellOn")}
+              <Bell className="w-3.5 h-3.5 c-zh" /> {t("bellOn")}
             </>
           ) : (
             <>
-              <BellOff className="w-3.5 h-3.5 text-zinc-500" /> {t("bellOff")}
+              <BellOff className="w-3.5 h-3.5 ink-3" /> {t("bellOff")}
             </>
           )}
         </button>
       </div>
 
-      <div className="py-10 bg-zinc-950 rounded-2xl border border-zinc-800">
-        <div className="font-mono text-6xl sm:text-7xl font-bold text-amber-400 tracking-wider">
-          {mins}:{secs}
+      {/* Precision SVG Progress Dial */}
+      <div className="py-6 bg-canvas rounded border b-hairline flex flex-col items-center justify-center">
+        <div className="relative w-36 h-36 flex items-center justify-center">
+          <svg className="w-full h-full -rotate-90" viewBox="0 0 128 128" aria-hidden="true">
+            <circle
+              cx="64"
+              cy="64"
+              r={radius}
+              fill="none"
+              stroke="var(--border)"
+              strokeWidth="4"
+            />
+            <circle
+              cx="64"
+              cy="64"
+              r={radius}
+              fill="none"
+              stroke={timerRunning ? "#F59E0B" : "var(--ink)"}
+              strokeWidth="4"
+              strokeLinecap="round"
+              strokeDasharray={circumference}
+              strokeDashoffset={strokeDashoffset}
+              style={{ transition: "stroke-dashoffset 0.35s linear" }}
+            />
+          </svg>
+          <div className="absolute inset-0 flex flex-col items-center justify-center tnum">
+            <span className="font-mono text-3xl font-bold ink tracking-tight">
+              {mins}:{secs}
+            </span>
+            <span className="font-mono text-[10px] ink-3 uppercase mt-0.5">
+              {pct}%
+            </span>
+          </div>
         </div>
-        <p className="text-xs text-zinc-500 mt-3 font-mono">
-          {t("sessionsTodayLabel")}: {sessionsDone} (+{sessionsDone * 100} XP)
+        <p className="text-xs ink-3 mt-4 font-mono tnum">
+          {t("sessionsTodayLabel")}: <strong className="ink">{sessionsDone}</strong> (+
+          {sessionsDone * 100} XP)
         </p>
       </div>
 
+      {/* Preset Durations including 15m Quick Sprint */}
       <div className="flex justify-center gap-2 flex-wrap">
         {[
+          { label: isEn ? "15m Sprint" : "15m Kilat", sec: 15 * 60 },
           { label: t("preset25"), sec: 25 * 60 },
           { label: t("preset50"), sec: 50 * 60 },
           { label: t("preset60"), sec: 60 * 60 },
@@ -76,10 +119,10 @@ export default function FocusTimerTab({
             key={preset.sec}
             type="button"
             onClick={() => onSelectPreset(preset.sec)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition ${
+            className={`px-3 py-1.5 rounded text-xs font-mono border transition ${
               timerPreset === preset.sec
-                ? `${accentBorder} bg-zinc-800 text-white`
-                : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
+                ? `${accentBorder} bg-surface ink font-semibold`
+                : "b-hairline bg-canvas ink-3 hover:ink"
             }`}
           >
             {preset.label}
@@ -87,25 +130,25 @@ export default function FocusTimerTab({
         ))}
       </div>
 
-      <div className="flex gap-3">
+      <div className="flex gap-2.5">
         <button
           type="button"
           onClick={onToggleTimer}
-          className={`flex-1 py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition ${
+          className={`flex-1 py-3 rounded font-semibold text-xs flex items-center justify-center gap-2 transition ${
             timerRunning
-              ? "bg-zinc-700 hover:bg-zinc-600 text-white"
-              : `${accentBg} text-zinc-950 hover:opacity-90`
+              ? "border b-strong bg-surface ink hover-surface"
+              : "btn-solid"
           }`}
         >
-          {timerRunning ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}
+          {timerRunning ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
           {timerRunning ? t("pauseTimer") : t("startFocus")}
         </button>
         <button
           type="button"
           onClick={onResetTimer}
-          className="px-5 py-3.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-semibold text-sm flex items-center gap-2"
+          className="px-4 py-3 rounded border b-hairline bg-canvas hover-surface ink-2 hover:ink font-semibold text-xs flex items-center gap-1.5"
         >
-          <RotateCcw className="w-4 h-4" /> {t("reset")}
+          <RotateCcw className="w-3.5 h-3.5" /> {t("reset")}
         </button>
       </div>
     </div>

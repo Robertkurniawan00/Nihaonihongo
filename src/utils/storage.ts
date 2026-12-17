@@ -675,7 +675,7 @@ export function loadLastBackupAt(): string | null {
   }
 }
 
-export function saveLastBackupAt(isoTimestamp: string): void {
+function saveLastBackupAt(isoTimestamp: string): void {
   try {
     if (typeof localStorage === "undefined") return;
     localStorage.setItem(KEYS.lastBackupAt, isoTimestamp);

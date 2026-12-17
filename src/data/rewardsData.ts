@@ -105,8 +105,8 @@ export const FORTUNE_GACHA_POOL: FortuneQuote[] = [
     meaningEn: "Advancing step by step in order always brings lasting results.",
   },
   {
-    luck: "小吉 (Shō-kichi • Semangat Imut!)",
-    luckEn: "小吉 (Shō-kichi • Small Blessing!)",
+    luck: "小吉 (Shō-kichi • Kemajuan Stabil)",
+    luckEn: "小吉 (Shō-kichi • Steady Blessing)",
     japaneseOrChinese: "千里の道も一歩から",
     reading: "Senri no michi mo ippo kara",
     meaning: "Perjalanan seribu mil selalu dimulai dari satu langkah kecil hari ini.",

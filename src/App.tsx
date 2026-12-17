@@ -1228,9 +1228,9 @@ export default function App() {
         {xpToast && (
           <div
             key={xpToast.id}
-            className="fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded border b-strong bg-panel text-amber-400 font-mono text-xs font-bold flex items-center gap-2 animate-bounceJoy"
+            className="fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded border b-strong bg-panel text-amber-400 font-mono text-xs font-semibold flex items-center gap-2 animate-scalePop tnum"
           >
-            <Sparkles className="w-3.5 h-3.5 text-yellow-400" /> +{xpToast.amount} XP &amp;{" "}
+            <Sparkles className="w-3.5 h-3.5 text-amber-400" /> +{xpToast.amount} XP · +{xpToast.amount}{" "}
             {t("xpToastSuffix")}
           </div>
         )}
@@ -1568,13 +1568,12 @@ export default function App() {
           <main className="flex-1 min-w-0 min-h-0 overflow-y-auto bg-canvas">
             <div className="max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
               {n5BannerVisible && program === "JLPT" && (
-                <div className="bg-emerald-950/50 border border-emerald-500/60 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 animate-scalePop">
+                <div className="bg-emerald-950/50 border border-emerald-500/60 rounded p-4 flex flex-wrap items-center justify-between gap-3 animate-scalePop">
                   <div className="space-y-0.5">
-                    <p className="text-sm font-bold text-emerald-300">
-                      🎉{" "}
+                    <p className="text-sm font-semibold text-emerald-300">
                       {lang === "en"
-                        ? "JLPT N5 Passed! Level N4 & Month 2 Unlocked (+150 XP & +150 Pts)"
-                        : "Selamat! Kamu Lulus N5 — Level N4 & Bulan 2 Resmi Terbuka (+150 XP & +150 Poin)"}
+                        ? "JLPT N5 Passed — Level N4 & Month 2 Unlocked (+150 XP / +150 Pts)"
+                        : "Lulus JLPT N5 — Level N4 & Bulan 2 Terbuka (+150 XP / +150 Poin)"}
                     </p>
                     <p className="text-xs ink-2">
                       {lang === "en"

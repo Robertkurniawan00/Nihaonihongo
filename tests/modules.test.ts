@@ -1085,6 +1085,48 @@ test("Vite SSR render smoke test renders App cleanly without runtime throw", asy
       writingHtml.includes("Ink Brush") && writingHtml.includes("Compare Outline"),
       "WritingPracticeModule HiDPI brush & compare controls missing"
     );
+
+    const { default: MascotBuddy } = await srv.ssrLoadModule("/src/components/MascotBuddy.tsx");
+    const mascotHtml = renderToString(
+      React.createElement(
+        I18nProvider,
+        { lang: "en", onChangeLang: () => {} },
+        React.createElement(MascotBuddy, {
+          program: "JLPT",
+          mood: "idle",
+          equippedItems: ["hat-crown", "face-glasses", "aura-sparkle"],
+          points: 1905,
+          accentText: "c-jp",
+        })
+      )
+    ).replace(/<!--.*?-->/g, "");
+    assert.ok(
+      mascotHtml.includes("Pochi · 柴犬") && mascotHtml.includes("1905 Pts") && mascotHtml.includes("Standby"),
+      "MascotBuddy refined anime portrait card failed to render"
+    );
+
+    const { default: FocusTimerTab } = await srv.ssrLoadModule("/src/components/FocusTimerTab.tsx");
+    const timerHtml = renderToString(
+      React.createElement(
+        I18nProvider,
+        { lang: "en", onChangeLang: () => {} },
+        React.createElement(FocusTimerTab, {
+          mins: "25",
+          secs: "00",
+          sessionsDone: 2,
+          timerPreset: 25 * 60,
+          timerRunning: false,
+          timerSoundEnabled: true,
+          accentBg: "bg-emerald-500",
+          accentBorder: "border-emerald-500/40",
+          onToggleSound: () => {},
+          onSelectPreset: () => {},
+          onToggleTimer: () => {},
+          onResetTimer: () => {},
+        })
+      )
+    ).replace(/<!--.*?-->/g, "");
+    assert.ok(timerHtml.includes("15m Sprint") && timerHtml.includes("25:00"), "FocusTimerTab dial failed to render");
   } finally {
     await srv.close();
   }

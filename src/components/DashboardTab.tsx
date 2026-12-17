@@ -234,23 +234,23 @@ export default function DashboardTab({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left Column: Target, Gate, Matrix, Forecast & Checklist */}
         <div className="lg:col-span-2 space-y-6">
-        <section className={`bg-zinc-900/80 border ${accentBorder} rounded-2xl p-5 shadow-lg`}>
+        <section className={`bg-panel border ${accentBorder} rounded p-5`}>
           <div className="flex flex-wrap justify-between items-center gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xs uppercase tracking-wider text-zinc-400 font-semibold">
+                <span className="text-[10px] font-mono uppercase tracking-wider ink-3 font-semibold">
                   {t("activePhaseTarget")}
                 </span>
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-200">
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded border b-hairline bg-surface ink-2">
                   {t("targetLevelLabel")}: {recommendedLevel}
                 </span>
               </div>
-              <h2 className={`text-xl font-bold mt-0.5 ${accentText}`}>{localizedTarget.phase}</h2>
+              <h2 className={`text-lg font-semibold mt-1 ${accentText}`}>{localizedTarget.phase}</h2>
             </div>
             <select
               value={month}
               onChange={(e) => onChangeMonth(Number(e.target.value))}
-              className="bg-zinc-800 text-sm rounded-xl px-3.5 py-2 border border-zinc-700 focus:outline-none focus:border-zinc-500"
+              className="bg-surface text-xs font-mono rounded px-3 py-1.5 border b-hairline ink focus:outline-none focus:border-[var(--border-strong)]"
             >
               {Array.from({ length: program === "JLPT" ? 5 : 6 }, (_, i) => i + 1).map((m) => {
                 const locked =
@@ -267,12 +267,12 @@ export default function DashboardTab({
             </select>
           </div>
 
-          <div className="mt-4 p-3.5 rounded-xl bg-zinc-950/70 border border-zinc-800/80">
-            <p className="font-mono text-sm text-zinc-100">
-              <span className="text-zinc-400">{t("quotaLabel")}:</span> {localizedTarget.quota}
+          <div className="mt-4 p-3.5 rounded bg-canvas border b-hairline space-y-1">
+            <p className="font-mono text-xs ink">
+              <span className="ink-3">{t("quotaLabel")}:</span> {localizedTarget.quota}
             </p>
-            <p className="mt-1.5 text-sm text-zinc-300 leading-relaxed">
-              <span className="text-zinc-400">{t("focusLabel")}:</span> {localizedTarget.focus}
+            <p className="text-xs ink-2 leading-relaxed">
+              <span className="ink-3">{t("focusLabel")}:</span> {localizedTarget.focus}
             </p>
           </div>
         </section>
@@ -286,65 +286,65 @@ export default function DashboardTab({
             : (unlockedHskTiers ?? ["HSK1"]).join(" → ");
           return (
             <section
-              className={`rounded-2xl p-5 border space-y-4 ${
+              className={`rounded p-5 border space-y-4 ${
                 gate.graduated
                   ? "bg-emerald-950/20 border-emerald-700/50"
-                  : "bg-zinc-900 border-amber-500/40"
+                  : "bg-panel border-amber-500/40"
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   {gate.graduated ? (
-                    <Unlock className="w-5 h-5 text-emerald-400" />
+                    <Unlock className="w-4 h-4 text-emerald-400" />
                   ) : (
-                    <Lock className="w-5 h-5 text-amber-400" />
+                    <Lock className="w-4 h-4 text-amber-400" />
                   )}
                   <div>
-                    <h3 className="text-sm font-bold">
+                    <h3 className="text-sm font-semibold ink">
                       {isJlpt
                         ? gate.graduated
                           ? isEn
-                            ? "JLPT N5 Graduated — N4+ Progression Open!"
-                            : "Lulus JLPT N5 — Tangga N4–N1 Terbuka!"
+                            ? "JLPT N5 Graduated — N4+ Progression Open"
+                            : "Lulus JLPT N5 — Tangga N4–N1 Terbuka"
                           : isEn
                           ? "N5 Mastery Gate (Required to Unlock N4)"
                           : "Syarat Lulus N5 (Untuk Membuka Level N4)"
                         : gate.graduated
                         ? isEn
-                          ? "HSK 1 Graduated — HSK 2+ Progression Open!"
-                          : "Lulus HSK 1 — Tangga HSK 2–6 Terbuka!"
+                          ? "HSK 1 Graduated — HSK 2+ Progression Open"
+                          : "Lulus HSK 1 — Tangga HSK 2–6 Terbuka"
                         : isEn
                         ? "HSK 1 Mastery Gate (Required to Unlock HSK 2)"
                         : "Syarat Lulus HSK 1 (Untuk Membuka HSK 2)"}
                     </h3>
-                    <p className="text-xs text-zinc-400">
+                    <p className="text-xs ink-2">
                       {gate.graduated
                         ? isEn
-                          ? `Active unlocked tiers: ${tierTrail}. Score ≥ 75% on level exams to unlock higher tiers.`
+                          ? `Unlocked tiers: ${tierTrail}. Score ≥ 75% on level exams to advance.`
                           : `Tier aktif terbuka: ${tierTrail}. Raih ≥ 75% di ujian per-level untuk naik tier.`
                         : isJlpt
                         ? isEn
                           ? "Complete all 4 N5 milestones below before advancing to N4."
-                          : "Selesaikan semua 4 syarat di bawah agar benar-benar siap lanjut ke N4."
+                          : "Selesaikan semua 4 syarat di bawah agar siap lanjut ke N4."
                         : isEn
                         ? "Complete all 3 HSK 1 milestones below before advancing to HSK 2."
                         : "Selesaikan 3 syarat dasar di bawah sebelum membuka HSK 2–6."}
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-zinc-950 border border-zinc-800 text-zinc-300">
+                <div className="flex items-center gap-2 tnum">
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-canvas border b-hairline ink-2">
                     {tierTrail}
                   </span>
-                  <span className="text-xs font-mono px-2.5 py-1 rounded-full bg-zinc-950 border border-zinc-800 text-zinc-200">
+                  <span className="text-xs font-mono px-2.5 py-0.5 rounded bg-canvas border b-hairline ink font-medium">
                     {gate.doneCount} / {gate.totalCount} ({gate.progressPct}%)
                   </span>
                 </div>
               </div>
 
-              <div className="w-full h-2 bg-zinc-800 rounded-full overflow-hidden">
+              <div className="w-full h-1.5 bg-surface rounded overflow-hidden">
                 <div
-                  className="h-full bg-emerald-500 transition-all duration-500"
+                  className="h-full bg-emerald-500 transition-all duration-300"
                   style={{ width: `${gate.progressPct}%` }}
                 />
               </div>
@@ -354,23 +354,23 @@ export default function DashboardTab({
                   {gate.checks.map((chk) => (
                     <div
                       key={chk.id}
-                      className={`rounded-xl p-3 border flex items-center justify-between gap-2 text-xs ${
+                      className={`rounded p-3 border flex items-center justify-between gap-2 text-xs ${
                         chk.passed
-                          ? "bg-emerald-950/30 border-emerald-700/50 text-emerald-200"
-                          : "bg-zinc-950 border-zinc-800 text-zinc-300"
+                          ? "bg-emerald-950/30 border-emerald-700/50 text-emerald-300"
+                          : "bg-canvas b-hairline ink-2"
                       }`}
                     >
                       <div className="flex items-start gap-2 min-w-0">
                         {chk.passed ? (
                           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                         ) : (
-                          <Circle className="w-4 h-4 text-zinc-500 shrink-0 mt-0.5" />
+                          <Circle className="w-4 h-4 ink-3 shrink-0 mt-0.5" />
                         )}
                         <div>
                           <p className="font-medium leading-snug">
                             {isEn ? chk.labelEn : chk.labelId}
                           </p>
-                          <span className="text-[11px] font-mono text-zinc-400">
+                          <span className="text-[11px] font-mono ink-3 tnum">
                             {chk.id === "exam"
                               ? `${chk.current}% / ${chk.target}%`
                               : `${chk.current} / ${chk.target}`}
@@ -381,7 +381,7 @@ export default function DashboardTab({
                         <button
                           type="button"
                           onClick={() => onNavigateTab(chk.targetTab)}
-                          className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-[11px] font-semibold shrink-0"
+                          className="px-2.5 py-1 rounded border b-hairline bg-panel hover-surface ink text-[11px] font-semibold shrink-0"
                         >
                           {isEn ? "Go →" : "Kerjakan →"}
                         </button>
@@ -393,7 +393,7 @@ export default function DashboardTab({
 
               {gate.graduated && (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
-                  <span className="text-zinc-300">
+                  <span className="ink-2">
                     {isEn
                       ? `Next target: Score ≥ 75% on ${recommendedLevel} Mock Exam to advance tier.`
                       : `Target berikutnya: Raih ≥ 75% di Ujian Simulasi ${recommendedLevel} untuk naik level.`}
@@ -401,7 +401,7 @@ export default function DashboardTab({
                   <button
                     type="button"
                     onClick={() => onNavigateTab("mocktest")}
-                    className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold"
+                    className="btn-solid px-3 py-1 rounded text-[11px] font-semibold"
                   >
                     {isEn ? "Open Exam →" : "Buka Ujian →"}
                   </button>
@@ -413,12 +413,14 @@ export default function DashboardTab({
 
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-400">
-              {t("dailyBlocksHeading")}
+            <h3 className="text-xs font-mono font-semibold uppercase tracking-wider ink-3">
+              {isEn
+                ? `Daily Study Blocks (${dailyIntensityHours}h Target)`
+                : `Blok Jadwal Harian (Target ${dailyIntensityHours} Jam)`}
             </h3>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 tnum">
               {onChangeDailyIntensity && (
-                <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-lg p-0.5 text-[11px] font-mono">
+                <div className="flex items-center gap-0.5 bg-panel border b-hairline rounded p-0.5 text-[11px] font-mono">
                   {([2, 5, 10] as const).map((hrs) => (
                     <button
                       key={hrs}
@@ -426,8 +428,8 @@ export default function DashboardTab({
                       onClick={() => onChangeDailyIntensity(hrs)}
                       className={`px-2 py-0.5 rounded transition ${
                         dailyIntensityHours === hrs
-                          ? `${accentBg} text-zinc-950 font-bold`
-                          : "text-zinc-400 hover:text-zinc-200"
+                          ? "bg-surface ink border b-strong font-semibold"
+                          : "ink-3 hover:ink"
                       }`}
                     >
                       {hrs}h
@@ -435,7 +437,7 @@ export default function DashboardTab({
                   ))}
                 </div>
               )}
-              <span className="text-xs font-mono text-zinc-400">
+              <span className="text-xs font-mono ink-2">
                 {completedHours} / {dailyIntensityHours} {t("hoursDoneLabel")}
               </span>
             </div>
@@ -447,30 +449,30 @@ export default function DashboardTab({
               <div
                 key={block.id}
                 onClick={() => onToggleBlock(i)}
-                className={`group flex items-center justify-between gap-4 p-4 rounded-xl border cursor-pointer transition ${
+                className={`group flex items-center justify-between gap-4 p-3.5 rounded border cursor-pointer transition ${
                   isDone
-                    ? "bg-zinc-900/40 border-zinc-800/60 opacity-75"
-                    : "bg-zinc-900 border-zinc-800 hover:border-zinc-600"
+                    ? "bg-canvas/60 b-hairline opacity-65"
+                    : "bg-panel b-hairline hover-surface"
                 }`}
               >
                 <div className="flex items-center gap-3.5">
                   {isDone ? (
-                    <CheckCircle2 className={`w-6 h-6 shrink-0 ${accentText}`} />
+                    <CheckCircle2 className={`w-5 h-5 shrink-0 ${accentText}`} />
                   ) : (
-                    <Circle className="w-6 h-6 shrink-0 text-zinc-600 group-hover:text-zinc-400" />
+                    <Circle className="w-5 h-5 shrink-0 ink-3 group-hover:ink-2" />
                   )}
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-300">
+                      <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-surface border b-hairline ink-2">
                         {block.time}
                       </span>
-                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-zinc-800/70 text-zinc-400">
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-canvas border b-hairline ink-3">
                         {block.category}
                       </span>
                     </div>
                     <p
-                      className={`mt-1 font-medium ${
-                        isDone ? "line-through text-zinc-500" : "text-zinc-100"
+                      className={`mt-1 text-sm font-medium ${
+                        isDone ? "line-through ink-3" : "ink"
                       }`}
                     >
                       {lang === "en" ? block.titleEn : block.title}
@@ -478,11 +480,11 @@ export default function DashboardTab({
                   </div>
                 </div>
 
-                <div className="text-right shrink-0">
-                  <span className="text-xs font-mono text-zinc-400 block">
+                <div className="text-right shrink-0 tnum">
+                  <span className="text-xs font-mono ink-2 block">
                     {block.durationHours} {t("hourUnit")}
                   </span>
-                  <span className="text-xs font-mono text-yellow-500/90">+{block.xp} XP</span>
+                  <span className="text-[11px] font-mono text-amber-400">+{block.xp} XP</span>
                 </div>
               </div>
             );
@@ -658,100 +660,102 @@ export default function DashboardTab({
           onSpeakCheer={onSpeak}
         />
 
-        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+        <div className="bg-panel border b-hairline rounded p-4">
           <div className="flex justify-between items-center mb-2">
-            <span className="text-sm font-medium text-zinc-300">{t("dailyProgress")}</span>
-            <span className={`text-lg font-bold font-mono ${accentText}`}>{progress}%</span>
+            <span className="text-xs font-mono uppercase tracking-wider ink-3">{t("dailyProgress")}</span>
+            <span className={`text-base font-bold font-mono tnum ${accentText}`}>{progress}%</span>
           </div>
-          <div className="w-full bg-zinc-800 h-3 rounded-full overflow-hidden">
+          <div className="w-full bg-surface h-2 rounded overflow-hidden">
             <div
-              className={`${accentBg} h-full transition-all duration-500`}
+              className={`${accentBg} h-full transition-all duration-300`}
               style={{ width: `${progress}%` }}
             />
           </div>
-          <p className="mt-3 text-xs text-zinc-400">
+          <p className="mt-2.5 text-xs ink-2">
             {progress >= 100
-              ? t("targetReachedMsg")
+              ? isEn
+                ? `${dailyIntensityHours}h daily target achieved.`
+                : `Target ${dailyIntensityHours} jam hari ini tercapai.`
               : `${t("remainingHoursPrefix") ? `${t("remainingHoursPrefix")} ` : ""}${Math.max(0, dailyIntensityHours - completedHours).toFixed(1).replace(/\.0$/, "")} ${t("remainingHoursSuffix")}`}
           </p>
 
-          <div className="mt-4 pt-4 border-t border-zinc-800/80 space-y-1.5">
-            <div className="flex justify-between items-center text-xs">
-              <span className="font-semibold text-yellow-400">{rankInfo.rank}</span>
-              <span className="font-mono text-zinc-400">
+          <div className="mt-4 pt-3.5 border-t b-hairline space-y-1.5">
+            <div className="flex justify-between items-center text-xs tnum">
+              <span className="font-semibold text-amber-400">{rankInfo.rank}</span>
+              <span className="font-mono ink-2">
                 {rankInfo.nextRank ? `${xp} / ${rankInfo.nextThreshold} XP` : `${xp} XP (MAX)`}
               </span>
             </div>
-            <div className="w-full bg-zinc-800 h-2 rounded-full overflow-hidden">
+            <div className="w-full bg-surface h-1.5 rounded overflow-hidden">
               <div
-                className="bg-yellow-400 h-full transition-all duration-500"
+                className="bg-amber-400 h-full transition-all duration-300"
                 style={{ width: `${rankInfo.progressPct}%` }}
               />
             </div>
             {rankInfo.nextRank && (
-              <p className="text-[11px] text-zinc-500">
+              <p className="text-[11px] ink-3">
                 {t("nextRankLabel")}: {rankInfo.nextRank}
               </p>
             )}
           </div>
         </div>
 
-        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+        <div className="bg-panel border b-hairline rounded p-4">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-sm font-medium text-zinc-300 flex items-center gap-2">
-              <Clock className="w-4 h-4 text-amber-400" /> {t("quickFocus")}
+            <span className="text-xs font-mono uppercase tracking-wider ink-3 flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-amber-400" /> {t("quickFocus")}
             </span>
-            <span className="text-xs font-mono text-zinc-400">
+            <span className="text-xs font-mono ink-2 tnum">
               {t("sessionsLabel")}: {sessionsDone}
             </span>
           </div>
-          <div className="text-center py-4 bg-zinc-950 rounded-xl border border-zinc-800/80">
-            <div className="font-mono text-4xl font-bold tracking-wider text-amber-400">
+          <div className="text-center py-3.5 bg-canvas rounded border b-hairline tnum">
+            <div className="font-mono text-3xl font-bold tracking-wider text-amber-400">
               {mins}:{secs}
             </div>
           </div>
-          <div className="mt-4 flex gap-2">
+          <div className="mt-3 flex gap-2">
             <button
               type="button"
               onClick={onToggleTimer}
-              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl font-semibold text-sm transition ${
+              className={`flex-1 flex items-center justify-center gap-2 py-2 rounded font-semibold text-xs transition ${
                 timerRunning
-                  ? "bg-zinc-700 hover:bg-zinc-600 text-white"
-                  : `${accentBg} text-zinc-950 hover:opacity-90`
+                  ? "border b-strong bg-surface ink hover-surface"
+                  : "btn-solid"
               }`}
             >
               {timerRunning ? (
                 <>
-                  <Pause className="w-4 h-4" /> {t("pause")}
+                  <Pause className="w-3.5 h-3.5" /> {t("pause")}
                 </>
               ) : (
                 <>
-                  <Play className="w-4 h-4" /> {t("start")}
+                  <Play className="w-3.5 h-3.5" /> {t("start")}
                 </>
               )}
             </button>
             <button
               type="button"
               onClick={onResetTimer}
-              className="px-3 py-2.5 bg-zinc-800 hover:bg-zinc-700 rounded-xl text-zinc-300"
+              className="px-3 py-2 bg-canvas border b-hairline hover-surface rounded ink-2 hover:ink"
               title={t("resetTimerTooltip")}
             >
-              <RotateCcw className="w-4 h-4" />
+              <RotateCcw className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
 
         <div
           onClick={() => onNavigateTab("teacher")}
-          className={`bg-zinc-900 border ${accentBorder} hover:border-zinc-500 rounded-2xl p-5 cursor-pointer transition group`}
+          className={`bg-panel border ${accentBorder} hover-surface rounded p-4 cursor-pointer transition group`}
         >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-zinc-800 text-zinc-200">
-                <UserCheck className={`w-5 h-5 ${accentText}`} />
+              <div className="p-2 rounded border b-hairline bg-canvas ink">
+                <UserCheck className={`w-4 h-4 ${accentText}`} />
               </div>
               <div>
-                <h4 className="font-semibold text-sm">
+                <h4 className="font-semibold text-sm ink">
                   {program === "JLPT"
                     ? isEn
                       ? "Japanese Tutor (Sensei)"
@@ -760,54 +764,54 @@ export default function DashboardTab({
                     ? "Mandarin Tutor (Laoshi)"
                     : "Tutor Mandarin (Laoshi)"}
                 </h4>
-                <p className="text-xs text-zinc-400">{t("quickTeacherDesc")}</p>
+                <p className="text-xs ink-2">{t("quickTeacherDesc")}</p>
               </div>
             </div>
-            <ChevronRight className="w-5 h-5 text-zinc-500 group-hover:translate-x-1 transition" />
+            <ChevronRight className="w-4 h-4 ink-3 group-hover:translate-x-0.5 transition" />
           </div>
         </div>
 
         <div
           onClick={() => onNavigateTab("modules")}
-          className="bg-zinc-900 border border-zinc-800 hover:border-zinc-600 rounded-2xl p-5 cursor-pointer transition group"
+          className="bg-panel border b-hairline hover-surface rounded p-4 cursor-pointer transition group"
         >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-zinc-800 text-zinc-200">
-                <GraduationCap className={`w-5 h-5 ${accentText}`} />
+              <div className="p-2 rounded border b-hairline bg-canvas ink">
+                <GraduationCap className={`w-4 h-4 ${accentText}`} />
               </div>
               <div>
-                <h4 className="font-semibold text-sm">{t("quickModulesTitle")}</h4>
-                <p className="text-xs text-zinc-400">{t("quickModulesDesc")}</p>
+                <h4 className="font-semibold text-sm ink">{t("quickModulesTitle")}</h4>
+                <p className="text-xs ink-2">{t("quickModulesDesc")}</p>
               </div>
             </div>
-            <ChevronRight className="w-5 h-5 text-zinc-500 group-hover:translate-x-1 transition" />
+            <ChevronRight className="w-4 h-4 ink-3 group-hover:translate-x-0.5 transition" />
           </div>
         </div>
 
         <div
           onClick={() => onNavigateTab("battle")}
-          className="bg-zinc-900 border border-zinc-800 hover:border-zinc-600 rounded-2xl p-5 cursor-pointer transition group"
+          className="bg-panel border b-hairline hover-surface rounded p-4 cursor-pointer transition group"
         >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-zinc-800 text-zinc-200">
-                <Swords className={`w-5 h-5 ${accentText}`} />
+              <div className="p-2 rounded border b-hairline bg-canvas ink">
+                <Swords className={`w-4 h-4 ${accentText}`} />
               </div>
               <div>
-                <h4 className="font-semibold text-sm">{t("quickBattleTitle")}</h4>
-                <p className="text-xs text-zinc-400">{t("quickBattleDesc")}</p>
+                <h4 className="font-semibold text-sm ink">{t("quickBattleTitle")}</h4>
+                <p className="text-xs ink-2">{t("quickBattleDesc")}</p>
               </div>
             </div>
-            <ChevronRight className="w-5 h-5 text-zinc-500 group-hover:translate-x-1 transition" />
+            <ChevronRight className="w-4 h-4 ink-3 group-hover:translate-x-0.5 transition" />
           </div>
         </div>
 
         {/* Quick Study Notes */}
-        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-2.5">
+        <div className="bg-panel border b-hairline rounded p-4 space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-zinc-300 flex items-center gap-2">
-              <StickyNote className={`w-4 h-4 ${accentText}`} /> {t("studyNotesTitle")}
+            <span className="text-xs font-mono uppercase tracking-wider ink-3 flex items-center gap-1.5">
+              <StickyNote className={`w-3.5 h-3.5 ${accentText}`} /> {t("studyNotesTitle")}
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -825,12 +829,12 @@ export default function DashboardTab({
                   a.click();
                   URL.revokeObjectURL(url);
                 }}
-                className="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-zinc-300 inline-flex items-center gap-1"
+                className="text-[11px] font-mono px-2 py-0.5 rounded border b-hairline bg-canvas hover-surface disabled:opacity-40 ink-2 inline-flex items-center gap-1"
                 title={isEn ? "Export notes as Markdown (.md)" : "Ekspor catatan sebagai Markdown (.md)"}
               >
                 <Download className="w-3 h-3" /> .md
               </button>
-              <span className="text-[11px] font-mono text-zinc-500">{t("autoSave")}</span>
+              <span className="text-[10px] font-mono ink-3">{t("autoSave")}</span>
             </div>
           </div>
           <textarea
@@ -838,7 +842,7 @@ export default function DashboardTab({
             value={studyNotes}
             onChange={(e) => onChangeNotes(e.target.value)}
             placeholder={t("studyNotesPlaceholder")}
-            className="w-full bg-zinc-950 border border-zinc-800 rounded-xl p-3 text-xs text-zinc-200 leading-relaxed focus:outline-none focus:border-zinc-600 resize-y"
+            className="w-full bg-canvas border b-hairline rounded p-2.5 text-xs ink leading-relaxed focus:outline-none focus:border-[var(--border-strong)] resize-y"
           />
         </div>
       </div>

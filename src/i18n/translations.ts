@@ -3,7 +3,6 @@ export type AppLang = "id" | "en";
 export const TRANSLATIONS = {
   id: {
     appTitle: "NIHAONIHONGO",
-    appSubtitlePrefix: "JLPT N5–N1 (5 Bln) • HSK 1–6 (6 Bln)",
     webMode: "Web Mode",
     tauriSqlite: "Tauri SQLite",
     streakSuffix: "h",
@@ -109,15 +108,8 @@ export const TRANSLATIONS = {
     battleWave: "Ronde",
     battleScore: "Skor",
     battleBestScore: "Rekor",
-    battleBestWave: "Ronde Tertinggi",
-    battleBossLabel: "Tantangan",
-    battlePlayerLabel: "Nyawa Pemain",
-    battleCombo: "Combo",
-    battlePlayAudio: "Putar Audio (A)",
     battleNextWave: "Ronde Berikutnya",
     battleRestart: "Main Lagi",
-    battleVictoryTitle: "MENANG!",
-    battleDefeatTitle: "COBA LAGI!",
     battleInitLog: "Tantangan dimulai! Pilih arti karakter yang benar untuk menyerang.",
     battleNextWaveLog: "Ronde baru dimulai! Tantangan lebih seru menanti.",
     battleNewGameLog: "Permainan baru dimulai! Fokus dan selesaikan semua ronde.",
@@ -135,9 +127,6 @@ export const TRANSLATIONS = {
     srsDueOnly: "Jatuh Tempo Saja",
     srsSearchPlaceholder: "Cari karakter, bacaan, atau arti...",
     srsShowFrontHint: "Klik / Spasi untuk balik kartu",
-    srsFrontLabel: "DEPAN",
-    srsBackLabel: "BELAKANG",
-    srsExampleLabel: "Contoh",
     srsEmptyDeck: "Tidak ada kartu yang cocok dengan filter saat ini.",
     srsAgain: "Ulangi (1)",
     srsHard: "Sulit (2)",
@@ -184,7 +173,6 @@ export const TRANSLATIONS = {
     rewardsSubtitle: "Kumpulkan poin dari latihanmu, selesaikan misi harian, dan hias maskotmu",
 
     // Mascot Buddy
-    mascotTapHint: "Klik untuk penyemangat",
     mascotPtsLabel: "Poin",
 
     // Error Boundary
@@ -196,7 +184,6 @@ export const TRANSLATIONS = {
 
   en: {
     appTitle: "NIHAONIHONGO",
-    appSubtitlePrefix: "JLPT N5–N1 (5 Mo) • HSK 1–6 (6 Mo)",
     webMode: "Web Mode",
     tauriSqlite: "Tauri SQLite",
     streakSuffix: "d",
@@ -302,15 +289,8 @@ export const TRANSLATIONS = {
     battleWave: "Round",
     battleScore: "Score",
     battleBestScore: "Best",
-    battleBestWave: "Best Round",
-    battleBossLabel: "Challenge",
-    battlePlayerLabel: "Lives",
-    battleCombo: "Combo",
-    battlePlayAudio: "Play Audio (A)",
     battleNextWave: "Next Round",
     battleRestart: "Play Again",
-    battleVictoryTitle: "CLEARED!",
-    battleDefeatTitle: "TRY AGAIN!",
     battleInitLog: "Challenge started! Pick the right meaning to strike.",
     battleNextWaveLog: "New round started! Stay focused for bonus XP.",
     battleNewGameLog: "New challenge started! Clear every round cleanly.",
@@ -328,9 +308,6 @@ export const TRANSLATIONS = {
     srsDueOnly: "Due Only",
     srsSearchPlaceholder: "Search character, reading, or meaning...",
     srsShowFrontHint: "Click / Space to flip card",
-    srsFrontLabel: "FRONT",
-    srsBackLabel: "BACK",
-    srsExampleLabel: "Example",
     srsEmptyDeck: "No cards match the current filter.",
     srsAgain: "Again (1)",
     srsHard: "Hard (2)",
@@ -377,7 +354,6 @@ export const TRANSLATIONS = {
     rewardsSubtitle: "Earn points from real study sessions, claim quests, and customize your mascot",
 
     // Mascot Buddy
-    mascotTapHint: "Click for a cheer",
     mascotPtsLabel: "Pts",
 
     // Error Boundary

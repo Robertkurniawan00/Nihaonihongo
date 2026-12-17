@@ -187,6 +187,35 @@ rt {
   border-left-color: var(--ink) !important;
 }
 
+/* Cel-Shaded Mascot Idle Breathing & Natural Anime Eye Blink */
+@keyframes mascotBreathe {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-2px) scale(1.012);
+  }
+}
+
+@keyframes animeBlink {
+  0%, 92%, 100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.08);
+  }
+}
+
+.animate-mascot-breathe {
+  animation: mascotBreathe 3.4s ease-in-out infinite;
+}
+
+.animate-anime-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: animeBlink 4.6s ease-in-out infinite;
+}
+
 /* Mandarin Tone Colors */
 .tone-1 {
   color: var(--tone-1);

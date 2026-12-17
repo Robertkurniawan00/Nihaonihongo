@@ -18,15 +18,15 @@ export const N5_TEXTBOOK_UNIT_IDS = [
   "bkb-1",
 ] as const;
 
-export const N5_TUTOR_LESSON_IDS = [
+const N5_TUTOR_LESSON_IDS = [
   "vt-jlpt-wa-ga",
   "vt-jlpt-ni-de",
   "vt-jlpt-te-form",
 ] as const;
 
-export const N5_MIN_TEXTBOOK_UNITS = 2;
-export const N5_MIN_TUTOR_LESSONS = 1;
-export const N5_MIN_SRS_MATURE_CARDS = 2;
+const N5_MIN_TEXTBOOK_UNITS = 2;
+const N5_MIN_TUTOR_LESSONS = 1;
+const N5_MIN_SRS_MATURE_CARDS = 2;
 export const N5_MOCK_PASS_PCT = 80;
 export const JLPT_UPPER_MOCK_PASS_PCT = 75;
 
@@ -36,20 +36,14 @@ export const REQUIRED_HSK1_CORE_MODULES = [
   "sb-hsk-1",
   "vt-hsk-shi-hen",
 ] as const;
-export const HSK1_MIN_SRS_MATURE_CARDS = 2;
+const HSK1_MIN_SRS_MATURE_CARDS = 2;
 export const HSK_MOCK_PASS_PCT = 75;
 
 export type JlptTier = "N5" | "N4" | "N3" | "N2" | "N1";
-export const JLPT_TIER_ORDER: JlptTier[] = ["N5", "N4", "N3", "N2", "N1"];
 
 export type HskTier = "HSK1" | "HSK2" | "HSK3" | "HSK4" | "HSK5" | "HSK6";
-export const HSK_TIER_ORDER: HskTier[] = ["HSK1", "HSK2", "HSK3", "HSK4", "HSK5", "HSK6"];
 
 export const HSK1_TEXTBOOK_UNIT_IDS = ["hsc-1-2", "npcr-1-4"] as const;
-
-export function getMaxMonths(program: ProgramType): number {
-  return program === "JLPT" ? 5 : 6;
-}
 
 /**
  * Evaluates whether the learner has mastered HSK 1 basics cleanly before opening HSK 2+.
@@ -111,14 +105,6 @@ export function evaluateHsk1GraduationStatus(params: {
   };
 }
 
-export function evaluateHsk1Graduation(params: {
-  completedModuleIds: string[];
-  cards: Flashcard[];
-  passedExams: Record<string, number>;
-}): boolean {
-  return evaluateHsk1GraduationStatus(params).graduated;
-}
-
 export function getUnlockedHskTiers(
   hsk1Graduated: boolean,
   passedExams: Record<string, number>
@@ -141,7 +127,7 @@ export function getUnlockedHskTiers(
   return unlocked;
 }
 
-export function extractHskTiers(levelTag: string): HskTier[] {
+function extractHskTiers(levelTag: string): HskTier[] {
   const norm = levelTag.toUpperCase();
   const found = new Set<HskTier>();
   for (const m of norm.matchAll(/\bHSK\s*([1-6])(?:\s*[–-]\s*([1-6]))?\b/g)) {
