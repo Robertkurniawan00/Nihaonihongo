@@ -105,6 +105,17 @@ export default function PracticeModulesTab({
   const { t, lang } = useI18n();
   const [subTab, setSubTab] = useState<SubModuleType>(() => loadSavedSubTab());
   const [extraGrammar, setExtraGrammar] = useState<GrammarModuleItem[]>([]);
+  const [writingTargetChar, setWritingTargetChar] = useState<string | undefined>(undefined);
+
+  const openInCalligraphy = (char: string) => {
+    const firstCjk = Array.from(char.trim()).find((ch) =>
+      /[\u3040-\u30ff\u4e00-\u9fff]/.test(ch)
+    );
+    if (firstCjk) {
+      setWritingTargetChar(firstCjk);
+      setSubTab("writing");
+    }
+  };
 
   useEffect(() => {
     try {
@@ -244,6 +255,7 @@ export default function PracticeModulesTab({
           onSpeak={onSpeak}
           onImportToSrs={onImportToSrs}
           onAwardXp={onAwardXp}
+          onPracticeCalligraphy={openInCalligraphy}
         />
       )}
 
@@ -301,11 +313,15 @@ export default function PracticeModulesTab({
           program={program}
           unlockedJlptTiers={unlockedJlptTiers}
           unlockedHskTiers={unlockedHskTiers}
+          cards={cards}
+          existingCharacters={existingChars}
           accentBg={accentBg}
           accentBorder={accentBorder}
           accentText={accentText}
           completedIds={completedSet}
           onCompleteModule={onCompleteModule}
+          onImportToSrs={onImportToSrs}
+          onPracticeCalligraphy={openInCalligraphy}
           onRecordMistakes={onRecordMistakes}
           onSpeak={onSpeak}
         />
@@ -330,6 +346,7 @@ export default function PracticeModulesTab({
         <WritingPracticeModule
           key={`write-${program}`}
           program={program}
+          initialChar={writingTargetChar}
           accentBg={accentBg}
           accentBorder={accentBorder}
           accentText={accentText}

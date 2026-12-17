@@ -26,6 +26,7 @@ import ProsodyDisplay from "./ProsodyDisplay";
 interface SrsFlashcardTabProps {
   program: ProgramType;
   recommendedLevel?: string;
+  initialLevelFilter?: string;
   unlockedJlptTiers?: JlptTier[];
   unlockedHskTiers?: HskTier[];
   cards: Flashcard[];
@@ -38,6 +39,8 @@ interface SrsFlashcardTabProps {
   accentBg: string;
   accentBorder: string;
   accentText: string;
+  canUndo?: boolean;
+  onUndoRate?: () => void;
   onRateCard: (cardId: number, quality: ReviewQuality) => void;
   onAddCard: (
     card: Omit<Flashcard, "id" | "easeFactor" | "intervalDays" | "repetitions" | "nextReview">
@@ -51,7 +54,7 @@ interface SrsFlashcardTabProps {
   ) => void;
   onDeleteCard: (cardId: number) => void;
   onResetDeck: () => void;
-  onSpeak: (text: string, prog: ProgramType) => void;
+  onSpeak: (text: string, prog: ProgramType, rateOverride?: number) => void;
 }
 
 function escapeCsvCell(value: string): string {
@@ -86,6 +89,7 @@ function parseCsvLine(line: string): string[] {
 export default function SrsFlashcardTab({
   program,
   recommendedLevel,
+  initialLevelFilter,
   unlockedJlptTiers = ["N5", "N4", "N3", "N2", "N1"],
   unlockedHskTiers,
   cards,
@@ -98,6 +102,8 @@ export default function SrsFlashcardTab({
   accentBg,
   accentBorder,
   accentText,
+  canUndo = false,
+  onUndoRate,
   onRateCard,
   onAddCard,
   onImportCards,
@@ -108,7 +114,15 @@ export default function SrsFlashcardTab({
 }: SrsFlashcardTabProps) {
   const { t, lang } = useI18n();
   const todayStr = getLocalDateISO();
-  const [levelFilter, setLevelFilter] = useState<string>("ALL");
+  const [levelFilter, setLevelFilter] = useState<string>(initialLevelFilter || "ALL");
+
+  useEffect(() => {
+    if (initialLevelFilter) {
+      setLevelFilter(initialLevelFilter);
+      setCardIndex(0);
+      setIsFlipped(false);
+    }
+  }, [initialLevelFilter]);
   const [difficultyFilter, setDifficultyFilter] = useState<"all" | "hard" | "custom">("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [dueOnly, setDueOnly] = useState<boolean>(initialDueOnly);
@@ -191,6 +205,26 @@ export default function SrsFlashcardTab({
     [programCards, todayStr]
   );
 
+  const queueCounts = useMemo(() => {
+    const newCards = filteredCards.filter((c) => c.repetitions === 0).length;
+    const learningCards = filteredCards.filter(
+      (c) => c.repetitions > 0 && c.intervalDays < 6
+    ).length;
+    const dueCards = filteredCards.filter(
+      (c) => c.intervalDays >= 6 || c.nextReview <= todayStr
+    ).length;
+    return { newCards, learningCards, dueCards };
+  }, [filteredCards, todayStr]);
+
+  const handleUndoLast = useCallback(() => {
+    if (!canUndo || !onUndoRate) return;
+    onUndoRate();
+    setIsFlipped(false);
+    setCardIndex((prev) =>
+      filteredCards.length > 0 ? (prev - 1 + filteredCards.length) % filteredCards.length : 0
+    );
+  }, [canUndo, onUndoRate, filteredCards.length]);
+
   const safeIdx = filteredCards.length > 0 ? cardIndex % filteredCards.length : 0;
   const currentCard = filteredCards[safeIdx];
 
@@ -208,18 +242,25 @@ export default function SrsFlashcardTab({
     [currentCard, filteredCards.length, onRateCard]
   );
 
-  // Keyboard shortcuts: Space (Flip), 1-4 (Rate), A (Speak)
+  // Keyboard shortcuts: Space (Flip), 1-4 (Rate), A (Normal 1.0x), S (Slow 0.75x), Z (Undo)
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
       const tag = (ev.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (ev.key.toLowerCase() === "z" && !ev.ctrlKey && !ev.metaKey && canUndo) {
+        ev.preventDefault();
+        handleUndoLast();
+        return;
+      }
       if (!currentCard) return;
 
       if (ev.code === "Space") {
         ev.preventDefault();
         setIsFlipped((f) => !f);
       } else if (ev.key.toLowerCase() === "a") {
-        onSpeak(currentCard.character, currentCard.program);
+        onSpeak(currentCard.character, currentCard.program, 1.0);
+      } else if (ev.key.toLowerCase() === "s") {
+        onSpeak(currentCard.character, currentCard.program, 0.75);
       } else if (isFlipped) {
         if (ev.key === "1") handleRate("again");
         else if (ev.key === "2") handleRate("hard");
@@ -229,7 +270,7 @@ export default function SrsFlashcardTab({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [currentCard, isFlipped, handleRate, onSpeak]);
+  }, [currentCard, isFlipped, handleRate, onSpeak, canUndo, handleUndoLast]);
 
   const handleCreateCard = (e: React.FormEvent) => {
     e.preventDefault();
@@ -561,20 +602,58 @@ export default function SrsFlashcardTab({
             </select>
           </div>
         </div>
-        {sessionStats.reviewed > 0 && (
-          <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400 pt-1 border-t border-zinc-800/70">
-            <span>
-              {lang === "en" ? "Session Reviewed:" : "Sesi Diulas:"}{" "}
-              <strong className="text-zinc-200">{sessionStats.reviewed}</strong>
+        <div className="flex flex-wrap items-center justify-between gap-3 text-[11px] font-mono ink-2 pt-2 border-t b-hairline tnum">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-[#2563EB]">
+              {lang === "en" ? "New:" : "Baru:"} <strong>{queueCounts.newCards}</strong>
             </span>
-            <span>
-              {lang === "en" ? "Session Accuracy:" : "Akurasi Sesi:"}{" "}
-              <strong className="text-emerald-400">
-                {Math.round((sessionStats.passed / sessionStats.reviewed) * 100)}%
-              </strong>
+            <span className="text-[#D97706]">
+              {lang === "en" ? "Learning:" : "Belajar:"} <strong>{queueCounts.learningCards}</strong>
             </span>
+            <span className="text-[#16A34A]">
+              {lang === "en" ? "Due/Mature:" : "Jatuh Tempo:"} <strong>{queueCounts.dueCards}</strong>
+            </span>
+            {sessionStats.reviewed > 0 && (
+              <>
+                <span className="ink-3">|</span>
+                <span>
+                  {lang === "en" ? "Reviewed:" : "Diulas:"}{" "}
+                  <strong className="ink">{sessionStats.reviewed}</strong> (
+                  <strong className="text-emerald-400">
+                    {Math.round((sessionStats.passed / sessionStats.reviewed) * 100)}%
+                  </strong>
+                  )
+                </span>
+              </>
+            )}
           </div>
-        )}
+          {onUndoRate && (
+            <button
+              type="button"
+              onClick={handleUndoLast}
+              disabled={!canUndo}
+              className="px-2 py-0.5 rounded border b-hairline hover-surface ink-2 hover:ink disabled:opacity-40 inline-flex items-center gap-1"
+              title={lang === "en" ? "Undo last card rating (Z)" : "Urungkan penilaian terakhir (Z)"}
+            >
+              <span>{lang === "en" ? "Undo" : "Urungkan"}</span>
+              <span className="kbd">Z</span>
+            </button>
+          )}
+        </div>
+        <div className="h-[2px] w-full bg-surface rounded overflow-hidden">
+          <div
+            className={`h-full transition-all duration-150 ${
+              program === "JLPT" ? "bg-jp" : "bg-zh"
+            }`}
+            style={{
+              width: `${
+                filteredCards.length > 0
+                  ? Math.round(((safeIdx + 1) / filteredCards.length) * 100)
+                  : 0
+              }%`,
+            }}
+          />
+        </div>
 
         <div className="relative">
           <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -705,12 +784,26 @@ export default function SrsFlashcardTab({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onSpeak(currentCard.character, currentCard.program);
+                      onSpeak(currentCard.character, currentCard.program, 1.0);
                     }}
-                    className="p-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition"
-                    title={lang === "en" ? "Play Pronunciation (TTS)" : "Putar Pelafalan (TTS)"}
+                    className="px-2 py-1 rounded border b-hairline bg-surface hover-surface ink-2 hover:ink text-[11px] font-mono inline-flex items-center gap-1 transition"
+                    title={lang === "en" ? "Play Pronunciation 1.0x (A)" : "Putar Pelafalan 1.0x (A)"}
                   >
-                    <Volume2 className="w-4 h-4" />
+                    <Volume2 className="w-3.5 h-3.5" />
+                    <span>1.0x</span>
+                    <span className="kbd">A</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSpeak(currentCard.character, currentCard.program, 0.75);
+                    }}
+                    className="px-2 py-1 rounded border b-hairline bg-surface hover-surface ink-2 hover:ink text-[11px] font-mono inline-flex items-center gap-1 transition"
+                    title={lang === "en" ? "Play Slow 0.75x (S)" : "Putar Lambat 0.75x (S)"}
+                  >
+                    <span>0.75x</span>
+                    <span className="kbd">S</span>
                   </button>
                   {onUpdateCard && (
                     <button
@@ -858,17 +951,29 @@ export default function SrsFlashcardTab({
               <div
                 className={`absolute inset-0 backface-hidden rotate-y-180 bg-zinc-900 border ${accentBorder} rounded-3xl p-8 flex flex-col items-center justify-center text-center shadow-xl overflow-y-auto`}
               >
-                <div className="absolute top-4 right-4">
+                <div className="absolute top-4 right-4 flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onSpeak(currentCard.character, currentCard.program);
+                      onSpeak(currentCard.character, currentCard.program, 1.0);
                     }}
-                    className="p-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition"
-                    title={lang === "en" ? "Play Pronunciation (TTS)" : "Putar Pelafalan (TTS)"}
+                    className="px-2 py-1 rounded border b-hairline bg-surface hover-surface ink-2 hover:ink text-[11px] font-mono inline-flex items-center gap-1 transition"
+                    title={lang === "en" ? "Play Pronunciation 1.0x (A)" : "Putar Pelafalan 1.0x (A)"}
                   >
-                    <Volume2 className="w-4 h-4" />
+                    <Volume2 className="w-3.5 h-3.5" />
+                    <span>1.0x</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSpeak(currentCard.character, currentCard.program, 0.75);
+                    }}
+                    className="px-2 py-1 rounded border b-hairline bg-surface hover-surface ink-2 hover:ink text-[11px] font-mono inline-flex items-center gap-1 transition"
+                    title={lang === "en" ? "Play Slow 0.75x (S)" : "Putar Lambat 0.75x (S)"}
+                  >
+                    <span>0.75x</span>
                   </button>
                 </div>
 
@@ -890,9 +995,22 @@ export default function SrsFlashcardTab({
                     : currentCard.meaning}
                 </div>
                 {currentCard.example && currentCard.example !== "-" && (
-                  <p className="text-sm text-zinc-400 bg-zinc-950 px-4 py-2 rounded-xl border border-zinc-800 max-w-md break-words mb-2">
-                    {currentCard.example}
-                  </p>
+                  <div className="flex items-center gap-2 bg-zinc-950 px-3.5 py-2 rounded-xl border border-zinc-800 max-w-md mb-2">
+                    <p className="text-sm ink-2 break-words text-left flex-1">
+                      {currentCard.example}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSpeak(currentCard.example, currentCard.program, 1.0);
+                      }}
+                      className="p-1.5 rounded border b-hairline bg-surface hover-surface ink-2 hover:ink shrink-0"
+                      title={lang === "en" ? "Play example sentence" : "Putar contoh kalimat"}
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 )}
                 {onSaveCardNote && (
                   <input
@@ -923,21 +1041,25 @@ export default function SrsFlashcardTab({
                 [
                   {
                     q: "again",
+                    keyHint: "1",
                     label: t("srsAgain"),
                     cls: "bg-rose-950/60 border-rose-800/60 hover:bg-rose-900/60 text-rose-300",
                   },
                   {
                     q: "hard",
+                    keyHint: "2",
                     label: t("srsHard"),
                     cls: "bg-amber-950/60 border-amber-800/60 hover:bg-amber-900/60 text-amber-300",
                   },
                   {
                     q: "good",
+                    keyHint: "3",
                     label: t("srsGood"),
                     cls: "bg-emerald-950/60 border-emerald-800/60 hover:bg-emerald-900/60 text-emerald-300",
                   },
                   {
                     q: "easy",
+                    keyHint: "4",
                     label: t("srsEasy"),
                     cls: "bg-sky-950/60 border-sky-800/60 hover:bg-sky-900/60 text-sky-300",
                   },
@@ -949,9 +1071,12 @@ export default function SrsFlashcardTab({
                     key={btn.q}
                     type="button"
                     onClick={() => handleRate(btn.q)}
-                    className={`py-3 rounded-xl border font-semibold text-sm transition hover:-translate-y-0.5 flex flex-col items-center ${btn.cls}`}
+                    className={`py-2.5 px-3 rounded border font-semibold text-sm transition flex flex-col items-start tnum ${btn.cls}`}
                   >
-                    <span>{btn.label}</span>
+                    <div className="w-full flex items-center justify-between">
+                      <span>{btn.label}</span>
+                      <span className="kbd">{btn.keyHint}</span>
+                    </div>
                     <span className="text-[11px] font-mono opacity-80 mt-0.5">
                       {preview.intervalDays} {lang === "en" ? "d" : "hr"}
                     </span>

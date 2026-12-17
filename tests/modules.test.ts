@@ -74,8 +74,11 @@ import {
   parsePinyinSyllablesWithTones,
 } from "../src/utils/prosody.ts";
 import {
+  build16WeekHeatmap,
   buildLast7DaysChart,
   buildLast14DaysHeatmap,
+  buildSrs7DayForecast,
+  computeProficiencyMatrix,
   computeStreak,
   exportAllBackupJson,
   getRecommendedLevelForMonth,
@@ -996,6 +999,8 @@ test("Vite SSR render smoke test renders App cleanly without runtime throw", asy
           accentBg: "bg-emerald-500",
           accentBorder: "border-emerald-500/40",
           accentText: "text-emerald-400",
+          canUndo: true,
+          onUndoRate: () => {},
           onRateCard: () => {},
           onAddCard: () => {},
           onImportCards: () => 0,
@@ -1039,7 +1044,79 @@ test("Vite SSR render smoke test renders App cleanly without runtime throw", asy
       })
     );
     assert.ok(shortcutsHtml.includes("Keyboard Shortcuts"), "ShortcutsModal failed to render");
+
+    assert.ok(srsHtml.includes("0.75x") && srsHtml.includes("Undo"), "SRS slow speed / Undo controls missing");
+
+    const { default: ReadingModule } = await srv.ssrLoadModule("/src/components/modules/ReadingModule.tsx");
+    const readingHtml = renderToString(
+      React.createElement(
+        I18nProvider,
+        { lang: "en", onChangeLang: () => {} },
+        React.createElement(ReadingModule, {
+          program: "JLPT",
+          cards: createInitialFlashcards("2026-12-16"),
+          accentBg: "bg-emerald-500",
+          accentBorder: "border-emerald-500/40",
+          accentText: "text-emerald-400",
+          completedIds: new Set(),
+          onCompleteModule: () => {},
+          onSpeak: () => {},
+        })
+      )
+    );
+    assert.ok(readingHtml.includes("Lexical Inspector"), "ReadingModule Lexical Inspector missing");
+
+    const { default: WritingPracticeModule } = await srv.ssrLoadModule("/src/components/modules/WritingPracticeModule.tsx");
+    const writingHtml = renderToString(
+      React.createElement(
+        I18nProvider,
+        { lang: "en", onChangeLang: () => {} },
+        React.createElement(WritingPracticeModule, {
+          program: "JLPT",
+          accentBg: "bg-emerald-500",
+          accentBorder: "border-emerald-500/40",
+          accentText: "text-emerald-400",
+          onSpeak: () => {},
+          onAwardXp: () => {},
+        })
+      )
+    );
+    assert.ok(
+      writingHtml.includes("Ink Brush") && writingHtml.includes("Compare Outline"),
+      "WritingPracticeModule HiDPI brush & compare controls missing"
+    );
   } finally {
     await srv.close();
   }
+});
+
+test("Executive forecast, 16-week heatmap, and proficiency matrix compute accurate aggregates", () => {
+  const today = "2026-12-17";
+  const cards = createInitialFlashcards(today).map((c, idx) =>
+    idx === 0
+      ? { ...c, nextReview: today, intervalDays: 10, repetitions: 3 }
+      : idx === 1
+      ? { ...c, nextReview: addDaysISO(today, 2), intervalDays: 2, repetitions: 1 }
+      : c
+  );
+
+  const forecast = buildSrs7DayForecast(cards, "JLPT", today, "en");
+  assert.equal(forecast.length, 7);
+  assert.equal(forecast[0].dayLabel, "Today");
+  assert.ok(forecast[0].count >= 1);
+  assert.ok(forecast[2].count >= 1);
+
+  const heatmap = build16WeekHeatmap(
+    { [today]: { hours: 6.5, program: "JLPT", blocksDone: 3 } },
+    6.5,
+    today
+  );
+  assert.equal(heatmap.length, 112);
+  assert.equal(heatmap[111].isoDate, today);
+  assert.equal(heatmap[111].intensity, 3);
+
+  const matrix = computeProficiencyMatrix(cards, "JLPT");
+  assert.equal(matrix[0].level, "N5");
+  assert.ok(matrix[0].total > 0);
+  assert.ok(matrix[0].mature >= 1);
 });

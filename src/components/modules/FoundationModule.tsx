@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
-import { Volume2, Plus, Check, Sparkles, Lock, Search, RotateCcw } from "lucide-react";
+import { Volume2, Plus, Check, Sparkles, Lock, Search, RotateCcw, PenTool } from "lucide-react";
 import { ProgramType } from "../../data/curriculumData";
+import ProsodyDisplay from "../ProsodyDisplay";
 import {
   HSK1_CORE_WORDS,
   JLPT_N5_KANJI_CORE,
@@ -40,6 +41,7 @@ interface FoundationModuleProps {
     example: string;
   }) => void;
   onAwardXp: (amount: number) => void;
+  onPracticeCalligraphy?: (char: string) => void;
 }
 
 const KANJI_CATEGORIES = [
@@ -69,6 +71,7 @@ export default function FoundationModule({
   onSpeak,
   onImportToSrs,
   onAwardXp,
+  onPracticeCalligraphy,
 }: FoundationModuleProps) {
   const { lang } = useI18n();
   const isEn = lang === "en";
@@ -106,6 +109,7 @@ export default function FoundationModule({
   const [vocabLevel, setVocabLevel] = useState<string>("N5");
   const [vocabQuery, setVocabQuery] = useState<string>("");
   const [vocabPage, setVocabPage] = useState<number>(0);
+  const [selectedJlptWordKey, setSelectedJlptWordKey] = useState<string | null>(null);
   const [kanaQuizIdx, setKanaQuizIdx] = useState<number>(0);
   const [kanaQuizFeedback, setKanaQuizFeedback] = useState<string | null>(null);
   const [kanaQuizScore, setKanaQuizScore] = useState<number>(0);
@@ -115,6 +119,7 @@ export default function FoundationModule({
   const [hskVocabLevel, setHskVocabLevel] = useState<string>("HSK1");
   const [hskVocabQuery, setHskVocabQuery] = useState<string>("");
   const [hskVocabPage, setHskVocabPage] = useState<number>(0);
+  const [selectedHskWordKey, setSelectedHskWordKey] = useState<string | null>(null);
   const [toneQuizTarget, setToneQuizTarget] = useState<{
     groupIdx: number;
     toneIdx: number;
@@ -641,63 +646,146 @@ export default function FoundationModule({
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {pagedVocab.map((v) => {
-              const inDeck = existingCharacters.has(v.word);
-              const meaning = isEn ? v.meaningEn : v.meaningId;
-              return (
-                <div
-                  key={`${v.jlpt}-${v.word}-${v.romaji}`}
-                  className="bg-zinc-950 border border-zinc-800 rounded-xl p-3.5 flex items-start justify-between gap-2"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-base font-bold text-zinc-100 truncate">{v.word}</span>
-                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400">
-                        {v.jlpt}
-                      </span>
-                    </div>
-                    <p className="text-xs font-mono text-emerald-400 truncate">
-                      {v.reading} ({v.romaji})
-                    </p>
-                    <p className="text-xs text-zinc-300 mt-1 line-clamp-2">{meaning}</p>
+          {(() => {
+            const inspectedJlpt =
+              pagedVocab.find((v) => `${v.jlpt}-${v.word}-${v.romaji}` === selectedJlptWordKey) ??
+              pagedVocab[0] ??
+              null;
+            return (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                <div className="lg:col-span-8 border b-hairline rounded bg-canvas/40 overflow-hidden">
+                  <div className="grid grid-cols-12 px-3 py-2 border-b b-hairline bg-surface font-mono text-[10px] uppercase tracking-wider ink-3">
+                    <span className="col-span-4">{isEn ? "Word" : "Kosakata"}</span>
+                    <span className="col-span-3">{isEn ? "Reading" : "Bacaan"}</span>
+                    <span className="col-span-3">{isEn ? "Meaning" : "Arti"}</span>
+                    <span className="col-span-2 text-right">{isEn ? "Level / SRS" : "Level / SRS"}</span>
                   </div>
-                  <div className="flex flex-col items-end gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => onSpeak(v.reading || v.word, "JLPT")}
-                      className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300"
-                      title={isEn ? "Play audio" : "Putar audio"}
-                    >
-                      <Volume2 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={inDeck}
-                      onClick={() =>
-                        onImportToSrs({
-                          program: "JLPT",
-                          level: v.jlpt,
-                          character: v.word,
-                          reading: `${v.reading} (${v.romaji})`,
-                          meaning,
-                          example: "-",
-                        })
-                      }
-                      className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold flex items-center gap-1 ${
-                        inDeck
-                          ? "bg-emerald-950/60 text-emerald-400 border border-emerald-800/50"
-                          : "bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
-                      }`}
-                    >
-                      {inDeck ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
-                      {inDeck ? "SRS" : "+SRS"}
-                    </button>
+                  <div className="divide-y divide-[var(--border)]">
+                    {pagedVocab.map((v) => {
+                      const rowKey = `${v.jlpt}-${v.word}-${v.romaji}`;
+                      const isSelected =
+                        inspectedJlpt &&
+                        `${inspectedJlpt.jlpt}-${inspectedJlpt.word}-${inspectedJlpt.romaji}` === rowKey;
+                      const inDeck = existingCharacters.has(v.word);
+                      const meaning = isEn ? v.meaningEn : v.meaningId;
+                      return (
+                        <div
+                          key={rowKey}
+                          onClick={() => setSelectedJlptWordKey(rowKey)}
+                          className={`grid grid-cols-12 items-center gap-2 px-3 py-2.5 cursor-pointer text-xs transition ${
+                            isSelected ? "bg-surface ink" : "bg-panel hover-surface"
+                          }`}
+                        >
+                          <div className="col-span-4 font-serif font-semibold text-sm truncate ink">
+                            {v.word}
+                          </div>
+                          <div className="col-span-3 font-mono text-[11px] c-jp truncate">
+                            {v.reading}
+                          </div>
+                          <div className="col-span-3 ink-2 truncate">{meaning}</div>
+                          <div className="col-span-2 flex items-center justify-end gap-1.5">
+                            <span className="font-mono text-[10px] px-1.5 py-0.5 rounded border b-hairline bg-canvas ink-2">
+                              {v.jlpt}
+                            </span>
+                            {inDeck && <Check className="w-3.5 h-3.5 c-zh shrink-0" />}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
-              );
-            })}
-          </div>
+
+                {/* Right Master-Detail Inspector */}
+                <aside className="lg:col-span-4 border b-hairline rounded bg-panel p-4 space-y-3 lg:sticky lg:top-4 select-text">
+                  {inspectedJlpt ? (
+                    (() => {
+                      const inDeck = existingCharacters.has(inspectedJlpt.word);
+                      const meaning = isEn ? inspectedJlpt.meaningEn : inspectedJlpt.meaningId;
+                      return (
+                        <>
+                          <div className="flex items-start justify-between gap-2 pb-3 border-b b-hairline">
+                            <div>
+                              <span className="font-mono text-[10px] px-1.5 py-0.5 rounded border b-hairline bg-surface ink-2">
+                                {inspectedJlpt.jlpt}
+                              </span>
+                              <div className="font-serif text-3xl font-medium ink mt-1.5">
+                                {inspectedJlpt.word}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => onSpeak(inspectedJlpt.reading || inspectedJlpt.word, "JLPT")}
+                              className="p-2 rounded border b-hairline bg-surface hover-surface ink-2 hover:ink"
+                              title={isEn ? "Play audio" : "Putar audio"}
+                            >
+                              <Volume2 className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          <div>
+                            <div className="font-mono text-[10px] uppercase tracking-wider ink-3 mb-1">
+                              {isEn ? "Prosody & Reading" : "Prosodi & Bacaan"}
+                            </div>
+                            <ProsodyDisplay
+                              program="JLPT"
+                              character={inspectedJlpt.word}
+                              reading={`${inspectedJlpt.reading} (${inspectedJlpt.romaji})`}
+                            />
+                          </div>
+
+                          <div>
+                            <div className="font-mono text-[10px] uppercase tracking-wider ink-3 mb-0.5">
+                              {isEn ? "Meaning" : "Arti"}
+                            </div>
+                            <p className="text-sm font-medium ink">{meaning}</p>
+                          </div>
+
+                          <div className="pt-2 border-t b-hairline flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              disabled={inDeck}
+                              onClick={() =>
+                                onImportToSrs({
+                                  program: "JLPT",
+                                  level: inspectedJlpt.jlpt,
+                                  character: inspectedJlpt.word,
+                                  reading: `${inspectedJlpt.reading} (${inspectedJlpt.romaji})`,
+                                  meaning,
+                                  example: "-",
+                                })
+                              }
+                              className={`flex-1 py-2 px-3 rounded text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
+                                inDeck
+                                  ? "border b-hairline bg-surface c-zh"
+                                  : "btn-solid"
+                              }`}
+                            >
+                              {inDeck ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                              {inDeck ? (isEn ? "In SRS" : "Sudah di SRS") : "+SRS"}
+                            </button>
+                            {onPracticeCalligraphy && (
+                              <button
+                                type="button"
+                                onClick={() => onPracticeCalligraphy(inspectedJlpt.word)}
+                                className="py-2 px-3 rounded border b-hairline bg-canvas hover-surface text-xs font-medium ink flex items-center gap-1.5"
+                              >
+                                <PenTool className="w-3.5 h-3.5" />
+                                {isEn ? "Calligraphy" : "Kaligrafi"}
+                              </button>
+                            )}
+                          </div>
+                        </>
+                      );
+                    })()
+                  ) : (
+                    <p className="text-xs ink-3 text-center py-6">
+                      {isEn ? "No matching entries" : "Tidak ada entri cocok"}
+                    </p>
+                  )}
+                </aside>
+              </div>
+            );
+          })()}
 
           {totalVocabPages > 1 && (
             <div className="flex items-center justify-between pt-2 border-t border-zinc-800 text-xs font-mono text-zinc-400">
@@ -971,61 +1059,142 @@ export default function FoundationModule({
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {pagedHskVocab.map((v) => {
-            const inDeck = existingCharacters.has(v.hanzi);
-            const meaning = isEn ? v.meaningEn : v.meaningId;
-            return (
-              <div
-                key={`${v.level}-${v.hanzi}`}
-                className="bg-zinc-950 border border-zinc-800 rounded-xl p-3.5 flex items-start justify-between gap-2"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-base font-bold text-zinc-100 truncate">{v.hanzi}</span>
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400">
-                      {v.level}
-                    </span>
-                  </div>
-                  <p className="text-xs font-mono text-amber-400 truncate">{v.pinyin}</p>
-                  <p className="text-xs text-zinc-300 mt-1 line-clamp-2">{meaning}</p>
+        {(() => {
+          const inspectedHsk =
+            pagedHskVocab.find((v) => `${v.level}-${v.hanzi}` === selectedHskWordKey) ??
+            pagedHskVocab[0] ??
+            null;
+          return (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              <div className="lg:col-span-8 border b-hairline rounded bg-canvas/40 overflow-hidden">
+                <div className="grid grid-cols-12 px-3 py-2 border-b b-hairline bg-surface font-mono text-[10px] uppercase tracking-wider ink-3">
+                  <span className="col-span-3">{isEn ? "Hanzi" : "Hanzi"}</span>
+                  <span className="col-span-3">Pinyin</span>
+                  <span className="col-span-4">{isEn ? "Meaning" : "Arti"}</span>
+                  <span className="col-span-2 text-right">{isEn ? "Level / SRS" : "Level / SRS"}</span>
                 </div>
-                <div className="flex flex-col items-end gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onSpeak(v.hanzi, "HSK")}
-                    className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300"
-                    title={isEn ? "Play audio" : "Putar audio"}
-                  >
-                    <Volume2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={inDeck}
-                    onClick={() =>
-                      onImportToSrs({
-                        program: "HSK",
-                        level: v.level,
-                        character: v.hanzi,
-                        reading: v.pinyin,
-                        meaning,
-                        example: "-",
-                      })
-                    }
-                    className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold flex items-center gap-1 ${
-                      inDeck
-                        ? "bg-amber-950/60 text-amber-400 border border-amber-800/50"
-                        : "bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
-                    }`}
-                  >
-                    {inDeck ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
-                    {inDeck ? "SRS" : "+SRS"}
-                  </button>
+                <div className="divide-y divide-[var(--border)]">
+                  {pagedHskVocab.map((v) => {
+                    const rowKey = `${v.level}-${v.hanzi}`;
+                    const isSelected =
+                      inspectedHsk && `${inspectedHsk.level}-${inspectedHsk.hanzi}` === rowKey;
+                    const inDeck = existingCharacters.has(v.hanzi);
+                    const meaning = isEn ? v.meaningEn : v.meaningId;
+                    return (
+                      <div
+                        key={rowKey}
+                        onClick={() => setSelectedHskWordKey(rowKey)}
+                        className={`grid grid-cols-12 items-center gap-2 px-3 py-2.5 cursor-pointer text-xs transition ${
+                          isSelected ? "bg-surface ink" : "bg-panel hover-surface"
+                        }`}
+                      >
+                        <div className="col-span-3 font-serif font-semibold text-sm truncate ink">
+                          {v.hanzi}
+                        </div>
+                        <div className="col-span-3 font-mono text-[11px] c-zh truncate">
+                          {v.pinyin}
+                        </div>
+                        <div className="col-span-4 ink-2 truncate">{meaning}</div>
+                        <div className="col-span-2 flex items-center justify-end gap-1.5">
+                          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded border b-hairline bg-canvas ink-2">
+                            {v.level}
+                          </span>
+                          {inDeck && <Check className="w-3.5 h-3.5 c-zh shrink-0" />}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
-            );
-          })}
-        </div>
+
+              <aside className="lg:col-span-4 border b-hairline rounded bg-panel p-4 space-y-3 lg:sticky lg:top-4 select-text">
+                {inspectedHsk ? (
+                  (() => {
+                    const inDeck = existingCharacters.has(inspectedHsk.hanzi);
+                    const meaning = isEn ? inspectedHsk.meaningEn : inspectedHsk.meaningId;
+                    return (
+                      <>
+                        <div className="flex items-start justify-between gap-2 pb-3 border-b b-hairline">
+                          <div>
+                            <span className="font-mono text-[10px] px-1.5 py-0.5 rounded border b-hairline bg-surface ink-2">
+                              {inspectedHsk.level}
+                            </span>
+                            <div className="font-serif text-3xl font-medium ink mt-1.5">
+                              {inspectedHsk.hanzi}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onSpeak(inspectedHsk.hanzi, "HSK")}
+                            className="p-2 rounded border b-hairline bg-surface hover-surface ink-2 hover:ink"
+                            title={isEn ? "Play audio" : "Putar audio"}
+                          >
+                            <Volume2 className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        <div>
+                          <div className="font-mono text-[10px] uppercase tracking-wider ink-3 mb-1">
+                            {isEn ? "Tones & Pinyin" : "Nada & Pinyin"}
+                          </div>
+                          <ProsodyDisplay
+                            program="HSK"
+                            character={inspectedHsk.hanzi}
+                            reading={inspectedHsk.pinyin}
+                          />
+                        </div>
+
+                        <div>
+                          <div className="font-mono text-[10px] uppercase tracking-wider ink-3 mb-0.5">
+                            {isEn ? "Meaning" : "Arti"}
+                          </div>
+                          <p className="text-sm font-medium ink">{meaning}</p>
+                        </div>
+
+                        <div className="pt-2 border-t b-hairline flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            disabled={inDeck}
+                            onClick={() =>
+                              onImportToSrs({
+                                program: "HSK",
+                                level: inspectedHsk.level,
+                                character: inspectedHsk.hanzi,
+                                reading: inspectedHsk.pinyin,
+                                meaning,
+                                example: "-",
+                              })
+                            }
+                            className={`flex-1 py-2 px-3 rounded text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
+                              inDeck ? "border b-hairline bg-surface c-zh" : "btn-solid"
+                            }`}
+                          >
+                            {inDeck ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                            {inDeck ? (isEn ? "In SRS" : "Sudah di SRS") : "+SRS"}
+                          </button>
+                          {onPracticeCalligraphy && (
+                            <button
+                              type="button"
+                              onClick={() => onPracticeCalligraphy(inspectedHsk.hanzi)}
+                              className="py-2 px-3 rounded border b-hairline bg-canvas hover-surface text-xs font-medium ink flex items-center gap-1.5"
+                            >
+                              <PenTool className="w-3.5 h-3.5" />
+                              {isEn ? "Calligraphy" : "Kaligrafi"}
+                            </button>
+                          )}
+                        </div>
+                      </>
+                    );
+                  })()
+                ) : (
+                  <p className="text-xs ink-3 text-center py-6">
+                    {isEn ? "No matching entries" : "Tidak ada entri cocok"}
+                  </p>
+                )}
+              </aside>
+            </div>
+          );
+        })()}
 
         {totalHskPages > 1 && (
           <div className="flex items-center justify-between pt-2 border-t border-zinc-800 text-xs font-mono text-zinc-400">

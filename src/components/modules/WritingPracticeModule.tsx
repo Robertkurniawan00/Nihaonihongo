@@ -11,6 +11,7 @@ import { loadPracticedChars, savePracticedChars } from "../../utils/storage";
 
 interface WritingPracticeModuleProps {
   program: ProgramType;
+  initialChar?: string;
   accentBg: string;
   accentBorder: string;
   accentText: string;
@@ -18,8 +19,15 @@ interface WritingPracticeModuleProps {
   onAwardXp: (amount: number) => void;
 }
 
+interface StrokePoint {
+  x: number;
+  y: number;
+  w?: number;
+  t?: number;
+}
+
 interface StrokePath {
-  points: { x: number; y: number }[];
+  points: StrokePoint[];
 }
 
 interface WritingPreset {
@@ -29,8 +37,11 @@ interface WritingPreset {
   strokes?: number;
 }
 
+const LOGICAL_SIZE = 340;
+
 export default function WritingPracticeModule({
   program,
+  initialChar,
   accentBg,
   accentBorder,
   accentText,
@@ -44,8 +55,11 @@ export default function WritingPracticeModule({
   const [extHsk, setExtHsk] = useState<HskVocabBankItem[]>([]);
   const [showExtendedSet, setShowExtendedSet] = useState<boolean>(false);
   const [jlptScriptMode, setJlptScriptMode] = useState<"all" | "hiragana" | "katakana" | "kanji">("all");
-  const [brushSize, setBrushSize] = useState<6 | 10 | 15>(10);
-  const [gridStyle, setGridStyle] = useState<"mizige" | "tianzige" | "cross">("mizige");
+  const [penMode, setPenMode] = useState<"brush" | "mono">("brush");
+  const [brushSize, setBrushSize] = useState<number>(10);
+  const [ghostOpacity, setGhostOpacity] = useState<number>(18);
+  const [compareOverlay, setCompareOverlay] = useState<boolean>(false);
+  const [gridStyle, setGridStyle] = useState<"mizige" | "tianzige" | "cross" | "none">("mizige");
 
   useEffect(() => {
     let cancelled = false;
@@ -126,7 +140,7 @@ export default function WritingPracticeModule({
         meaning: isEn ? w.meaningEn : w.meaningId,
       }));
     return [...baseHsk, ...extrasHsk];
-  }, [program, showExtendedSet, extKanji, extHsk, isEn]);
+  }, [program, showExtendedSet, jlptScriptMode, extKanji, extHsk, isEn]);
 
   const [selectedIdx, setSelectedIdx] = useState<number>(0);
   const [customChar, setCustomChar] = useState<string>("");
@@ -137,6 +151,7 @@ export default function WritingPracticeModule({
   );
   const [evalResult, setEvalResult] = useState<WritingEvalResult | null>(null);
   const isDrawingRef = useRef<boolean>(false);
+  const lastSampleRef = useRef<StrokePoint | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -147,50 +162,95 @@ export default function WritingPracticeModule({
     setEvalResult(null);
   }, [program]);
 
+  useEffect(() => {
+    if (!initialChar) return;
+    const trimmed = initialChar.trim();
+    if (!trimmed) return;
+    const idx = presets.findIndex((p) => p.char === trimmed);
+    if (idx >= 0) {
+      setSelectedIdx(idx);
+      setCustomChar("");
+    } else {
+      setCustomChar(trimmed);
+    }
+    setStrokes([]);
+    setEvalResult(null);
+  }, [initialChar, presets]);
+
   const activePreset = presets[selectedIdx % Math.max(1, presets.length)];
   const activeChar = customChar.trim() || activePreset?.char || (program === "JLPT" ? "あ" : "我");
 
   const redrawCanvas = (paths: StrokePath[]) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    const dpr = typeof window !== "undefined" ? Math.min(2, window.devicePixelRatio || 1) : 1;
+    const targetPx = Math.round(LOGICAL_SIZE * dpr);
+    if (canvas.width !== targetPx || canvas.height !== targetPx) {
+      canvas.width = targetPx;
+      canvas.height = targetPx;
+    }
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    // Tianzi / Genkouyoushi Crosshair Grid
     ctx.save();
-    ctx.strokeStyle = "#27272a";
-    ctx.lineWidth = 1;
-    ctx.setLineDash([6, 6]);
-    ctx.beginPath();
-    ctx.moveTo(canvas.width / 2, 0);
-    ctx.lineTo(canvas.width / 2, canvas.height);
-    ctx.moveTo(0, canvas.height / 2);
-    ctx.lineTo(canvas.width, canvas.height / 2);
-    ctx.stroke();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, LOGICAL_SIZE, LOGICAL_SIZE);
 
-    if (gridStyle === "mizige") {
-      ctx.strokeStyle = "#1f1f23";
+    const rootStyles =
+      typeof window !== "undefined" ? getComputedStyle(document.documentElement) : null;
+    const gridColor = rootStyles?.getPropertyValue("--canvas-grid").trim() || "#292930";
+    const inkStrokeColor =
+      rootStyles?.getPropertyValue("--canvas-ink").trim() ||
+      (program === "JLPT" ? "#34d399" : "#fbbf24");
+
+    // Tianzi-ge / Mi-zi-ge / Crosshair Grid
+    if (gridStyle !== "none") {
+      ctx.save();
+      ctx.strokeStyle = gridColor;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
       ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(canvas.width, canvas.height);
-      ctx.moveTo(canvas.width, 0);
-      ctx.lineTo(0, canvas.height);
+      ctx.moveTo(LOGICAL_SIZE / 2, 0);
+      ctx.lineTo(LOGICAL_SIZE / 2, LOGICAL_SIZE);
+      ctx.moveTo(0, LOGICAL_SIZE / 2);
+      ctx.lineTo(LOGICAL_SIZE, LOGICAL_SIZE / 2);
       ctx.stroke();
-    } else if (gridStyle === "tianzige") {
-      ctx.setLineDash([]);
-      ctx.strokeStyle = "#27272a";
-      ctx.strokeRect(canvas.width * 0.12, canvas.height * 0.12, canvas.width * 0.76, canvas.height * 0.76);
-    }
-    ctx.restore();
 
-    // User strokes (smooth quadratic curve + crisp single-tap dot support)
+      if (gridStyle === "mizige") {
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(LOGICAL_SIZE, LOGICAL_SIZE);
+        ctx.moveTo(LOGICAL_SIZE, 0);
+        ctx.lineTo(0, LOGICAL_SIZE);
+        ctx.stroke();
+      } else if (gridStyle === "tianzige") {
+        ctx.setLineDash([]);
+        ctx.strokeRect(
+          LOGICAL_SIZE * 0.12,
+          LOGICAL_SIZE * 0.12,
+          LOGICAL_SIZE * 0.76,
+          LOGICAL_SIZE * 0.76
+        );
+      }
+      ctx.restore();
+    }
+
+    // Vermilion Compare Silhouette Overlay
+    if (compareOverlay) {
+      ctx.save();
+      ctx.font = `500 ${Math.round(LOGICAL_SIZE * 0.62)}px "Noto Serif JP", "Noto Serif SC", serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.strokeStyle = "rgba(217, 65, 38, 0.72)";
+      ctx.lineWidth = 2.2;
+      ctx.strokeText(activeChar, LOGICAL_SIZE / 2, LOGICAL_SIZE / 2 + 8);
+      ctx.restore();
+    }
+
+    // User Strokes (velocity-sensitive ink brush OR crisp monoline)
     ctx.save();
-    const inkColor = program === "JLPT" ? "#34d399" : "#fbbf24";
-    ctx.strokeStyle = inkColor;
-    ctx.fillStyle = inkColor;
-    ctx.lineWidth = brushSize;
+    ctx.strokeStyle = inkStrokeColor;
+    ctx.fillStyle = inkStrokeColor;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
@@ -198,37 +258,51 @@ export default function WritingPracticeModule({
       if (path.points.length === 0) return;
       if (path.points.length === 1) {
         ctx.beginPath();
-        ctx.arc(path.points[0].x, path.points[0].y, 5, 0, Math.PI * 2);
+        ctx.arc(path.points[0].x, path.points[0].y, (path.points[0].w ?? brushSize) / 2, 0, Math.PI * 2);
         ctx.fill();
         return;
       }
-      ctx.beginPath();
-      ctx.moveTo(path.points[0].x, path.points[0].y);
-      for (let i = 1; i < path.points.length - 1; i++) {
-        const midX = (path.points[i].x + path.points[i + 1].x) / 2;
-        const midY = (path.points[i].y + path.points[i + 1].y) / 2;
-        ctx.quadraticCurveTo(path.points[i].x, path.points[i].y, midX, midY);
+      if (penMode === "mono") {
+        ctx.lineWidth = brushSize;
+        ctx.beginPath();
+        ctx.moveTo(path.points[0].x, path.points[0].y);
+        for (let i = 1; i < path.points.length - 1; i++) {
+          const midX = (path.points[i].x + path.points[i + 1].x) / 2;
+          const midY = (path.points[i].y + path.points[i + 1].y) / 2;
+          ctx.quadraticCurveTo(path.points[i].x, path.points[i].y, midX, midY);
+        }
+        const lastPt = path.points[path.points.length - 1];
+        ctx.lineTo(lastPt.x, lastPt.y);
+        ctx.stroke();
+      } else {
+        for (let i = 1; i < path.points.length; i++) {
+          const prev = path.points[i - 1];
+          const curr = path.points[i];
+          ctx.beginPath();
+          ctx.lineWidth = curr.w ?? brushSize;
+          ctx.moveTo(prev.x, prev.y);
+          ctx.lineTo(curr.x, curr.y);
+          ctx.stroke();
+        }
       }
-      const lastPt = path.points[path.points.length - 1];
-      ctx.lineTo(lastPt.x, lastPt.y);
-      ctx.stroke();
     });
+    ctx.restore();
     ctx.restore();
   };
 
   useEffect(() => {
     redrawCanvas(strokes);
-  }, [strokes, program, brushSize, gridStyle]);
+  }, [strokes, program, brushSize, penMode, gridStyle, compareOverlay, activeChar]);
 
-  const getPointerPos = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const getPointerPos = (e: React.PointerEvent<HTMLCanvasElement>): StrokePoint => {
     const canvas = canvasRef.current;
-    if (!canvas) return { x: 0, y: 0 };
+    if (!canvas) return { x: 0, y: 0, w: brushSize, t: Date.now() };
     const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
     return {
-      x: (e.clientX - rect.left) * scaleX,
-      y: (e.clientY - rect.top) * scaleY,
+      x: ((e.clientX - rect.left) / rect.width) * LOGICAL_SIZE,
+      y: ((e.clientY - rect.top) / rect.height) * LOGICAL_SIZE,
+      w: brushSize,
+      t: Date.now(),
     };
   };
 
@@ -237,12 +311,26 @@ export default function WritingPracticeModule({
     isDrawingRef.current = true;
     setEvalResult(null);
     const pt = getPointerPos(e);
-    setStrokes((prev) => [...prev, { points: [pt, pt] }]);
+    pt.w = brushSize * 0.9;
+    lastSampleRef.current = pt;
+    setStrokes((prev) => [...prev, { points: [pt, { ...pt }] }]);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!isDrawingRef.current) return;
     const pt = getPointerPos(e);
+    const prevSample = lastSampleRef.current;
+    if (prevSample) {
+      const dist = Math.hypot(pt.x - prevSample.x, pt.y - prevSample.y);
+      const dt = Math.max(1, (pt.t ?? Date.now()) - (prevSample.t ?? Date.now()));
+      const velocity = dist / dt;
+      const targetW =
+        penMode === "brush"
+          ? Math.max(brushSize * 0.45, Math.min(brushSize * 1.35, brushSize * (1.28 - velocity * 0.35)))
+          : brushSize;
+      pt.w = (prevSample.w ?? brushSize) * 0.55 + targetW * 0.45;
+    }
+    lastSampleRef.current = pt;
     setStrokes((prev) => {
       if (prev.length === 0) return prev;
       const updated = [...prev];
@@ -254,7 +342,26 @@ export default function WritingPracticeModule({
 
   const handlePointerUp = () => {
     isDrawingRef.current = false;
+    lastSampleRef.current = null;
   };
+
+  // Keyboard shortcuts while Calligraphy Studio is active: Ctrl+Z (Undo), C (Clear)
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      const tag = (ev.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") {
+        ev.preventDefault();
+        setStrokes((prev) => prev.slice(0, -1));
+        setEvalResult(null);
+      } else if (ev.key.toLowerCase() === "c" && !ev.ctrlKey && !ev.metaKey) {
+        setStrokes([]);
+        setEvalResult(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const handleClear = () => {
     setStrokes([]);
@@ -312,68 +419,84 @@ export default function WritingPracticeModule({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center bg-zinc-950 border border-zinc-800 rounded-xl p-0.5 text-[11px] font-mono">
-              {([6, 10, 15] as const).map((sz) => (
-                <button
-                  key={sz}
-                  type="button"
-                  onClick={() => setBrushSize(sz)}
-                  className={`px-2 py-1 rounded-lg ${
-                    brushSize === sz ? `${accentBg} text-zinc-950 font-bold` : "text-zinc-400"
-                  }`}
-                >
-                  {sz === 6 ? "S" : sz === 10 ? "M" : "L"}
-                </button>
-              ))}
+            <div className="flex items-center bg-canvas border b-hairline rounded p-0.5 text-[11px] font-mono">
+              <button
+                type="button"
+                onClick={() => setPenMode("brush")}
+                className={`px-2 py-1 rounded transition ${
+                  penMode === "brush" ? "bg-surface ink border b-strong font-semibold" : "ink-3 hover:ink"
+                }`}
+              >
+                {isEn ? "Ink Brush" : "Kuas Tinta"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPenMode("mono")}
+                className={`px-2 py-1 rounded transition ${
+                  penMode === "mono" ? "bg-surface ink border b-strong font-semibold" : "ink-3 hover:ink"
+                }`}
+              >
+                Monoline
+              </button>
             </div>
-            <div className="flex items-center bg-zinc-950 border border-zinc-800 rounded-xl p-0.5 text-[11px] font-mono">
-              {(["mizige", "tianzige", "cross"] as const).map((g) => (
+            <div className="flex items-center bg-canvas border b-hairline rounded p-0.5 text-[11px] font-mono">
+              {(["tianzige", "mizige", "cross", "none"] as const).map((g) => (
                 <button
                   key={g}
                   type="button"
                   onClick={() => setGridStyle(g)}
-                  className={`px-2 py-1 rounded-lg ${
-                    gridStyle === g ? "bg-zinc-800 text-zinc-100 font-bold" : "text-zinc-400"
+                  className={`px-2 py-1 rounded transition ${
+                    gridStyle === g ? "bg-surface ink border b-strong font-semibold" : "ink-3 hover:ink"
                   }`}
                 >
-                  {g === "mizige" ? "米" : g === "tianzige" ? "田" : "+"}
+                  {g === "mizige"
+                    ? "米"
+                    : g === "tianzige"
+                    ? "田"
+                    : g === "cross"
+                    ? "+"
+                    : isEn
+                    ? "Off"
+                    : "Kosong"}
                 </button>
               ))}
             </div>
             <button
               type="button"
+              onClick={() => setCompareOverlay((v) => !v)}
+              className={`px-2.5 py-1.5 rounded border text-[11px] font-semibold transition ${
+                compareOverlay
+                  ? "border-[var(--jp)] bg-[#D94126]/15 c-jp"
+                  : "b-hairline bg-canvas hover-surface ink-2"
+              }`}
+            >
+              {isEn ? "Compare Outline" : "Bandingkan Siluet"}
+            </button>
+            <button
+              type="button"
               onClick={() => onSpeak(activeChar, program)}
-              className="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold flex items-center gap-1.5"
+              className="px-2.5 py-1.5 rounded border b-hairline bg-surface hover-surface text-xs font-semibold ink flex items-center gap-1.5"
             >
               <Volume2 className="w-3.5 h-3.5" /> {isEn ? "Listen" : "Dengar"}
             </button>
             <button
               type="button"
               onClick={() => setShowGhost((g) => !g)}
-              className="px-3 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-zinc-600 text-xs font-semibold flex items-center gap-1.5"
+              className="px-2.5 py-1.5 rounded border b-hairline bg-canvas hover-surface text-xs font-semibold ink-2 flex items-center gap-1.5"
             >
               {showGhost ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-              {showGhost
-                ? isEn
-                  ? "Hide Guide"
-                  : "Sembunyikan Bayangan"
-                : isEn
-                ? "Show Guide"
-                : "Tampilkan Bayangan"}
+              {showGhost ? (isEn ? "Guide" : "Panduan") : isEn ? "Hidden" : "Tutup"}
             </button>
           </div>
         </div>
 
         {/* Drawing Box */}
-        <div className="relative mx-auto w-full max-w-[340px] aspect-square bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden shadow-inner touch-none select-none">
-          {showGhost && (
+        <div className="relative mx-auto w-full max-w-[340px] aspect-square bg-canvas border b-strong rounded overflow-hidden touch-none select-none">
+          {showGhost && ghostOpacity > 0 && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
               <span
-                className="text-[190px] leading-none font-bold text-zinc-800/70"
-                style={{
-                  fontFamily:
-                    '"Yu Gothic UI", "Meiryo", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK JP", sans-serif',
-                }}
+                className="text-[200px] leading-none font-serif font-medium ink"
+                style={{ opacity: ghostOpacity / 100 }}
               >
                 {activeChar}
               </span>
@@ -389,6 +512,38 @@ export default function WritingPracticeModule({
             onPointerCancel={handlePointerUp}
             className="relative z-10 w-full h-full cursor-crosshair"
           />
+        </div>
+
+        {/* Thickness & Silhouette Sliders */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 px-3.5 py-2.5 rounded border b-hairline bg-canvas/50 font-mono text-[11px] ink-2 tnum">
+          <label className="flex flex-col gap-1">
+            <span className="flex justify-between">
+              <span>{isEn ? "Stroke Width" : "Ketebalan"}</span>
+              <span className="ink">{brushSize}px</span>
+            </span>
+            <input
+              type="range"
+              min={3}
+              max={20}
+              value={brushSize}
+              onChange={(e) => setBrushSize(Number(e.target.value))}
+              className="accent-[var(--ink)]"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="flex justify-between">
+              <span>{isEn ? "Guide Opacity" : "Panduan Siluet"}</span>
+              <span className="ink">{ghostOpacity}%</span>
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={45}
+              value={ghostOpacity}
+              onChange={(e) => setGhostOpacity(Number(e.target.value))}
+              className="accent-[var(--ink)]"
+            />
+          </label>
         </div>
 
         {evalResult && (
@@ -438,16 +593,16 @@ export default function WritingPracticeModule({
               type="button"
               onClick={handleUndo}
               disabled={strokes.length === 0}
-              className="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-xs font-semibold flex items-center gap-1.5"
+              className="px-3 py-2 rounded border b-hairline bg-surface hover-surface disabled:opacity-40 text-xs font-semibold inline-flex items-center gap-1.5"
             >
-              <Undo2 className="w-3.5 h-3.5" /> Undo ({strokes.length})
+              <Undo2 className="w-3.5 h-3.5" /> Undo ({strokes.length}) <span className="kbd">⌃Z</span>
             </button>
             <button
               type="button"
               onClick={handleClear}
-              className="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold flex items-center gap-1.5"
+              className="px-3 py-2 rounded border b-hairline bg-surface hover-surface text-xs font-semibold inline-flex items-center gap-1.5 text-[#DC2626]"
             >
-              <Eraser className="w-3.5 h-3.5" /> {isEn ? "Clear" : "Bersihkan"}
+              <Eraser className="w-3.5 h-3.5" /> {isEn ? "Clear" : "Bersihkan"} <span className="kbd">C</span>
             </button>
             <button
               type="button"

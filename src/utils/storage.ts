@@ -808,3 +808,79 @@ export function resetAllLocalProgress(todayStr: string = getLocalDateISO()): voi
   localStorage.removeItem(KEYS.legacyChecked);
   saveFlashcards(createInitialFlashcards(todayStr));
 }
+
+export interface ForecastDayPoint {
+  dayLabel: string;
+  isoDate: string;
+  count: number;
+}
+
+export function buildSrs7DayForecast(
+  cards: Flashcard[],
+  program: ProgramType,
+  todayStr: string = getLocalDateISO(),
+  lang: AppLang = "id"
+): ForecastDayPoint[] {
+  const scoped = cards.filter((c) => c.program === program);
+  const points: ForecastDayPoint[] = [];
+  for (let offset = 0; offset < 7; offset++) {
+    const isoDate = addDaysISO(todayStr, offset);
+    const count = scoped.filter((c) =>
+      offset === 0 ? c.nextReview <= todayStr : c.nextReview === isoDate
+    ).length;
+    const dayLabel =
+      offset === 0 ? (lang === "en" ? "Today" : "Hari ini") : `+${offset}${lang === "en" ? "d" : "h"}`;
+    points.push({ dayLabel, isoDate, count });
+  }
+  return points;
+}
+
+export interface HeatmapWeekCell {
+  isoDate: string;
+  hours: number;
+  intensity: 0 | 1 | 2 | 3 | 4;
+}
+
+export function build16WeekHeatmap(
+  history: Record<string, DailyHistoryEntry>,
+  todayLoggedHours: number,
+  todayStr: string = getLocalDateISO()
+): HeatmapWeekCell[] {
+  const totalDays = 16 * 7; // 112 days
+  const cells: HeatmapWeekCell[] = [];
+  for (let offset = totalDays - 1; offset >= 0; offset--) {
+    const isoDate = addDaysISO(todayStr, -offset);
+    const hrs =
+      offset === 0
+        ? Math.max(todayLoggedHours, history[isoDate]?.hours ?? 0)
+        : (history[isoDate]?.hours ?? 0);
+    const intensity: 0 | 1 | 2 | 3 | 4 =
+      hrs <= 0 ? 0 : hrs < 2 ? 1 : hrs < 5 ? 2 : hrs < 8 ? 3 : 4;
+    cells.push({ isoDate, hours: Number(hrs.toFixed(1)), intensity });
+  }
+  return cells;
+}
+
+export interface ProficiencyRow {
+  level: string;
+  total: number;
+  mature: number;
+  learning: number;
+}
+
+export function computeProficiencyMatrix(
+  cards: Flashcard[],
+  program: ProgramType
+): ProficiencyRow[] {
+  const levels =
+    program === "JLPT"
+      ? ["N5", "N4", "N3", "N2", "N1"]
+      : ["HSK1", "HSK2", "HSK3", "HSK4", "HSK5", "HSK6"];
+  const scoped = cards.filter((c) => c.program === program);
+  return levels.map((level) => {
+    const atLevel = scoped.filter((c) => c.level === level);
+    const mature = atLevel.filter((c) => c.intervalDays >= 6).length;
+    const learning = atLevel.filter((c) => c.repetitions > 0 && c.intervalDays < 6).length;
+    return { level, total: atLevel.length, mature, learning };
+  });
+}

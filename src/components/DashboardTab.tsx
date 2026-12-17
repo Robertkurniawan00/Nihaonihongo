@@ -1,3 +1,4 @@
+import { useMemo, useState } from "react";
 import {
   CheckCircle2,
   ChevronRight,
@@ -13,16 +14,31 @@ import {
   Unlock,
   UserCheck,
   Download,
+  ArrowRight,
 } from "lucide-react";
-import { DAILY_BLOCKS, DailyTarget, ProgramType, getLocalizedTarget } from "../data/curriculumData";
+import {
+  DAILY_BLOCKS,
+  DailyTarget,
+  Flashcard,
+  ProgramType,
+  getLocalizedTarget,
+} from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
 import {
   isHskMonthLocked,
   isJlptMonthLocked,
+  isProgramLevelLocked,
   type HskTier,
   type JlptN5GraduationStatus,
   type JlptTier,
 } from "../utils/progression";
+import {
+  build16WeekHeatmap,
+  buildSrs7DayForecast,
+  computeProficiencyMatrix,
+  type DailyHistoryEntry,
+} from "../utils/storage";
+import { getLocalDateISO } from "../utils/sm2";
 import MascotBuddy, { MascotMood } from "./MascotBuddy";
 
 interface DashboardTabProps {
@@ -57,6 +73,13 @@ interface DashboardTabProps {
   accentBg: string;
   accentBorder: string;
   accentText: string;
+  cards?: Flashcard[];
+  history?: Record<string, DailyHistoryEntry>;
+  todayLoggedHours?: number;
+  streak?: number;
+  passedExams?: Record<string, number>;
+  todayStr?: string;
+  onNavigateSrsLevel?: (level: string) => void;
   onChangeMonth: (m: number) => void;
   onToggleBlock: (idx: number) => void;
   onToggleTimer: () => void;
@@ -80,7 +103,7 @@ export default function DashboardTab({
   rankInfo,
   n5Status,
   hsk1Status,
-  unlockedJlptTiers,
+  unlockedJlptTiers = ["N5", "N4", "N3", "N2", "N1"],
   unlockedHskTiers,
   mascotMood,
   equippedItems,
@@ -93,6 +116,13 @@ export default function DashboardTab({
   accentBg,
   accentBorder,
   accentText,
+  cards = [],
+  history = {},
+  todayLoggedHours = 0,
+  streak = 0,
+  passedExams = {},
+  todayStr = getLocalDateISO(),
+  onNavigateSrsLevel,
   onChangeMonth,
   onToggleBlock,
   onToggleTimer,
@@ -104,10 +134,106 @@ export default function DashboardTab({
   const { t, lang } = useI18n();
   const localizedTarget = getLocalizedTarget(target, lang, program, month);
   const isEn = lang === "en";
+  const [hoverHeatInfo, setHoverHeatInfo] = useState<string>("");
+
+  const kpis = useMemo(() => {
+    const scoped = cards.filter((c) => c.program === program);
+    const dueCount = scoped.filter((c) => c.nextReview <= todayStr).length;
+    const matureCount = scoped.filter((c) => c.intervalDays >= 6).length;
+    const masteredPct = scoped.length > 0 ? Math.round((matureCount / scoped.length) * 100) : 0;
+    const examsPassedCount = Object.keys(passedExams).filter((k) =>
+      k.startsWith(`${program}:`)
+    ).length;
+    return {
+      totalCards: scoped.length,
+      dueCount,
+      matureCount,
+      masteredPct,
+      examsPassedCount,
+    };
+  }, [cards, program, todayStr, passedExams]);
+
+  const proficiencyRows = useMemo(() => computeProficiencyMatrix(cards, program), [cards, program]);
+  const forecast7 = useMemo(
+    () => buildSrs7DayForecast(cards, program, todayStr, lang),
+    [cards, program, todayStr, lang]
+  );
+  const maxForecast = Math.max(1, ...forecast7.map((d) => d.count));
+  const heatmap112 = useMemo(
+    () => build16WeekHeatmap(history, todayLoggedHours, todayStr),
+    [history, todayLoggedHours, todayStr]
+  );
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-fadeIn">
-      {/* Left Column: Target & Checklist */}
-      <div className="lg:col-span-2 space-y-6">
+    <div className="space-y-6 animate-fadeIn">
+      {/* Executive Header & 4-Column Flat Hairline KPI Strip */}
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-3 border-b b-hairline">
+          <div>
+            <div className="font-mono text-[11px] uppercase tracking-wider ink-3">
+              {todayStr} · {program} ({recommendedLevel})
+            </div>
+            <h2 className="text-lg sm:text-xl font-semibold tracking-tight ink">
+              {isEn ? "Executive Study Overview" : "Ikhtisar Pembelajaran"}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateTab("srs")}
+            className="btn-solid px-3.5 py-2 rounded text-xs font-medium inline-flex items-center gap-2 self-start sm:self-auto"
+          >
+            <span>{isEn ? "Start SRS Session" : "Mulai Sesi Ulasan"}</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 border b-hairline rounded bg-panel divide-y lg:divide-y-0 lg:divide-x divide-[var(--border)] tnum">
+          <div className="p-4">
+            <div className="text-[10px] font-mono uppercase tracking-wider ink-3 mb-1">
+              {isEn ? "Due Queue" : "Antrean Jatuh Tempo"}
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className="font-mono text-2xl font-medium ink">{kpis.dueCount}</span>
+              <span className="text-xs ink-3">{isEn ? "cards" : "kartu"}</span>
+            </div>
+          </div>
+          <div className="p-4">
+            <div className="text-[10px] font-mono uppercase tracking-wider ink-3 mb-1">
+              {isEn ? "Deck Retention" : "Penguasaan Dek"}
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className="font-mono text-2xl font-medium ink">{kpis.masteredPct}%</span>
+              <span className="text-xs ink-3">
+                {kpis.examsPassedCount} {isEn ? "exams passed" : "ujian lulus"}
+              </span>
+            </div>
+          </div>
+          <div className="p-4">
+            <div className="text-[10px] font-mono uppercase tracking-wider ink-3 mb-1">
+              {isEn ? "Mature Cards (≥6d)" : "Kartu Matang (≥6h)"}
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className="font-mono text-2xl font-medium ink">{kpis.matureCount}</span>
+              <span className="font-mono text-xs ink-3">/ {kpis.totalCards}</span>
+            </div>
+          </div>
+          <div className="p-4">
+            <div className="text-[10px] font-mono uppercase tracking-wider ink-3 mb-1">
+              {isEn ? "Daily Streak" : "Rentetan Harian"}
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className="font-mono text-2xl font-medium ink">{streak}</span>
+              <span className="text-xs ink-3">
+                {isEn ? "days" : "hari"} · {todayLoggedHours.toFixed(1)}h
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Left Column: Target, Gate, Matrix, Forecast & Checklist */}
+        <div className="lg:col-span-2 space-y-6">
         <section className={`bg-zinc-900/80 border ${accentBorder} rounded-2xl p-5 shadow-lg`}>
           <div className="flex flex-wrap justify-between items-center gap-3">
             <div>
@@ -362,6 +488,162 @@ export default function DashboardTab({
             );
           })}
         </section>
+
+        {/* Proficiency Matrix + 16-Week Activity Heatmap & 7-Day Forecast */}
+        <section className="grid grid-cols-1 md:grid-cols-12 gap-4">
+          {/* Proficiency Matrix */}
+          <div className="md:col-span-5 border b-hairline rounded bg-panel p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className={`w-2 h-2 rounded-full ${program === "JLPT" ? "bg-jp" : "bg-zh"}`} />
+                <h3 className="text-[11px] font-mono font-semibold uppercase tracking-wider ink">
+                  {isEn ? `${program} Proficiency Matrix` : `Matriks Kemahiran ${program}`}
+                </h3>
+              </div>
+              <span className="font-mono text-[10px] ink-3">
+                {isEn ? "Click to review" : "Klik utk ulas"}
+              </span>
+            </div>
+            <div className="space-y-2 tnum">
+              {proficiencyRows.map((row) => {
+                const locked = isProgramLevelLocked(
+                  program,
+                  row.level,
+                  unlockedJlptTiers,
+                  unlockedHskTiers
+                );
+                const matPct = row.total > 0 ? Math.round((row.mature / row.total) * 100) : 0;
+                const lrnPct = row.total > 0 ? Math.round((row.learning / row.total) * 100) : 0;
+                return (
+                  <button
+                    key={row.level}
+                    type="button"
+                    disabled={locked}
+                    onClick={() => {
+                      if (onNavigateSrsLevel) onNavigateSrsLevel(row.level);
+                      else onNavigateTab("srs");
+                    }}
+                    className={`w-full text-left p-2 rounded border b-hairline transition ${
+                      locked
+                        ? "opacity-45 cursor-not-allowed bg-surface/40"
+                        : "bg-canvas/50 hover-surface"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-[11px] font-mono mb-1">
+                      <span className="font-semibold ink">
+                        {locked ? "🔒 " : ""}
+                        {row.level}
+                      </span>
+                      <span className="ink-2">
+                        {row.mature + row.learning} / {row.total}{" "}
+                        <span className="ink-3">({matPct}%)</span>
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 bg-surface rounded overflow-hidden flex">
+                      <div
+                        className={program === "JLPT" ? "bg-jp" : "bg-zh"}
+                        style={{ width: `${matPct}%` }}
+                      />
+                      <div className="bg-amber-500" style={{ width: `${lrnPct}%` }} />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 7-Day SRS Forecast + 16-Week Heatmap */}
+          <div className="md:col-span-7 space-y-4">
+            <div className="border b-hairline rounded bg-panel p-4">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-[11px] font-mono font-semibold uppercase tracking-wider ink">
+                  {isEn ? "7-Day SRS Load Forecast" : "Prakiraan Beban SRS 7 Hari"}
+                </h3>
+                <span className="font-mono text-[10px] ink-3">
+                  {isEn ? "Cards / Day" : "Kartu / Hari"}
+                </span>
+              </div>
+              <svg
+                viewBox="0 0 280 88"
+                className="w-full h-24 overflow-visible"
+                role="img"
+                aria-label="7-Day SRS Forecast"
+              >
+                {forecast7.map((pt, idx) => {
+                  const colW = 40;
+                  const barW = 20;
+                  const x = idx * colW + (colW - barW) / 2;
+                  const barH = Math.max(pt.count > 0 ? 5 : 2, Math.round((pt.count / maxForecast) * 50));
+                  const y = 66 - barH;
+                  return (
+                    <g key={pt.isoDate}>
+                      <rect
+                        x={x}
+                        y={y}
+                        width={barW}
+                        height={barH}
+                        rx="1.5"
+                        fill={
+                          idx === 0
+                            ? program === "JLPT"
+                              ? "var(--jp)"
+                              : "var(--zh)"
+                            : "var(--border-strong)"
+                        }
+                      />
+                      <text
+                        x={x + barW / 2}
+                        y={y - 4}
+                        textAnchor="middle"
+                        fontSize="8.5"
+                        fontFamily="JetBrains Mono, monospace"
+                        fill="var(--ink-2)"
+                      >
+                        {pt.count}
+                      </text>
+                      <text
+                        x={x + barW / 2}
+                        y={81}
+                        textAnchor="middle"
+                        fontSize="8"
+                        fontFamily="JetBrains Mono, monospace"
+                        fill="var(--ink-3)"
+                      >
+                        {pt.dayLabel}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+            </div>
+
+            <div className="border b-hairline rounded bg-panel p-4">
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                <h3 className="text-[11px] font-mono font-semibold uppercase tracking-wider ink">
+                  {isEn ? "16-Week Activity Heatmap" : "Aktivitas 16 Minggu"}
+                </h3>
+                <span className="font-mono text-[10px] ink-3 tnum">
+                  {hoverHeatInfo || (isEn ? "Hover cell for hours" : "Arahkan kursor ke kotak")}
+                </span>
+              </div>
+              <div className="overflow-x-auto pb-1">
+                <div className="grid grid-flow-col grid-rows-7 gap-1 w-max">
+                  {heatmap112.map((cell) => (
+                    <div
+                      key={cell.isoDate}
+                      onMouseEnter={() =>
+                        setHoverHeatInfo(`${cell.isoDate} · ${cell.hours}h`)
+                      }
+                      title={`${cell.isoDate}: ${cell.hours}h`}
+                      className="w-3 h-3 rounded-[2px] border border-transparent hover:border-[var(--ink)] transition-colors"
+                      style={{ backgroundColor: `var(--hm-${cell.intensity})` }}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
 
       {/* Right Column: Mascot Buddy, Progress, Quick Timer & Shortcuts */}
@@ -560,6 +842,7 @@ export default function DashboardTab({
           />
         </div>
       </div>
+    </div>
     </div>
   );
 }

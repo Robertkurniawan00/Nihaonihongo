@@ -1,7 +1,12 @@
 import { useState, useMemo } from "react";
-import { Volume2, Eye, EyeOff, Check, X, CheckCircle2, Lock } from "lucide-react";
-import { ProgramType } from "../../data/curriculumData";
-import { READING_PASSAGES } from "../../data/authenticModules";
+import { Volume2, Eye, EyeOff, Check, X, CheckCircle2, Lock, Plus, PenTool } from "lucide-react";
+import { Flashcard, ProgramType } from "../../data/curriculumData";
+import {
+  GRAMMAR_MODULES,
+  HSK1_CORE_WORDS,
+  JLPT_N5_KANJI_CORE,
+  READING_PASSAGES,
+} from "../../data/authenticModules";
 import { useI18n } from "../../i18n/I18nContext";
 import {
   isProgramLevelLocked,
@@ -9,16 +14,79 @@ import {
   type JlptTier,
 } from "../../utils/progression";
 import type { MistakeEntry } from "../../utils/storage";
+import { parsePinyinSyllablesWithTones } from "../../utils/prosody";
+import ProsodyDisplay from "../ProsodyDisplay";
+
+interface LexiconEntry {
+  word: string;
+  reading: string;
+  meaning: string;
+  level: string;
+}
+
+interface ReadingSegment {
+  text: string;
+  entry?: LexiconEntry;
+}
+
+function tokenizeTextByLexicon(
+  text: string,
+  orderedKeys: string[],
+  lexMap: Map<string, LexiconEntry>
+): ReadingSegment[] {
+  const segments: ReadingSegment[] = [];
+  let cursor = 0;
+  let plainBuf = "";
+
+  const flushPlain = () => {
+    if (plainBuf) {
+      segments.push({ text: plainBuf });
+      plainBuf = "";
+    }
+  };
+
+  while (cursor < text.length) {
+    let matchedWord: string | null = null;
+    for (let i = 0; i < orderedKeys.length; i++) {
+      const k = orderedKeys[i];
+      if (text.startsWith(k, cursor)) {
+        matchedWord = k;
+        break;
+      }
+    }
+    if (matchedWord) {
+      flushPlain();
+      segments.push({ text: matchedWord, entry: lexMap.get(matchedWord) });
+      cursor += matchedWord.length;
+    } else {
+      plainBuf += text[cursor];
+      cursor += 1;
+    }
+  }
+  flushPlain();
+  return segments;
+}
 
 interface ReadingModuleProps {
   program: ProgramType;
   unlockedJlptTiers?: JlptTier[];
   unlockedHskTiers?: HskTier[];
+  cards?: Flashcard[];
+  existingCharacters?: Set<string>;
   accentBg: string;
   accentBorder: string;
   accentText: string;
   completedIds: Set<string>;
   onCompleteModule: (moduleId: string, xpReward: number) => void;
+  onImportToSrs?: (item: {
+    program: ProgramType;
+    level: string;
+    character: string;
+    reading: string;
+    meaning: string;
+    example: string;
+  }) => void;
+  onPracticeCalligraphy?: (char: string) => void;
   onRecordMistakes?: (mistakes: Omit<MistakeEntry, "id" | "recordedAt">[]) => void;
   onSpeak: (text: string, prog: ProgramType) => void;
 }
@@ -27,11 +95,15 @@ export default function ReadingModule({
   program,
   unlockedJlptTiers = ["N5", "N4", "N3", "N2", "N1"],
   unlockedHskTiers,
+  cards = [],
+  existingCharacters = new Set(),
   accentBg,
   accentBorder,
   accentText,
   completedIds,
   onCompleteModule,
+  onImportToSrs,
+  onPracticeCalligraphy,
   onRecordMistakes,
   onSpeak,
 }: ReadingModuleProps) {
@@ -44,14 +116,82 @@ export default function ReadingModule({
 
   const [selectedId, setSelectedId] = useState<string>(passages[0]?.id ?? "");
   const [showReadingAid, setShowReadingAid] = useState<boolean>(false);
+  const [showRubyTokens, setShowRubyTokens] = useState<boolean>(true);
+  const [showToneColors, setShowToneColors] = useState<boolean>(true);
   const [showTranslation, setShowTranslation] = useState<boolean>(false);
   const [fontSize, setFontSize] = useState<"sm" | "md" | "lg">("md");
   const [useSerif, setUseSerif] = useState<boolean>(true);
+  const [activeSentenceIdx, setActiveSentenceIdx] = useState<number | null>(null);
+  const [selectedToken, setSelectedToken] = useState<LexiconEntry | null>(null);
+  const [inspectorTab, setInspectorTab] = useState<"lexical" | "grammar">("lexical");
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [checkedPassageIds, setCheckedPassageIds] = useState<Record<string, boolean>>({});
 
   const activePassage =
     passages.find((p) => p.id === selectedId) ?? passages[0];
+
+  const { lexMap, orderedKeys } = useMemo(() => {
+    const map = new Map<string, LexiconEntry>();
+    if (program === "JLPT") {
+      JLPT_N5_KANJI_CORE.forEach((k) => {
+        if (!map.has(k.kanji)) {
+          map.set(k.kanji, {
+            word: k.kanji,
+            reading: k.kunyomi !== "-" ? k.kunyomi : k.onyomi,
+            meaning: k.meaning,
+            level: "N5",
+          });
+        }
+      });
+    } else {
+      HSK1_CORE_WORDS.forEach((w) => {
+        if (!map.has(w.hanzi)) {
+          map.set(w.hanzi, {
+            word: w.hanzi,
+            reading: w.pinyin,
+            meaning: w.meaning,
+            level: "HSK1",
+          });
+        }
+      });
+    }
+    cards
+      .filter((c) => c.program === program)
+      .forEach((c) => {
+        map.set(c.character, {
+          word: c.character,
+          reading: c.reading,
+          meaning: isEn && c.meaningEn ? c.meaningEn : c.meaning,
+          level: c.level,
+        });
+      });
+    const keys = Array.from(map.keys())
+      .filter((k) => k.trim().length > 0)
+      .sort((a, b) => b.length - a.length);
+    return { lexMap: map, orderedKeys: keys };
+  }, [program, cards, isEn]);
+
+  const passageSentences = useMemo(() => {
+    if (!activePassage) return [];
+    const raw = activePassage.passage
+      .split(/(?<=[。！？\n])/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return raw.map((sentence) => ({
+      text: sentence,
+      segments: tokenizeTextByLexicon(sentence, orderedKeys, lexMap),
+    }));
+  }, [activePassage, orderedKeys, lexMap]);
+
+  const relatedGrammar = useMemo(() => {
+    if (!activePassage) return [];
+    return GRAMMAR_MODULES.filter(
+      (g) =>
+        g.program === program &&
+        (g.level === activePassage.level ||
+          activePassage.passage.includes(g.pattern.replace(/〜|~/g, "")))
+    ).slice(0, 6);
+  }, [activePassage, program]);
 
   if (!activePassage) {
     return (
@@ -134,6 +274,8 @@ export default function ReadingModule({
                   setSelectedId(p.id);
                   setShowReadingAid(false);
                   setShowTranslation(false);
+                  setSelectedToken(null);
+                  setActiveSentenceIdx(null);
                 }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${
                   locked
@@ -152,91 +294,322 @@ export default function ReadingModule({
         </div>
       </div>
 
-      {/* Passage Card */}
-      <div className={`bg-zinc-900 border ${accentBorder} rounded-2xl p-6 space-y-4`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-mono px-2.5 py-0.5 rounded-full bg-zinc-800 text-zinc-200">
-              {activePassage.level}
-            </span>
-            <h4 className="font-bold text-base">{activePassage.title}</h4>
-            {isModuleCompleted && (
-              <span className={`text-xs font-mono ${accentText}`}>• {isEn ? "Passed" : "Lulus"}</span>
-            )}
+      {/* Passage Studio Split View (Interactive Sentences + Lexical/Grammar Inspector) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div className={`lg:col-span-8 bg-zinc-900 border ${accentBorder} rounded-2xl p-5 sm:p-6 space-y-4`}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-mono px-2.5 py-0.5 rounded-full bg-zinc-800 text-zinc-200">
+                {activePassage.level}
+              </span>
+              <h4 className="font-bold text-base">{activePassage.title}</h4>
+              {isModuleCompleted && (
+                <span className={`text-xs font-mono ${accentText}`}>• {isEn ? "Passed" : "Lulus"}</span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onSpeak(activePassage.passage, program)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 ${accentBg} text-zinc-950 hover:opacity-90`}
+              >
+                <Volume2 className="w-3.5 h-3.5" /> {isEn ? "Listen" : "Dengarkan Teks"}
+              </button>
+              <label className="inline-flex items-center gap-1.5 px-2 py-1 rounded border b-hairline bg-canvas text-[11px] ink-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={showRubyTokens}
+                  onChange={(e) => setShowRubyTokens(e.target.checked)}
+                  className="accent-[var(--ink)]"
+                />
+                <span>{program === "JLPT" ? "Furigana" : "Pinyin"}</span>
+              </label>
+              {program === "HSK" && (
+                <label className="inline-flex items-center gap-1.5 px-2 py-1 rounded border b-hairline bg-canvas text-[11px] ink-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showToneColors}
+                    onChange={(e) => setShowToneColors(e.target.checked)}
+                    className="accent-[var(--ink)]"
+                  />
+                  <span>{isEn ? "Tones" : "Nada"}</span>
+                </label>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowReadingAid((v) => !v)}
+                className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-zinc-950 border border-zinc-800 hover:border-zinc-600 text-zinc-300 flex items-center gap-1.5"
+              >
+                {showReadingAid ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                {program === "JLPT" ? "Romaji" : "Gloss"}
+              </button>
+              <div className="flex items-center border border-zinc-800 rounded-xl overflow-hidden text-xs font-mono">
+                {(["sm", "md", "lg"] as const).map((sz) => (
+                  <button
+                    key={sz}
+                    type="button"
+                    onClick={() => setFontSize(sz)}
+                    className={`px-2 py-1 uppercase ${
+                      fontSize === sz ? `${accentBg} text-zinc-950 font-bold` : "bg-zinc-950 text-zinc-400"
+                    }`}
+                  >
+                    {sz}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setUseSerif((s) => !s)}
+                className="px-2.5 py-1.5 rounded-xl text-xs font-mono bg-zinc-950 border border-zinc-800 text-zinc-300"
+              >
+                {useSerif ? "Serif" : "Sans"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowTranslation((v) => !v)}
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-zinc-950 border border-zinc-800 hover:border-zinc-600 text-zinc-300"
+              >
+                {showTranslation
+                  ? isEn
+                    ? "Hide Meaning"
+                    : "Sembunyikan Arti"
+                  : isEn
+                  ? "Show Translation"
+                  : "Lihat Terjemahan"}
+              </button>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onSpeak(activePassage.passage, program)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 ${accentBg} text-zinc-950 hover:opacity-90`}
-            >
-              <Volume2 className="w-3.5 h-3.5" /> {isEn ? "Listen" : "Dengarkan Teks"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowReadingAid((v) => !v)}
-              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-zinc-950 border border-zinc-800 hover:border-zinc-600 text-zinc-300 flex items-center gap-1.5"
-            >
-              {showReadingAid ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-              {program === "JLPT" ? "Romaji" : "Pinyin"}
-            </button>
-            <div className="flex items-center border border-zinc-800 rounded-xl overflow-hidden text-xs font-mono">
-              {(["sm", "md", "lg"] as const).map((sz) => (
-                <button
-                  key={sz}
-                  type="button"
-                  onClick={() => setFontSize(sz)}
-                  className={`px-2 py-1 uppercase ${
-                    fontSize === sz ? `${accentBg} text-zinc-950 font-bold` : "bg-zinc-950 text-zinc-400"
+          <div
+            className={`bg-zinc-950 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-2.5 select-text ${
+              !showRubyTokens ? "hide-ruby" : ""
+            } ${fontSize === "sm" ? "text-base" : fontSize === "lg" ? "text-2xl" : "text-lg sm:text-xl"} ${
+              useSerif ? "font-serif" : "font-sans"
+            }`}
+          >
+            {passageSentences.map((sent, sIdx) => {
+              const isSentActive = activeSentenceIdx === sIdx;
+              return (
+                <div
+                  key={`${activePassage.id}-s-${sIdx}`}
+                  className={`sentence-block flex items-start justify-between gap-3 pl-3 pr-2 py-1.5 rounded border-l-2 border-transparent transition-colors ${
+                    isSentActive ? "active-sentence" : ""
                   }`}
                 >
-                  {sz}
-                </button>
-              ))}
+                  <p className="leading-loose ink flex-1">
+                    {sent.segments.map((seg, segIdx) => {
+                      if (!seg.entry) return <span key={segIdx}>{seg.text}</span>;
+                      const isTokenActive = selectedToken?.word === seg.entry.word;
+                      const shortReading = seg.entry.reading.split(/[(\/|]/)[0].trim();
+                      const firstTone =
+                        program === "HSK" && showToneColors
+                          ? parsePinyinSyllablesWithTones(shortReading)[0]?.tone ?? 5
+                          : null;
+                      return (
+                        <span
+                          key={segIdx}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => {
+                            setSelectedToken(seg.entry!);
+                            setInspectorTab("lexical");
+                            setActiveSentenceIdx(sIdx);
+                          }}
+                          onKeyDown={(ev) => {
+                            if (ev.key === "Enter" || ev.key === " ") {
+                              ev.preventDefault();
+                              setSelectedToken(seg.entry!);
+                              setInspectorTab("lexical");
+                              setActiveSentenceIdx(sIdx);
+                            }
+                          }}
+                          className={`reader-token mx-0.5 inline-block ${
+                            isTokenActive ? "active-token" : ""
+                          } ${firstTone ? `tone-${firstTone}` : ""}`}
+                        >
+                          {showRubyTokens && shortReading ? (
+                            <ruby>
+                              {seg.text}
+                              <rt>{shortReading}</rt>
+                            </ruby>
+                          ) : (
+                            seg.text
+                          )}
+                        </span>
+                      );
+                    })}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveSentenceIdx(sIdx);
+                      onSpeak(sent.text, program);
+                    }}
+                    className="p-1.5 rounded border b-hairline bg-panel hover-surface ink-3 hover:ink shrink-0 mt-1"
+                    title={isEn ? "Listen to sentence" : "Putar kalimat ini"}
+                  >
+                    <Volume2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
+          {showReadingAid && (
+            <div className="bg-zinc-950/70 border border-amber-500/30 rounded-xl p-4 text-xs font-mono text-amber-300 leading-relaxed">
+              {activePassage.readingAid}
             </div>
+          )}
+
+          {showTranslation && (
+            <div className="bg-zinc-950/70 border border-zinc-800 rounded-xl p-4 text-sm text-zinc-300 leading-relaxed">
+              {activePassage.translation}
+            </div>
+          )}
+        </div>
+
+        {/* Right Lexical & Grammar Inspector */}
+        <aside className="lg:col-span-4 border b-hairline rounded-2xl bg-panel overflow-hidden flex flex-col">
+          <div className="flex border-b b-hairline text-xs font-medium">
             <button
               type="button"
-              onClick={() => setUseSerif((s) => !s)}
-              className="px-2.5 py-1.5 rounded-xl text-xs font-mono bg-zinc-950 border border-zinc-800 text-zinc-300"
+              onClick={() => setInspectorTab("lexical")}
+              className={`flex-1 py-2.5 text-center border-b-2 transition ${
+                inspectorTab === "lexical"
+                  ? `${program === "JLPT" ? "border-[var(--jp)]" : "border-[var(--zh)]"} ink font-semibold`
+                  : "border-transparent ink-3 hover:ink"
+              }`}
             >
-              {useSerif ? "Serif" : "Sans"}
+              {isEn ? "Lexical Inspector" : "Inspektor Leksikal"}
             </button>
             <button
               type="button"
-              onClick={() => setShowTranslation((v) => !v)}
-              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-zinc-950 border border-zinc-800 hover:border-zinc-600 text-zinc-300"
+              onClick={() => setInspectorTab("grammar")}
+              className={`flex-1 py-2.5 text-center border-b-2 transition ${
+                inspectorTab === "grammar"
+                  ? `${program === "JLPT" ? "border-[var(--jp)]" : "border-[var(--zh)]"} ink font-semibold`
+                  : "border-transparent ink-3 hover:ink"
+              }`}
             >
-              {showTranslation
-                ? isEn
-                  ? "Hide Meaning"
-                  : "Sembunyikan Arti"
-                : isEn
-                ? "Show Translation"
-                : "Lihat Terjemahan"}
+              {isEn ? "Grammar Notes" : "Tata Bahasa"} ({relatedGrammar.length})
             </button>
           </div>
-        </div>
 
-        <div
-          className={`bg-zinc-950 border border-zinc-800 rounded-xl p-5 leading-loose whitespace-pre-line font-medium text-zinc-100 select-text ${
-            fontSize === "sm" ? "text-base" : fontSize === "lg" ? "text-2xl" : "text-lg sm:text-xl"
-          } ${useSerif ? "font-serif" : "font-sans"}`}
-        >
-          {activePassage.passage}
-        </div>
+          <div className="p-4 space-y-3 select-text">
+            {inspectorTab === "lexical" ? (
+              selectedToken ? (
+                (() => {
+                  const inDeck = existingCharacters.has(selectedToken.word);
+                  return (
+                    <>
+                      <div className="flex items-start justify-between gap-2 pb-3 border-b b-hairline">
+                        <div>
+                          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded border b-hairline bg-surface ink-2">
+                            {selectedToken.level}
+                          </span>
+                          <div className="font-serif text-3xl font-medium ink mt-1.5">
+                            {selectedToken.word}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onSpeak(selectedToken.word, program)}
+                          className="p-2 rounded border b-hairline bg-surface hover-surface ink-2 hover:ink"
+                          title={isEn ? "Speak word" : "Putar kata"}
+                        >
+                          <Volume2 className="w-4 h-4" />
+                        </button>
+                      </div>
 
-        {showReadingAid && (
-          <div className="bg-zinc-950/70 border border-amber-500/30 rounded-xl p-4 text-xs font-mono text-amber-300 leading-relaxed">
-            {activePassage.readingAid}
+                      <ProsodyDisplay
+                        program={program}
+                        character={selectedToken.word}
+                        reading={selectedToken.reading}
+                      />
+
+                      <div>
+                        <div className="font-mono text-[10px] uppercase tracking-wider ink-3 mb-0.5">
+                          {isEn ? "Meaning" : "Arti"}
+                        </div>
+                        <p className="text-sm font-medium ink">{selectedToken.meaning}</p>
+                      </div>
+
+                      <div className="pt-2 border-t b-hairline flex flex-wrap gap-2">
+                        {onImportToSrs && (
+                          <button
+                            type="button"
+                            disabled={inDeck}
+                            onClick={() =>
+                              onImportToSrs({
+                                program,
+                                level: selectedToken.level,
+                                character: selectedToken.word,
+                                reading: selectedToken.reading,
+                                meaning: selectedToken.meaning,
+                                example:
+                                  activeSentenceIdx !== null && passageSentences[activeSentenceIdx]
+                                    ? passageSentences[activeSentenceIdx].text
+                                    : activePassage.title,
+                              })
+                            }
+                            className={`flex-1 py-2 px-3 rounded text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
+                              inDeck ? "border b-hairline bg-surface c-zh" : "btn-solid"
+                            }`}
+                          >
+                            {inDeck ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                            {inDeck ? (isEn ? "In SRS" : "Sudah di SRS") : "+SRS"}
+                          </button>
+                        )}
+                        {onPracticeCalligraphy && (
+                          <button
+                            type="button"
+                            onClick={() => onPracticeCalligraphy(selectedToken.word)}
+                            className="py-2 px-3 rounded border b-hairline bg-canvas hover-surface text-xs font-medium ink flex items-center gap-1.5"
+                          >
+                            <PenTool className="w-3.5 h-3.5" />
+                            {isEn ? "Calligraphy" : "Kaligrafi"}
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  );
+                })()
+              ) : (
+                <div className="text-xs ink-3 py-8 text-center space-y-1.5">
+                  <p className="font-medium ink-2">
+                    {isEn ? "Click any underlined word" : "Klik kata bergaris bawah di teks"}
+                  </p>
+                  <p>
+                    {isEn
+                      ? "Inspect prosody, meaning, add to SRS, or open in Calligraphy."
+                      : "Lihat prosodi, arti, tambahkan ke SRS, atau latih di Kaligrafi."}
+                  </p>
+                </div>
+              )
+            ) : relatedGrammar.length > 0 ? (
+              <div className="space-y-2.5">
+                {relatedGrammar.map((g) => (
+                  <div key={g.id} className="p-3 rounded border b-hairline bg-canvas/50 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-bold ink">{g.pattern}</span>
+                      <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-surface border b-hairline ink-3">
+                        {g.level}
+                      </span>
+                    </div>
+                    <p className="text-[11px] font-mono ink-3">{g.structure}</p>
+                    <p className="text-xs ink-2">{isEn && g.meaningEn ? g.meaningEn : g.meaning}</p>
+                    <p className="text-[11px] font-serif ink pt-1 border-t b-hairline">{g.example}</p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs ink-3 text-center py-8">
+                {isEn ? "No grammar notes matched for this level." : "Belum ada catatan tata bahasa level ini."}
+              </p>
+            )}
           </div>
-        )}
-
-        {showTranslation && (
-          <div className="bg-zinc-950/70 border border-zinc-800 rounded-xl p-4 text-sm text-zinc-300 leading-relaxed">
-            {activePassage.translation}
-          </div>
-        )}
+        </aside>
       </div>
 
       {/* Comprehension Questions */}
