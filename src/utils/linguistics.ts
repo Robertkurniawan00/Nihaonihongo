@@ -33,7 +33,11 @@ export const CURATED_JLPT_VERBS: VerbEntry[] = [
   { dictionary: "買う", reading: "かう", meaning: "Membeli", group: "godan", level: "N5" },
   { dictionary: "会う", reading: "あう", meaning: "Bertemu", group: "godan", level: "N5" },
   { dictionary: "待つ", reading: "まつ", meaning: "Menunggu", group: "godan", level: "N5" },
+  { dictionary: "持つ", reading: "もつ", meaning: "Membawa / Memegang", group: "godan", level: "N5" },
   { dictionary: "帰る", reading: "かえる", meaning: "Pulang (Godan pengecualian!)", group: "godan", level: "N5" },
+  { dictionary: "入る", reading: "はいる", meaning: "Masuk (Godan pengecualian!)", group: "godan", level: "N5" },
+  { dictionary: "走る", reading: "はしる", meaning: "Berlari (Godan pengecualian!)", group: "godan", level: "N5" },
+  { dictionary: "知る", reading: "しる", meaning: "Tahu / Mengenal (Godan pengecualian!)", group: "godan", level: "N5" },
   { dictionary: "飲む", reading: "のむ", meaning: "Minum", group: "godan", level: "N5" },
   { dictionary: "読む", reading: "よむ", meaning: "Membaca", group: "godan", level: "N5" },
   { dictionary: "遊ぶ", reading: "あそぶ", meaning: "Bermain", group: "godan", level: "N5" },
@@ -211,6 +215,48 @@ export function detectPinyinSyllableTone(syllable: string): {
     }
   }
   return { plain, tone };
+}
+
+const NUMBERED_TONE_VOWELS: Record<string, [string, string, string, string]> = {
+  a: ["ā", "á", "ǎ", "à"],
+  e: ["ē", "é", "ě", "è"],
+  i: ["ī", "í", "ǐ", "ì"],
+  o: ["ō", "ó", "ǒ", "ò"],
+  u: ["ū", "ú", "ǔ", "ù"],
+  ü: ["ǖ", "ǘ", "ǚ", "ǜ"],
+};
+
+/**
+ * Converts numbered Pinyin syllables (e.g. "ni3 hao3", "lv4", "yi1 ge4")
+ * to standard Unicode tone-marked Pinyin ("nǐ hǎo", "lǜ", "yī gè").
+ */
+export function convertNumberedPinyinToToneMarks(raw: string): string {
+  return raw.replace(/([a-zA-ZüÜ:]+)([1-5])/g, (full, baseRaw: string, digitStr: string) => {
+    const normalized = baseRaw.toLowerCase().replace(/u:/g, "ü").replace(/v/g, "ü");
+    const tone = Number(digitStr);
+    if (tone === 5) return normalized;
+    if (tone < 1 || tone > 4) return full;
+
+    let targetIdx = normalized.indexOf("a");
+    if (targetIdx === -1) targetIdx = normalized.indexOf("e");
+    if (targetIdx === -1) {
+      const ouIdx = normalized.indexOf("ou");
+      if (ouIdx !== -1) targetIdx = ouIdx;
+    }
+    if (targetIdx === -1) {
+      for (let i = normalized.length - 1; i >= 0; i--) {
+        if (NUMBERED_TONE_VOWELS[normalized[i]]) {
+          targetIdx = i;
+          break;
+        }
+      }
+    }
+    if (targetIdx === -1) return full;
+    const ch = normalized[targetIdx];
+    const marked = NUMBERED_TONE_VOWELS[ch]?.[tone - 1];
+    if (!marked) return full;
+    return normalized.slice(0, targetIdx) + marked + normalized.slice(targetIdx + 1);
+  });
 }
 
 export interface CuratedSandhiPreset {

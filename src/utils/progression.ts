@@ -15,6 +15,7 @@ export const N5_TEXTBOOK_UNIT_IDS = [
   "gnk-1-12",
   "try-n5-n4",
   "ird-a1-1",
+  "bkb-1",
 ] as const;
 
 export const N5_TUTOR_LESSON_IDS = [

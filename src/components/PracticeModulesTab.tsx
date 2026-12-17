@@ -195,7 +195,11 @@ export default function PracticeModulesTab({
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div
+        role="tablist"
+        aria-label={lang === "en" ? "Practice modules" : "Modul latihan"}
+        className="flex flex-wrap gap-2"
+      >
         {[
           { id: "foundation", label: lang === "en" ? "1. Basics & Vocab" : "1. Dasar & Kosakata", icon: BookMarked },
           { id: "textbooks", label: lang === "en" ? "2. Textbooks" : "2. Buku Teks", icon: BookOpenText },
@@ -212,6 +216,8 @@ export default function PracticeModulesTab({
             <button
               key={item.id}
               type="button"
+              role="tab"
+              aria-selected={active}
               onClick={() => setSubTab(item.id as SubModuleType)}
               className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all duration-200 ${
                 active

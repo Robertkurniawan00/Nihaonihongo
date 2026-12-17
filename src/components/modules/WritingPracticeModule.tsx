@@ -2,6 +2,8 @@ import { useRef, useState, useEffect, useMemo } from "react";
 import { Eraser, Eye, EyeOff, Undo2, Volume2, PenTool, CheckCircle2, Target } from "lucide-react";
 import { ProgramType } from "../../data/curriculumData";
 import { HSK1_CORE_WORDS, JLPT_N5_KANJI_CORE, KANA_CHART } from "../../data/authenticModules";
+import type { ExtendedKanjiItem } from "../../data/extendedKanaData";
+import type { HskVocabBankItem } from "../../data/hskExtendedData";
 import { useI18n } from "../../i18n/I18nContext";
 import { evaluateStrokePathsAgainstGlyph, type WritingEvalResult } from "../../utils/writingEval";
 import { playPentatonicSuccess } from "../../utils/sound";
@@ -19,6 +21,13 @@ interface StrokePath {
   points: { x: number; y: number }[];
 }
 
+interface WritingPreset {
+  char: string;
+  reading: string;
+  meaning: string;
+  strokes?: number;
+}
+
 export default function WritingPracticeModule({
   program,
   accentBg,
@@ -30,27 +39,73 @@ export default function WritingPracticeModule({
   const { lang } = useI18n();
   const isEn = lang === "en";
 
-  const presets = useMemo(() => {
+  const [extKanji, setExtKanji] = useState<ExtendedKanjiItem[]>([]);
+  const [extHsk, setExtHsk] = useState<HskVocabBankItem[]>([]);
+  const [showExtendedSet, setShowExtendedSet] = useState<boolean>(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    import("../../data/extendedKanaData")
+      .then((m) => {
+        if (!cancelled) setExtKanji(m.EXTENDED_KANJI_LIST);
+      })
+      .catch(() => {});
+    import("../../data/hskExtendedData")
+      .then((m) => {
+        if (!cancelled) setExtHsk(m.HSK_VOCAB_BANK);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const presets: WritingPreset[] = useMemo(() => {
     if (program === "JLPT") {
-      return [
-        ...KANA_CHART.slice(0, 10).map((k) => ({
+      const strokeByKanji = new Map(extKanji.map((k) => [k.kanji, k.strokes]));
+      const base: WritingPreset[] = [
+        ...(showExtendedSet ? KANA_CHART : KANA_CHART.slice(0, 10)).map((k) => ({
           char: k.kana,
           reading: k.romaji,
           meaning: `Hiragana "${k.romaji}"`,
         })),
-        ...JLPT_N5_KANJI_CORE.slice(0, 12).map((k) => ({
+        ...JLPT_N5_KANJI_CORE.map((k) => ({
           char: k.kanji,
           reading: `${k.onyomi} / ${k.kunyomi}`,
           meaning: k.meaning,
+          strokes: strokeByKanji.get(k.kanji),
         })),
       ];
+      if (!showExtendedSet || extKanji.length === 0) return base;
+      const seen = new Set(base.map((p) => p.char));
+      const extras: WritingPreset[] = extKanji
+        .filter((k) => !seen.has(k.kanji))
+        .slice(0, 40)
+        .map((k) => ({
+          char: k.kanji,
+          reading: `${k.onyomi} / ${k.kunyomi}`,
+          meaning: isEn ? k.meaningEn : k.meaningId,
+          strokes: k.strokes,
+        }));
+      return [...base, ...extras];
     }
-    return HSK1_CORE_WORDS.filter((w) => w.hanzi.length === 1).map((w) => ({
+    const baseHsk: WritingPreset[] = HSK1_CORE_WORDS.filter((w) => w.hanzi.length === 1).map((w) => ({
       char: w.hanzi,
       reading: w.pinyin,
       meaning: w.meaning,
     }));
-  }, [program]);
+    if (!showExtendedSet || extHsk.length === 0) return baseHsk;
+    const seenHsk = new Set(baseHsk.map((p) => p.char));
+    const extrasHsk: WritingPreset[] = extHsk
+      .filter((w) => w.hanzi.length === 1 && !seenHsk.has(w.hanzi))
+      .slice(0, 50)
+      .map((w) => ({
+        char: w.hanzi,
+        reading: w.pinyin,
+        meaning: isEn ? w.meaningEn : w.meaningId,
+      }));
+    return [...baseHsk, ...extrasHsk];
+  }, [program, showExtendedSet, extKanji, extHsk, isEn]);
 
   const [selectedIdx, setSelectedIdx] = useState<number>(0);
   const [customChar, setCustomChar] = useState<string>("");
@@ -290,7 +345,11 @@ export default function WritingPracticeModule({
               </span>
               <span className="text-zinc-400 ml-2 font-mono">
                 ({isEn ? "Coverage" : "Cakupan"} {evalResult.coveragePct}% •{" "}
-                {isEn ? "Precision" : "Presisi"} {evalResult.precisionPct}%)
+                {isEn ? "Precision" : "Presisi"} {evalResult.precisionPct}%
+                {!customChar.trim() && activePreset?.strokes
+                  ? ` • ${isEn ? "Strokes" : "Goresan"} ${strokes.length}/${activePreset.strokes}`
+                  : ""}
+                )
               </span>
             </div>
             <span className="font-mono text-[11px]">
@@ -359,7 +418,12 @@ export default function WritingPracticeModule({
             <span className="text-4xl font-bold">{activeChar}</span>
             {!customChar.trim() && activePreset && (
               <div>
-                <p className="text-xs font-mono text-amber-400">{activePreset.reading}</p>
+                <p className="text-xs font-mono text-amber-400">
+                  {activePreset.reading}
+                  {activePreset.strokes
+                    ? ` • ${activePreset.strokes} ${isEn ? "strokes" : "goresan"}`
+                    : ""}
+                </p>
                 <p className="text-xs text-zinc-300">{activePreset.meaning}</p>
               </div>
             )}
@@ -393,9 +457,27 @@ export default function WritingPracticeModule({
         </div>
 
         <div>
-          <span className="text-xs font-semibold text-zinc-400 block mb-2">
-            {isEn ? "Select Practice Character:" : "Pilih Karakter Latihan:"}
-          </span>
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <span className="text-xs font-semibold text-zinc-400">
+              {isEn ? "Select Practice Character:" : "Pilih Karakter Latihan:"} ({presets.length})
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setShowExtendedSet((s) => !s);
+                setSelectedIdx(0);
+              }}
+              className="text-[11px] font-mono px-2 py-0.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition"
+            >
+              {showExtendedSet
+                ? isEn
+                  ? "Core Only"
+                  : "Inti Saja"
+                : isEn
+                ? "+ Extended Bank"
+                : "+ Bank Ekstra"}
+            </button>
+          </div>
           <div className="grid grid-cols-5 gap-2 max-h-[260px] overflow-y-auto pr-1">
             {presets.map((p, idx) => {
               const active = !customChar.trim() && idx === selectedIdx % presets.length;

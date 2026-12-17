@@ -8,6 +8,9 @@ import {
   Download,
   Upload,
   Search,
+  Pencil,
+  Check,
+  X,
 } from "lucide-react";
 import { Flashcard, ProgramType } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
@@ -34,6 +37,10 @@ interface SrsFlashcardTabProps {
   onImportCards: (
     imported: Omit<Flashcard, "id" | "easeFactor" | "intervalDays" | "repetitions" | "nextReview">[]
   ) => number;
+  onUpdateCard?: (
+    cardId: number,
+    updates: { reading: string; meaning: string; example: string }
+  ) => void;
   onDeleteCard: (cardId: number) => void;
   onResetDeck: () => void;
   onSpeak: (text: string, prog: ProgramType) => void;
@@ -80,6 +87,7 @@ export default function SrsFlashcardTab({
   onRateCard,
   onAddCard,
   onImportCards,
+  onUpdateCard,
   onDeleteCard,
   onResetDeck,
   onSpeak,
@@ -89,10 +97,16 @@ export default function SrsFlashcardTab({
   const [levelFilter, setLevelFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [dueOnly, setDueOnly] = useState<boolean>(false);
+  const [newCardCap, setNewCardCap] = useState<number>(0);
   const [cardIndex, setCardIndex] = useState<number>(0);
   const [isFlipped, setIsFlipped] = useState<boolean>(false);
   const [showAddForm, setShowAddForm] = useState<boolean>(false);
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [editingCardId, setEditingCardId] = useState<number | null>(null);
+  const [editReading, setEditReading] = useState<string>("");
+  const [editMeaning, setEditMeaning] = useState<string>("");
+  const [editExample, setEditExample] = useState<string>("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [newLevel, setNewLevel] = useState<string>(program === "JLPT" ? "N5" : "HSK1");
@@ -122,7 +136,7 @@ export default function SrsFlashcardTab({
 
   const filteredCards = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return programCards.filter((c) => {
+    const matched = programCards.filter((c) => {
       const levelOk = levelFilter === "ALL" || c.level === levelFilter;
       const dueOk = !dueOnly || c.nextReview <= todayStr;
       const queryOk =
@@ -132,7 +146,14 @@ export default function SrsFlashcardTab({
         c.meaning.toLowerCase().includes(q);
       return levelOk && dueOk && queryOk;
     });
-  }, [programCards, levelFilter, dueOnly, searchQuery, todayStr]);
+    if (newCardCap <= 0) return matched;
+    let newSeen = 0;
+    return matched.filter((c) => {
+      if (c.repetitions > 0) return true;
+      newSeen += 1;
+      return newSeen <= newCardCap;
+    });
+  }, [programCards, levelFilter, dueOnly, searchQuery, todayStr, newCardCap]);
 
   const dueCount = useMemo(
     () => programCards.filter((c) => c.nextReview <= todayStr).length,
@@ -426,19 +447,36 @@ export default function SrsFlashcardTab({
             })}
           </div>
 
-          <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={dueOnly}
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={dueOnly}
+                onChange={(e) => {
+                  setDueOnly(e.target.checked);
+                  setCardIndex(0);
+                  setIsFlipped(false);
+                }}
+                className="rounded border-zinc-700 bg-zinc-950"
+              />
+              {t("srsDueOnly")}
+            </label>
+            <select
+              value={newCardCap}
               onChange={(e) => {
-                setDueOnly(e.target.checked);
+                setNewCardCap(Number(e.target.value));
                 setCardIndex(0);
                 setIsFlipped(false);
               }}
-              className="rounded border-zinc-700 bg-zinc-950"
-            />
-            {t("srsDueOnly")}
-          </label>
+              aria-label={lang === "en" ? "New cards limit" : "Batas kartu baru"}
+              className="bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1 text-xs text-zinc-300 font-mono focus:outline-none focus:border-zinc-500"
+            >
+              <option value={0}>{lang === "en" ? "New: All" : "Kartu Baru: Semua"}</option>
+              <option value={15}>{lang === "en" ? "New: Max 15" : "Kartu Baru: Maks 15"}</option>
+              <option value={20}>{lang === "en" ? "New: Max 20" : "Kartu Baru: Maks 20"}</option>
+              <option value={30}>{lang === "en" ? "New: Max 30" : "Kartu Baru: Maks 30"}</option>
+            </select>
+          </div>
         </div>
 
         <div className="relative">
@@ -565,7 +603,7 @@ export default function SrsFlashcardTab({
               <div
                 className={`absolute inset-0 backface-hidden bg-zinc-900 border ${accentBorder} rounded-3xl p-8 flex flex-col items-center justify-center text-center shadow-xl hover:bg-zinc-900/90 transition overflow-y-auto`}
               >
-                <div className="absolute top-4 right-4 flex items-center gap-2">
+                <div className="absolute top-4 right-4 flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={(e) => {
@@ -577,31 +615,135 @@ export default function SrsFlashcardTab({
                   >
                     <Volume2 className="w-4 h-4" />
                   </button>
-                  {currentCard.isCustom && (
+                  {onUpdateCard && (
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onDeleteCard(currentCard.id);
-                        setIsFlipped(false);
+                        setConfirmDeleteId(null);
+                        if (editingCardId === currentCard.id) {
+                          setEditingCardId(null);
+                        } else {
+                          setEditingCardId(currentCard.id);
+                          setEditReading(currentCard.reading);
+                          setEditMeaning(currentCard.meaning);
+                          setEditExample(currentCard.example);
+                        }
                       }}
-                      className="p-2 rounded-xl bg-rose-950/60 hover:bg-rose-900/70 text-rose-300 transition"
-                      title={lang === "en" ? "Delete custom card" : "Hapus kartu kustom"}
+                      className="p-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition"
+                      title={lang === "en" ? "Edit card details" : "Edit detail kartu"}
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Pencil className="w-4 h-4" />
                     </button>
                   )}
+                  {currentCard.isCustom &&
+                    (confirmDeleteId === currentCard.id ? (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="flex items-center gap-1 bg-rose-950/90 border border-rose-700/70 px-2 py-1 rounded-xl"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onDeleteCard(currentCard.id);
+                            setConfirmDeleteId(null);
+                            setEditingCardId(null);
+                            setIsFlipped(false);
+                          }}
+                          className="text-[11px] font-bold text-rose-200 hover:text-white px-1.5"
+                        >
+                          {lang === "en" ? "Delete" : "Hapus"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="text-[11px] text-zinc-300 hover:text-white px-1"
+                        >
+                          {lang === "en" ? "No" : "Batal"}
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setConfirmDeleteId(currentCard.id);
+                        }}
+                        className="p-2 rounded-xl bg-rose-950/60 hover:bg-rose-900/70 text-rose-300 transition"
+                        title={lang === "en" ? "Delete custom card" : "Hapus kartu kustom"}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    ))}
                 </div>
 
-                <span className="text-xs font-mono px-3 py-1 rounded-full bg-zinc-800 text-zinc-300 mb-6">
-                  {currentCard.level} • Interval: {currentCard.intervalDays}{" "}
-                  {lang === "en" ? "days" : "hari"} • Rep: {currentCard.repetitions}
-                </span>
+                {editingCardId === currentCard.id && onUpdateCard ? (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full max-w-md space-y-2.5 text-left pt-8"
+                  >
+                    <div className="text-sm font-bold text-zinc-200 text-center">
+                      {lang === "en" ? "Edit Card:" : "Edit Kartu:"} {currentCard.character}
+                    </div>
+                    <input
+                      type="text"
+                      value={editReading}
+                      onChange={(e) => setEditReading(e.target.value)}
+                      placeholder={lang === "en" ? "Reading / Pinyin" : "Cara Baca / Pinyin"}
+                      className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-1.5 text-xs focus:outline-none focus:border-zinc-500"
+                    />
+                    <input
+                      type="text"
+                      value={editMeaning}
+                      onChange={(e) => setEditMeaning(e.target.value)}
+                      placeholder={lang === "en" ? "Meaning" : "Arti"}
+                      className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-1.5 text-xs focus:outline-none focus:border-zinc-500"
+                    />
+                    <input
+                      type="text"
+                      value={editExample}
+                      onChange={(e) => setEditExample(e.target.value)}
+                      placeholder={lang === "en" ? "Example sentence" : "Contoh kalimat"}
+                      className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-1.5 text-xs focus:outline-none focus:border-zinc-500"
+                    />
+                    <div className="flex justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setEditingCardId(null)}
+                        className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-300 flex items-center gap-1"
+                      >
+                        <X className="w-3.5 h-3.5" /> {lang === "en" ? "Cancel" : "Batal"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!editMeaning.trim()) return;
+                          onUpdateCard(currentCard.id, {
+                            reading: editReading.trim() || "-",
+                            meaning: editMeaning.trim(),
+                            example: editExample.trim() || "-",
+                          });
+                          setEditingCardId(null);
+                        }}
+                        className={`px-3 py-1.5 rounded-lg ${accentBg} text-zinc-950 text-xs font-bold flex items-center gap-1`}
+                      >
+                        <Check className="w-3.5 h-3.5" /> {lang === "en" ? "Save" : "Simpan"}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <span className="text-xs font-mono px-3 py-1 rounded-full bg-zinc-800 text-zinc-300 mb-6">
+                      {currentCard.level} • Interval: {currentCard.intervalDays}{" "}
+                      {lang === "en" ? "days" : "hari"} • Rep: {currentCard.repetitions}
+                    </span>
 
-                <div className="text-5xl sm:text-6xl font-bold tracking-wide mb-4">
-                  {currentCard.character}
-                </div>
-                <p className="text-sm text-zinc-500 mt-4">{t("srsShowFrontHint")}</p>
+                    <div className="text-5xl sm:text-6xl font-bold tracking-wide mb-4">
+                      {currentCard.character}
+                    </div>
+                    <p className="text-sm text-zinc-500 mt-4">{t("srsShowFrontHint")}</p>
+                  </>
+                )}
               </div>
 
               {/* Back Side */}

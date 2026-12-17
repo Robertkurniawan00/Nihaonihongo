@@ -10,6 +10,7 @@ import {
   Headphones,
   CheckCircle2,
   XCircle,
+  Download,
 } from "lucide-react";
 import { ProgramType } from "../data/curriculumData";
 import {
@@ -345,7 +346,17 @@ export default function ListeningTab({
             </button>
 
             {recordedUrl && (
-              <audio controls src={recordedUrl} className="h-8 max-w-[200px]" />
+              <div className="flex items-center gap-2">
+                <audio controls src={recordedUrl} className="h-8 max-w-[200px]" />
+                <a
+                  href={recordedUrl}
+                  download={`nihaonihongo_shadowing_${program.toLowerCase()}.webm`}
+                  className="p-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition"
+                  title={lang === "en" ? "Download voice recording (.webm)" : "Unduh rekaman suara (.webm)"}
+                >
+                  <Download className="w-3.5 h-3.5" />
+                </a>
+              </div>
             )}
           </div>
           {micError && <p className="text-[11px] text-rose-400">{micError}</p>}

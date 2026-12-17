@@ -173,19 +173,24 @@ export default function MockTestTab({
       const focusedQ = questions[safeFocus];
       if (!focusedQ) return;
 
+      const focusAndScroll = (nextIdx: number) => {
+        setFocusedIdx(nextIdx);
+        cardRefs.current[nextIdx]?.scrollIntoView({ behavior: "smooth", block: "center" });
+      };
+
       if (ev.key === "ArrowDown" || ev.key.toLowerCase() === "j") {
         ev.preventDefault();
-        setFocusedIdx(Math.min(questions.length - 1, safeFocus + 1));
+        focusAndScroll(Math.min(questions.length - 1, safeFocus + 1));
       } else if (ev.key === "ArrowUp" || ev.key.toLowerCase() === "k") {
         ev.preventDefault();
-        setFocusedIdx(Math.max(0, safeFocus - 1));
+        focusAndScroll(Math.max(0, safeFocus - 1));
       } else if (!quizSubmitted && ["1", "2", "3", "4"].includes(ev.key)) {
         const optIdx = Number(ev.key) - 1;
         if (optIdx < focusedQ.options.length) {
           ev.preventDefault();
           setQuizAnswers((prev) => ({ ...prev, [focusedQ.id]: optIdx }));
           if (safeFocus < questions.length - 1) {
-            setFocusedIdx(safeFocus + 1);
+            focusAndScroll(safeFocus + 1);
           }
         }
       } else if (ev.key.toLowerCase() === "p" && focusedQ.speakText && onSpeak) {
@@ -315,7 +320,9 @@ export default function MockTestTab({
             }}
             className={`px-3 py-1.5 rounded-xl border text-xs font-mono font-semibold flex items-center gap-1.5 transition ${
               examTimed
-                ? "bg-amber-950/60 border-amber-600/60 text-amber-300"
+                ? examSecondsLeft <= 60 && !quizSubmitted
+                  ? "bg-rose-950/70 border-rose-500 text-rose-300 animate-pulse"
+                  : "bg-amber-950/60 border-amber-600/60 text-amber-300"
                 : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
             }`}
           >

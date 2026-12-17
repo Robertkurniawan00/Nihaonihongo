@@ -43,6 +43,7 @@ const KEYS = {
   prefs: "nihaonihongo_prefs_v1",
   battleStats: "nihaonihongo_battle_stats_v1",
   passedExams: "nihaonihongo_passed_exams_v1",
+  lastBackupAt: "nihaonihongo_last_backup_v1",
 };
 
 const DAY_NAMES_ID = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
@@ -484,10 +485,30 @@ export interface FullBackupPayload {
   passedExams?: Record<string, number>;
 }
 
+export function loadLastBackupAt(): string | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const raw = localStorage.getItem(KEYS.lastBackupAt);
+    return raw && raw.trim().length > 0 ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLastBackupAt(isoTimestamp: string): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(KEYS.lastBackupAt, isoTimestamp);
+  } catch {
+    // ignore storage quota failures
+  }
+}
+
 export function exportAllBackupJson(todayStr: string = getLocalDateISO()): string {
+  const exportedAt = new Date().toISOString();
   const payload: FullBackupPayload = {
     version: 2,
-    exportedAt: new Date().toISOString(),
+    exportedAt,
     xp: loadXp(),
     dailyState: loadDailyState(todayStr),
     history: loadHistory(),
@@ -498,6 +519,7 @@ export function exportAllBackupJson(todayStr: string = getLocalDateISO()): strin
     mistakes: loadMistakes(),
     passedExams: loadPassedExams(),
   };
+  saveLastBackupAt(exportedAt);
   return JSON.stringify(payload, null, 2);
 }
 

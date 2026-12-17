@@ -21,6 +21,7 @@ import {
 import {
   analyzeMandarinPinyinSandhi,
   conjugateJapaneseVerb,
+  convertNumberedPinyinToToneMarks,
   CURATED_JLPT_VERBS,
   CURATED_SANDHI_PRESETS,
   type VerbGroup,
@@ -92,6 +93,13 @@ export default function VirtualTeacherTab({
   const [customVerbGroup, setCustomVerbGroup] = useState<VerbGroup>("godan");
   const [sandhiInput, setSandhiInput] = useState<string>(CURATED_SANDHI_PRESETS[0].basePinyin);
   const [sandhiHanzi, setSandhiHanzi] = useState<string>(CURATED_SANDHI_PRESETS[0].hanzi);
+  const [verbQuizOpen, setVerbQuizOpen] = useState<boolean>(false);
+  const [verbQuizIdx, setVerbQuizIdx] = useState<number>(0);
+  const [verbQuizTarget, setVerbQuizTarget] = useState<"masu" | "te" | "nai" | "ta">("te");
+  const [verbQuizFeedback, setVerbQuizFeedback] = useState<{
+    correct: boolean;
+    expected: string;
+  } | null>(null);
 
   // Clinic Re-Drill State
   const [clinicDrillOpen, setClinicDrillOpen] = useState<boolean>(false);
@@ -220,6 +228,25 @@ export default function VirtualTeacherTab({
     () => analyzeMandarinPinyinSandhi(sandhiInput),
     [sandhiInput]
   );
+
+  const verbQuizData = useMemo(() => {
+    const verb = CURATED_JLPT_VERBS[verbQuizIdx % CURATED_JLPT_VERBS.length];
+    const result = conjugateJapaneseVerb(verb);
+    const expected = result[verbQuizTarget];
+    const distractorSet = new Set<string>([
+      result.masu,
+      result.te,
+      result.nai,
+      result.ta,
+      result.potential,
+      result.tai,
+    ]);
+    distractorSet.delete(expected);
+    const options = [expected, ...Array.from(distractorSet).slice(0, 3)].sort((a, b) =>
+      a.localeCompare(b)
+    );
+    return { verb, result, expected, options };
+  }, [verbQuizIdx, verbQuizTarget]);
 
   const kbMatches = useMemo(() => {
     const q = kbQuery.trim().toLowerCase();
@@ -628,16 +655,128 @@ export default function VirtualTeacherTab({
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-5">
           {program === "JLPT" ? (
             <>
-              <div>
-                <h3 className="text-lg font-bold">
-                  {isEn ? "Japanese Verb Conjugation Lab" : "Laboratorium Konjugasi Kata Kerja Jepang"}
-                </h3>
-                <p className="text-xs text-zinc-400">
-                  {isEn
-                    ? "Deterministic rule-based calculation for Godan, Ichidan, and Irregular verbs (including 行く & 帰る exceptions)."
-                    : "Kalkulasi deterministik berbasis aturan Godan, Ichidan, dan Irregular (termasuk pengecualian 行く & 帰る)."}
-                </p>
-              </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-lg font-bold">
+                      {isEn ? "Japanese Verb Conjugation Lab" : "Laboratorium Konjugasi Kata Kerja Jepang"}
+                    </h3>
+                    <p className="text-xs text-zinc-400">
+                      {isEn
+                        ? "Deterministic rule-based calculation for Godan, Ichidan, and Irregular verbs (including 行く & 帰る exceptions)."
+                        : "Kalkulasi deterministik berbasis aturan Godan, Ichidan, dan Irregular (termasuk pengecualian 行く & 帰る)."}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVerbQuizOpen((prev) => !prev);
+                      setVerbQuizFeedback(null);
+                    }}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                      verbQuizOpen
+                        ? `${accentBg} text-zinc-950 border-transparent`
+                        : "bg-zinc-950 border-zinc-700 text-zinc-200 hover:border-zinc-500"
+                    }`}
+                  >
+                    {verbQuizOpen
+                      ? isEn
+                        ? "Back to Table"
+                        : "Kembali ke Tabel"
+                      : isEn
+                      ? "Conjugation Drill (+10 XP)"
+                      : "Kuis Konjugasi (+10 XP)"}
+                  </button>
+                </div>
+
+                {verbQuizOpen && (
+                  <div className="bg-zinc-950 border border-emerald-700/50 rounded-2xl p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[11px] font-mono text-emerald-400 uppercase">
+                          {verbQuizData.result.groupLabel}
+                        </span>
+                        <h4 className="text-lg font-bold">
+                          {isEn ? "Conjugate" : "Ubah"} 「{verbQuizData.verb.dictionary}」 (
+                          {verbQuizData.verb.reading}) →{" "}
+                          <span className="text-amber-300">
+                            {verbQuizTarget === "masu"
+                              ? "ます"
+                              : verbQuizTarget === "te"
+                              ? "て"
+                              : verbQuizTarget === "nai"
+                              ? "ない"
+                              : "た"}
+                          </span>
+                        </h4>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onSpeak(verbQuizData.verb.dictionary, "JLPT")}
+                        className="p-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
+                      >
+                        <Volume2 className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {verbQuizData.options.map((opt) => (
+                        <button
+                          key={opt}
+                          type="button"
+                          onClick={() => {
+                            const ok = opt === verbQuizData.expected;
+                            setVerbQuizFeedback({ correct: ok, expected: verbQuizData.expected });
+                            if (ok) {
+                              playPentatonicSuccess();
+                              onAwardXp?.(10);
+                            } else {
+                              playSoftError();
+                            }
+                          }}
+                          className="text-left px-4 py-3 rounded-xl border border-zinc-800 bg-zinc-900 hover:border-emerald-500/60 text-sm font-bold transition"
+                        >
+                          {opt}
+                        </button>
+                      ))}
+                    </div>
+
+                    {verbQuizFeedback && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <span
+                          className={`text-xs font-semibold ${
+                            verbQuizFeedback.correct ? "text-emerald-400" : "text-rose-400"
+                          }`}
+                        >
+                          {verbQuizFeedback.correct
+                            ? isEn
+                              ? `Correct! "${verbQuizFeedback.expected}" (+10 XP)`
+                              : `Benar! "${verbQuizFeedback.expected}" (+10 XP)`
+                            : isEn
+                            ? `Expected form: "${verbQuizFeedback.expected}"`
+                            : `Bentuk yang tepat: "${verbQuizFeedback.expected}"`}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const targets: Array<"masu" | "te" | "nai" | "ta"> = [
+                              "masu",
+                              "te",
+                              "nai",
+                              "ta",
+                            ];
+                            const nextIdx = (verbQuizIdx + 1) % CURATED_JLPT_VERBS.length;
+                            setVerbQuizIdx(nextIdx);
+                            setVerbQuizTarget(targets[(nextIdx + verbQuizIdx) % targets.length]);
+                            setVerbQuizFeedback(null);
+                          }}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold ${accentBg} text-zinc-950`}
+                        >
+                          {isEn ? "Next Verb" : "Kata Kerja Berikutnya"}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
 
               <div className="flex flex-wrap gap-2">
                 {CURATED_JLPT_VERBS.map((v, idx) => (
@@ -824,11 +963,13 @@ export default function VirtualTeacherTab({
                   type="text"
                   value={sandhiInput}
                   onChange={(e) => {
-                    setSandhiInput(e.target.value);
+                    setSandhiInput(convertNumberedPinyinToToneMarks(e.target.value));
                     setSandhiHanzi("");
                   }}
                   placeholder={
-                    isEn ? "Enter toned Pinyin, e.g. nǐ hǎo or yī gè..." : "Masukkan Pinyin bernada, mis: nǐ hǎo atau yī gè..."
+                    isEn
+                      ? "Enter toned Pinyin or numbers (e.g. ni3 hao3 / yi1 ge4)..."
+                      : "Masukkan Pinyin bernada atau angka (mis: ni3 hao3 / yi1 ge4)..."
                   }
                   className="flex-1 min-w-[240px] bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-sm font-mono focus:outline-none focus:border-zinc-500"
                 />

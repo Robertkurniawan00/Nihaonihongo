@@ -78,10 +78,14 @@ export function isDictationMatch(
 
 export type VoiceAvailability = "available" | "missing" | "loading" | "unsupported";
 
-const SPEAKER_PREFIX_RE =
-  /(?:^|[\s\n|])(A:|B:|男の人:|女の人:|先生:|山田:|客:|店員:|役員:|広報部長:|社長:|企画部長:|上司:|佐藤:|部下:|採用責任者:)/g;
+const SPEAKER_LABELS_PATTERN =
+  "A:|B:|男の人:|女の人:|先生:|山田:|客:|店員:|役員:|広報部長:|社長:|企画部長:|上司:|佐藤:|部下:|採用責任者:|经理:|前台:|学生:|甲:|乙:";
 
-const SPEAKER_B_RE = /^(B:|女の人:|客:|部下:|採用責任者:)/;
+const SPEAKER_PREFIX_RE = new RegExp(`(?:^|[\\s\\n|])(${SPEAKER_LABELS_PATTERN})`, "g");
+const SPEAKER_SPLIT_RE = new RegExp(`(?=(?:${SPEAKER_LABELS_PATTERN}))`, "g");
+const SPEAKER_STRIP_RE = new RegExp(`^(${SPEAKER_LABELS_PATTERN})\\s*`, "g");
+
+const SPEAKER_B_RE = /^(B:|女の人:|客:|部下:|採用責任者:|前台:|学生:|乙:)/;
 
 /**
  * Splits long passages along sentence boundaries (max 165 chars) so Go /api/tts
@@ -129,6 +133,21 @@ let activeTtsController: AbortController | null = null;
 let playbackGeneration = 0;
 const ttsBlobCache = new Map<string, string>();
 const ttsArrayBufCache = new Map<string, ArrayBuffer>();
+
+/**
+ * Revokes cached Blob object URLs and clears in-memory audio buffers (e.g. on local reset).
+ */
+export function revokeAllSpeechCache(): void {
+  for (const url of ttsBlobCache.values()) {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore invalid object URLs in non-browser environments
+    }
+  }
+  ttsBlobCache.clear();
+  ttsArrayBufCache.clear();
+}
 
 export function unlockSpeechAudio(): void {
   try {
@@ -498,24 +517,19 @@ export async function speakWithFallback(opts: {
     return;
   }
 
-  // Auto-detect 2-speaker dialog lines so JLPT Choukai / Roleplay scripts read sequentially
+  // Auto-detect 2-speaker dialog lines so JLPT Choukai / HSK Tingli scripts read sequentially
   SPEAKER_PREFIX_RE.lastIndex = 0;
-  if (opts.program === "JLPT" && SPEAKER_PREFIX_RE.test(opts.text)) {
+  if ((opts.program === "JLPT" || opts.program === "HSK") && SPEAKER_PREFIX_RE.test(opts.text)) {
     SPEAKER_PREFIX_RE.lastIndex = 0;
     const segments = opts.text
-      .split(/(?=(?:A:|B:|男の人:|女の人:|先生:|山田:|客:|店員:|役員:|広報部長:|社長:|企画部長:|上司:|佐藤:|部下:|採用責任者:))/g)
+      .split(SPEAKER_SPLIT_RE)
       .map((s) => s.trim())
       .filter(Boolean);
     if (segments.length > 1) {
       const parsed = segments
         .map((seg, idx) => {
           const isB = SPEAKER_B_RE.test(seg) || idx % 2 === 1;
-          const cleanedLine = sanitizeSpeechText(
-            seg.replace(
-              /^(A:|B:|男の人:|女の人:|先生:|山田:|客:|店員:|役員:|広報部長:|社長:|企画部長:|上司:|佐藤:|部下:|採用責任者:)\s*/g,
-              ""
-            )
-          );
+          const cleanedLine = sanitizeSpeechText(seg.replace(SPEAKER_STRIP_RE, ""));
           return { speaker: (isB ? "B" : "A") as "A" | "B", text: cleanedLine };
         })
         .filter((l) => l.text.length > 0);
@@ -535,12 +549,7 @@ export async function speakWithFallback(opts: {
   }
   SPEAKER_PREFIX_RE.lastIndex = 0;
 
-  const cleaned = sanitizeSpeechText(
-    opts.text.replace(
-      /^(A:|B:|男の人:|女の人:|先生:|山田:|客:|店員:|役員:|広報部長:|社長:|企画部長:|上司:|佐藤:|部下:|採用責任者:)\s*/g,
-      ""
-    )
-  );
+  const cleaned = sanitizeSpeechText(opts.text.replace(SPEAKER_STRIP_RE, ""));
   if (!cleaned) {
     opts.onEnd?.();
     return;

@@ -20,6 +20,7 @@ import {
   type HskTier,
   type JlptTier,
 } from "../../utils/progression";
+import { convertNumberedPinyinToToneMarks } from "../../utils/linguistics";
 
 interface FoundationModuleProps {
   program: ProgramType;
@@ -179,13 +180,16 @@ export default function FoundationModule({
 
   const filteredHskBank = useMemo(() => {
     const q = hskVocabQuery.trim().toLowerCase();
+    const tonedQ = q ? convertNumberedPinyinToToneMarks(q) : "";
     return hskVocabBank.filter((v) => {
       if (isHskLevelLocked(v.level, unlockedHskTiers)) return false;
       if (hskVocabLevel !== "ALL" && v.level !== hskVocabLevel) return false;
       if (!q) return true;
+      const py = v.pinyin.toLowerCase();
       return (
         v.hanzi.toLowerCase().includes(q) ||
-        v.pinyin.toLowerCase().includes(q) ||
+        py.includes(q) ||
+        (tonedQ !== q && py.includes(tonedQ)) ||
         v.meaningId.toLowerCase().includes(q) ||
         v.meaningEn.toLowerCase().includes(q)
       );

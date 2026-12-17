@@ -26,7 +26,7 @@ import {
 import { VocabularyItem } from "./data/listeningData";
 import { FORTUNE_GACHA_POOL, FortuneQuote, MASCOT_SHOP_ITEMS } from "./data/rewardsData";
 import { calculateSm2, getLocalDateISO, ReviewQuality } from "./utils/sm2";
-import { speakWithFallback, stopAllSpeech } from "./utils/pronunciation";
+import { speakWithFallback, stopAllSpeech, revokeAllSpeechCache } from "./utils/pronunciation";
 import { playCompletionChime } from "./utils/sound";
 import {
   buildLast7DaysChart,
@@ -45,6 +45,7 @@ import {
   loadStudyNotes,
   loadMistakes,
   loadPassedExams,
+  loadLastBackupAt,
   exportAllBackupJson,
   importAllBackupJson,
   resetAllLocalProgress,
@@ -182,6 +183,12 @@ export default function App() {
   const [speechRate, setSpeechRate] = useState<number>(initialPrefs.speechRate);
   const [goServiceStatus, setGoServiceStatus] = useState<"unknown" | "online" | "offline">("unknown");
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
+  const [lastBackupAt, setLastBackupAt] = useState<string | null>(() => loadLastBackupAt());
+
+  // Sync HTML lang attribute cleanly for screen readers and browser spell/hyphens
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
 
   // Persist XP, daily state, and flashcards
   useEffect(() => {
@@ -626,6 +633,24 @@ export default function App() {
     awardXp(10);
   };
 
+  const handleUpdateCard = useCallback(
+    (cardId: number, updates: { reading: string; meaning: string; example: string }) => {
+      setCards((prev) =>
+        prev.map((c) =>
+          c.id === cardId
+            ? {
+                ...c,
+                reading: updates.reading,
+                meaning: updates.meaning,
+                example: updates.example,
+              }
+            : c
+        )
+      );
+    },
+    []
+  );
+
   const handleDeleteCard = (cardId: number) => {
     const doomed = cards.find((c) => c.id === cardId);
     setCards((prev) => prev.filter((c) => c.id !== cardId));
@@ -683,6 +708,7 @@ export default function App() {
   }, [handleCheckGoService]);
 
   const handleResetAll = () => {
+    revokeAllSpeechCache();
     resetAllLocalProgress(todayStr);
     setChecked(Array(DAILY_BLOCKS.length).fill(false));
     setSessionsDone(0);
@@ -693,6 +719,7 @@ export default function App() {
     setStudyNotes("");
     setMistakes([]);
     setPassedExams({});
+    setLastBackupAt(null);
     setN5BannerVisible(false);
     setCards(createInitialFlashcards(todayStr));
   };
@@ -882,6 +909,7 @@ export default function App() {
     a.download = `nihaonihongo_backup_${todayStr}.json`;
     a.click();
     URL.revokeObjectURL(url);
+    setLastBackupAt(loadLastBackupAt());
     setBackupMessage(t("backupDownloaded"));
   };
 
@@ -1071,18 +1099,32 @@ export default function App() {
           </div>
 
           {/* Navigation Tabs */}
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 flex gap-1 overflow-x-auto">
+          <div
+            role="tablist"
+            aria-label="Primary navigation"
+            className="max-w-6xl mx-auto px-4 sm:px-6 flex gap-1 overflow-x-auto"
+          >
             {[
-              { id: "dashboard", label: t("tabDashboard"), icon: BookOpen },
-              { id: "teacher", label: t("tabTeacher"), icon: UserCheck },
-              { id: "modules", label: t("tabModules"), icon: GraduationCap },
-              { id: "srs", label: t("tabSrs"), icon: Layers },
-              { id: "listening", label: t("tabListening"), icon: Radio },
-              { id: "mocktest", label: t("tabMocktest"), icon: FileText },
-              { id: "battle", label: t("tabBattle"), icon: Swords },
-              { id: "rewards", label: t("tabRewards"), icon: Coins },
-              { id: "timer", label: t("tabTimer"), icon: Clock },
-              { id: "analytics", label: t("tabAnalytics"), icon: BarChart3 },
+              { id: "dashboard", label: t("tabDashboard"), icon: BookOpen, badge: 0 },
+              {
+                id: "teacher",
+                label: t("tabTeacher"),
+                icon: UserCheck,
+                badge: mistakes.filter((m) => m.program === program).length,
+              },
+              { id: "modules", label: t("tabModules"), icon: GraduationCap, badge: 0 },
+              {
+                id: "srs",
+                label: t("tabSrs"),
+                icon: Layers,
+                badge: cards.filter((c) => c.program === program && c.nextReview <= todayStr).length,
+              },
+              { id: "listening", label: t("tabListening"), icon: Radio, badge: 0 },
+              { id: "mocktest", label: t("tabMocktest"), icon: FileText, badge: 0 },
+              { id: "battle", label: t("tabBattle"), icon: Swords, badge: 0 },
+              { id: "rewards", label: t("tabRewards"), icon: Coins, badge: 0 },
+              { id: "timer", label: t("tabTimer"), icon: Clock, badge: 0 },
+              { id: "analytics", label: t("tabAnalytics"), icon: BarChart3, badge: 0 },
             ].map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -1090,6 +1132,8 @@ export default function App() {
               <button
                 key={tab.id}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => setActiveTab(tab.id as TabType)}
                 className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition whitespace-nowrap ${
                   active
@@ -1101,6 +1145,17 @@ export default function App() {
               >
                 <Icon className="w-4 h-4" />
                 {tab.label}
+                {tab.badge > 0 && (
+                  <span
+                    className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
+                      tab.id === "teacher"
+                        ? "bg-rose-500/20 text-rose-300"
+                        : "bg-zinc-800 text-zinc-300"
+                    }`}
+                  >
+                    {tab.badge > 99 ? "99+" : tab.badge}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -1248,6 +1303,7 @@ export default function App() {
               onRateCard={handleRateCard}
               onAddCard={handleAddCard}
               onImportCards={handleImportCards}
+              onUpdateCard={handleUpdateCard}
               onDeleteCard={handleDeleteCard}
               onResetDeck={handleResetDeck}
               onSpeak={(txt, prog) => speakText(txt, prog)}
@@ -1347,6 +1403,8 @@ export default function App() {
               weeklyChart={weeklyChart}
               weeklyTotalHours={weeklyTotalHours}
               heatmap14={heatmap14}
+              passedExams={passedExams}
+              lastBackupAt={lastBackupAt}
               isTauri={isTauri}
               goServiceStatus={goServiceStatus}
               backupMessage={backupMessage}

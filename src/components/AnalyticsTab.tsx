@@ -1,9 +1,12 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import {
+  Award,
+  CheckCircle2,
   Cpu,
   Database,
   Download,
   Gamepad2,
+  HardDriveDownload,
   Trash2,
   Upload,
   Volume2,
@@ -18,6 +21,8 @@ interface AnalyticsTabProps {
   weeklyChart: WeeklyBarPoint[];
   weeklyTotalHours: number;
   heatmap14: { date: string; hours: number }[];
+  passedExams?: Record<string, number>;
+  lastBackupAt?: string | null;
   isTauri: boolean;
   goServiceStatus: "unknown" | "online" | "offline";
   backupMessage: string | null;
@@ -34,6 +39,8 @@ export default function AnalyticsTab({
   weeklyChart,
   weeklyTotalHours,
   heatmap14,
+  passedExams = {},
+  lastBackupAt = null,
   isTauri,
   goServiceStatus,
   backupMessage,
@@ -43,8 +50,58 @@ export default function AnalyticsTab({
   onImportBackupFile,
   onResetAll,
 }: AnalyticsTabProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const backupInputRef = useRef<HTMLInputElement | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [offlineStatus, setOfflineStatus] = useState<string | null>(null);
+  const [warmingCache, setWarmingCache] = useState(false);
+
+  const examEntries = Object.entries(passedExams).sort((a, b) => a[0].localeCompare(b[0]));
+
+  const handlePrepareOfflineCache = async () => {
+    setWarmingCache(true);
+    try {
+      // Pre-load all lazy chunks & authentic curriculum data so sw.js caches them
+      await Promise.all([
+        import("./VirtualTeacherTab"),
+        import("./PracticeModulesTab"),
+        import("./SrsFlashcardTab"),
+        import("./ListeningTab"),
+        import("./MockTestTab"),
+        import("./BattleDrillRPG"),
+        import("./PointsQuestsShopTab"),
+        import("./FocusTimerTab"),
+        import("../data/authenticModules"),
+        import("../data/extendedKanaData"),
+        import("../data/hskExtendedData"),
+      ]);
+      if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+        await navigator.serviceWorker.ready;
+      }
+      let cachedCount = 0;
+      if (typeof caches !== "undefined") {
+        const keys = await caches.keys();
+        for (const key of keys) {
+          const cache = await caches.open(key);
+          const entries = await cache.keys();
+          cachedCount += entries.length;
+        }
+      }
+      setOfflineStatus(
+        lang === "en"
+          ? `Offline modules warmed (${cachedCount} cached files ready).`
+          : `Modul offline siap digunakan (${cachedCount} aset tersimpan di cache).`
+      );
+    } catch {
+      setOfflineStatus(
+        lang === "en"
+          ? "Modules pre-loaded into browser memory."
+          : "Modul sudah dimuat ke memori browser."
+      );
+    } finally {
+      setWarmingCache(false);
+    }
+  };
 
   return (
     <div className="space-y-6 animate-fadeIn">
@@ -84,16 +141,71 @@ export default function AnalyticsTab({
             />
             <button
               type="button"
-              onClick={onResetAll}
-              className="text-xs px-3 py-1.5 rounded-xl bg-rose-950/60 border border-rose-800/50 text-rose-300 hover:bg-rose-900/60 flex items-center gap-1.5 transition"
+              onClick={handlePrepareOfflineCache}
+              disabled={warmingCache}
+              className="text-xs px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-zinc-200 flex items-center gap-1.5 transition"
             >
-              <Trash2 className="w-3.5 h-3.5" /> {t("resetLocalData")}
+              <HardDriveDownload className="w-3.5 h-3.5" />
+              {warmingCache
+                ? lang === "en"
+                  ? "Caching..."
+                  : "Menyimpan..."
+                : lang === "en"
+                ? "Prepare Offline"
+                : "Siapkan Offline"}
             </button>
+            {!confirmReset ? (
+              <button
+                type="button"
+                onClick={() => setConfirmReset(true)}
+                className="text-xs px-3 py-1.5 rounded-xl bg-rose-950/60 border border-rose-800/50 text-rose-300 hover:bg-rose-900/60 flex items-center gap-1.5 transition"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> {t("resetLocalData")}
+              </button>
+            ) : (
+              <div className="flex items-center gap-1.5 bg-rose-950/70 border border-rose-700/70 px-2.5 py-1 rounded-xl">
+                <span className="text-[11px] text-rose-200 font-semibold">
+                  {lang === "en" ? "Wipe all?" : "Hapus semua?"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onResetAll();
+                    setConfirmReset(false);
+                  }}
+                  className="text-[11px] px-2 py-0.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold transition"
+                >
+                  {lang === "en" ? "Yes" : "Ya"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(false)}
+                  className="text-[11px] px-2 py-0.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition"
+                >
+                  {lang === "en" ? "Cancel" : "Batal"}
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
-        {backupMessage && (
-          <p className="text-xs text-emerald-400 mb-3 animate-fadeIn">{backupMessage}</p>
+        {(backupMessage || lastBackupAt || offlineStatus) && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs mb-3">
+            {backupMessage && (
+              <span className="text-emerald-400 animate-fadeIn">{backupMessage}</span>
+            )}
+            {offlineStatus && (
+              <span className="text-sky-400 flex items-center gap-1 animate-fadeIn">
+                <CheckCircle2 className="w-3.5 h-3.5" /> {offlineStatus}
+              </span>
+            )}
+            {lastBackupAt && (
+              <span className="text-zinc-400 font-mono">
+                {lang === "en" ? "Last JSON backup:" : "Backup terakhir:"}{" "}
+                {lastBackupAt.slice(0, 16).replace("T", " ")} UTC
+              </span>
+            )}
+          </div>
         )}
 
         <div className="grid grid-cols-7 gap-3 items-end h-44 pt-4">
@@ -148,6 +260,47 @@ export default function AnalyticsTab({
             })}
           </div>
         </div>
+      </section>
+
+      {/* Exam Records & Tier Certification */}
+      <section className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Award className={`w-5 h-5 ${accentText}`} />
+            <h3 className="font-semibold">
+              {lang === "en" ? "Recorded Exam Mastery" : "Rekor Kelulusan Ujian"}
+            </h3>
+          </div>
+          <span className="text-xs font-mono text-zinc-400">
+            {examEntries.length} {lang === "en" ? "tiers passed" : "level lulus"}
+          </span>
+        </div>
+
+        {examEntries.length === 0 ? (
+          <p className="text-xs text-zinc-400">
+            {lang === "en"
+              ? "No tier certification exam recorded yet. Pass N5 (80%+) or HSK 1 (75%+) in Mock Test to unlock higher tiers."
+              : "Belum ada rekor kelulusan tryout resmi. Luluskan simulasi N5 (>=80%) atau HSK 1 (>=75%) di menu Simulasi Ujian."}
+          </p>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+            {examEntries.map(([key, bestPct]) => {
+              const [prog, tier] = key.split(":");
+              return (
+                <div
+                  key={key}
+                  className="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2.5 flex items-center justify-between"
+                >
+                  <div>
+                    <div className="text-[10px] font-mono uppercase text-zinc-500">{prog}</div>
+                    <div className="text-sm font-bold text-zinc-100">{tier}</div>
+                  </div>
+                  <span className="text-xs font-mono font-bold text-emerald-400">{bestPct}%</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* Architecture Stack */}

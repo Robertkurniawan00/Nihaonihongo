@@ -58,12 +58,14 @@ import {
   isJlptLevelLocked,
   isJlptMonthLocked,
   isProgramLevelLocked,
+  N5_TEXTBOOK_UNIT_IDS,
   REQUIRED_HSK1_CORE_MODULES,
   REQUIRED_N5_CORE_MODULES,
 } from "../src/utils/progression.ts";
 import {
   analyzeMandarinPinyinSandhi,
   conjugateJapaneseVerb,
+  convertNumberedPinyinToToneMarks,
   CURATED_JLPT_VERBS,
 } from "../src/utils/linguistics.ts";
 import {
@@ -75,6 +77,7 @@ import {
   getXpRankProgress,
   importAllBackupJson,
   loadBattleStats,
+  loadLastBackupAt,
   loadPassedExams,
   loadPreferences,
   resetAllLocalProgress,
@@ -274,6 +277,21 @@ test("Japanese verb conjugator rejects invalid group endings deterministically",
   );
 });
 
+test("Numbered Pinyin converter and expanded N5 Godan verbs + BKB N5 gate behave accurately", () => {
+  assert.equal(convertNumberedPinyinToToneMarks("ni3 hao3"), "nǐ hǎo");
+  assert.equal(convertNumberedPinyinToToneMarks("lv4 yi1 ge4 bu4 yao4"), "lǜ yī gè bù yào");
+  assert.equal(convertNumberedPinyinToToneMarks("peng2 you5"), "péng you");
+
+  for (const dictForm of ["入る", "走る", "知る", "持つ"]) {
+    const entry = CURATED_JLPT_VERBS.find((v) => v.dictionary === dictForm);
+    assert.ok(entry, `Missing curated verb: ${dictForm}`);
+    const res = conjugateJapaneseVerb(entry);
+    assert.ok(res.te.endsWith("って"), `Expected Godan って form for ${dictForm}, got ${res.te}`);
+  }
+
+  assert.ok(N5_TEXTBOOK_UNIT_IDS.includes("bkb-1"));
+});
+
 test("Storage analytics helpers compute streaks, XP tiers, charts, and month recommendations", () => {
   assert.equal(getRecommendedLevelForMonth("JLPT", 1), "N5");
   assert.equal(getRecommendedLevelForMonth("JLPT", 3), "N3");
@@ -332,7 +350,9 @@ test("Backup export/import round-trips localStorage state and rejects invalid JS
 
   try {
     resetAllLocalProgress("2026-12-15");
+    assert.equal(loadLastBackupAt(), null);
     const exported = exportAllBackupJson("2026-12-15");
+    assert.ok(loadLastBackupAt() !== null, "exportAllBackupJson should record lastBackupAt");
     const parsed = JSON.parse(exported);
     assert.equal(parsed.version, 2);
     assert.ok(Array.isArray(parsed.cards) && parsed.cards.length > 0);
@@ -848,6 +868,8 @@ test("Vite SSR render smoke test renders App cleanly without runtime throw", asy
     const { I18nProvider } = await srv.ssrLoadModule("/src/i18n/I18nContext.tsx");
     const { default: MockTestTab } = await srv.ssrLoadModule("/src/components/MockTestTab.tsx");
     const { default: PracticeModulesTab } = await srv.ssrLoadModule("/src/components/PracticeModulesTab.tsx");
+    const { default: AnalyticsTab } = await srv.ssrLoadModule("/src/components/AnalyticsTab.tsx");
+    const { default: SrsFlashcardTab } = await srv.ssrLoadModule("/src/components/SrsFlashcardTab.tsx");
 
     const appHtml = renderToString(React.createElement(App)).replace(/<!--.*?-->/g, "");
     assert.ok(appHtml.includes("NIHAONIHONGO"), "App title did not render");
@@ -892,6 +914,53 @@ test("Vite SSR render smoke test renders App cleanly without runtime throw", asy
       )
     ).replace(/<!--.*?-->/g, "");
     assert.ok(modulesHtml.includes("Percakapan"), "PracticeModulesTab subtabs failed to render");
+
+    const analyticsHtml = renderToString(
+      React.createElement(
+        I18nProvider,
+        { lang: "en", onChangeLang: () => {} },
+        React.createElement(AnalyticsTab, {
+          program: "JLPT",
+          todayStr: "2026-12-16",
+          weeklyChart: [],
+          weeklyTotalHours: 0,
+          heatmap14: [],
+          passedExams: { "JLPT:N5": 85 },
+          lastBackupAt: "2026-12-16T10:00:00.000Z",
+          isTauri: false,
+          goServiceStatus: "offline",
+          backupMessage: null,
+          accentBg: "bg-emerald-500",
+          accentText: "text-emerald-400",
+          onExportBackup: () => {},
+          onImportBackupFile: () => {},
+          onResetAll: () => {},
+        })
+      )
+    ).replace(/<!--.*?-->/g, "");
+    assert.ok(analyticsHtml.includes("85%"), "AnalyticsTab exam record failed to render");
+
+    const srsHtml = renderToString(
+      React.createElement(
+        I18nProvider,
+        { lang: "en", onChangeLang: () => {} },
+        React.createElement(SrsFlashcardTab, {
+          program: "JLPT",
+          cards: createInitialFlashcards("2026-12-16"),
+          accentBg: "bg-emerald-500",
+          accentBorder: "border-emerald-500/40",
+          accentText: "text-emerald-400",
+          onRateCard: () => {},
+          onAddCard: () => {},
+          onImportCards: () => 0,
+          onUpdateCard: () => {},
+          onDeleteCard: () => {},
+          onResetDeck: () => {},
+          onSpeak: () => {},
+        })
+      )
+    ).replace(/<!--.*?-->/g, "");
+    assert.ok(srsHtml.includes("New: All"), "SrsFlashcardTab new-card limit selector failed to render");
   } finally {
     await srv.close();
   }
