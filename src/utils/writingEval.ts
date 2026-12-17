@@ -110,16 +110,62 @@ export function evaluateStrokePathsAgainstGlyph(
     uCtx.stroke();
   });
 
-  const rData = rCtx.getImageData(0, 0, evalSize, evalSize).data;
-  const uData = uCtx.getImageData(0, 0, evalSize, evalSize).data;
-
-  const pixelCount = evalSize * evalSize;
-  const refMask = new Uint8Array(pixelCount);
-  const userMask = new Uint8Array(pixelCount);
-  for (let i = 0; i < pixelCount; i++) {
-    refMask[i] = rData[i * 4 + 3] > 32 ? 1 : 0;
-    userMask[i] = uData[i * 4 + 3] > 32 ? 1 : 0;
+function extractBinaryMask(
+  ctx: CanvasRenderingContext2D,
+  size: number
+): { mask: Uint8Array; minX: number; maxX: number; minY: number; maxY: number } {
+  const data = ctx.getImageData(0, 0, size, size).data;
+  const mask = new Uint8Array(size * size);
+  let minX = size;
+  let maxX = -1;
+  let minY = size;
+  let maxY = -1;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const idx = y * size + x;
+      if (data[idx * 4 + 3] > 32) {
+        mask[idx] = 1;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
   }
+  return { mask, minX, maxX, minY, maxY };
+}
 
-  return computeGlyphOverlapScore(userMask, refMask);
+function resampleMaskBox(
+  src: { mask: Uint8Array; minX: number; maxX: number; minY: number; maxY: number },
+  size: number,
+  outSize = 32
+): Uint8Array {
+  const out = new Uint8Array(outSize * outSize);
+  const bw = src.maxX - src.minX + 1;
+  const bh = src.maxY - src.minY + 1;
+  if (bw <= 0 || bh <= 0) return out;
+  for (let y = 0; y < outSize; y++) {
+    const sy = Math.min(size - 1, src.minY + Math.floor((y / outSize) * bh));
+    for (let x = 0; x < outSize; x++) {
+      const sx = Math.min(size - 1, src.minX + Math.floor((x / outSize) * bw));
+      out[y * outSize + x] = src.mask[sy * size + sx];
+    }
+  }
+  return out;
+}
+
+  const refInfo = extractBinaryMask(rCtx, evalSize);
+  const userInfo = extractBinaryMask(uCtx, evalSize);
+  const directEval = computeGlyphOverlapScore(userInfo.mask, refInfo.mask);
+  const boxEval = computeGlyphOverlapScore(
+    resampleMaskBox(userInfo, evalSize),
+    resampleMaskBox(refInfo, evalSize)
+  );
+
+  // Blend position-strict F1 (65%) with proportion-normalized F1 (35%)
+  return {
+    score: Math.round(directEval.score * 0.65 + boxEval.score * 0.35),
+    coveragePct: Math.round(directEval.coveragePct * 0.65 + boxEval.coveragePct * 0.35),
+    precisionPct: Math.round(directEval.precisionPct * 0.65 + boxEval.precisionPct * 0.35),
+  };
 }

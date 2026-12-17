@@ -60,19 +60,26 @@ export default function TextbookModule({
   const [selectedSeries, setSelectedSeries] = useState<TextbookSeriesId>(
     seriesList[0]?.id ?? "marugoto"
   );
+  const [unitSearch, setUnitSearch] = useState<string>("");
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [shakeUnitId, setShakeUnitId] = useState<string | null>(null);
 
   const activeSeriesMeta =
     seriesList.find((s) => s.id === selectedSeries) ?? seriesList[0];
 
-  const units = useMemo(
-    () =>
-      TEXTBOOK_UNITS.filter(
-        (u) => u.program === program && u.series === (activeSeriesMeta?.id ?? selectedSeries)
-      ),
-    [program, activeSeriesMeta, selectedSeries]
-  );
+  const units = useMemo(() => {
+    const q = unitSearch.trim().toLowerCase();
+    return TEXTBOOK_UNITS.filter((u) => {
+      if (u.program !== program) return false;
+      if (!q) return u.series === (activeSeriesMeta?.id ?? selectedSeries);
+      return (
+        u.topic.toLowerCase().includes(q) ||
+        u.levelTag.toLowerCase().includes(q) ||
+        u.keyPatterns.some((p) => p.toLowerCase().includes(q)) ||
+        u.example.toLowerCase().includes(q)
+      );
+    });
+  }, [program, activeSeriesMeta, selectedSeries, unitSearch]);
 
   const handleAnswer = (unitId: string, optIdx: number, correctIdx: number) => {
     const targetUnit = units.find((u) => u.id === unitId);
@@ -154,9 +161,9 @@ export default function TextbookModule({
         })}
       </div>
 
-      {/* Selected Series Banner */}
+      {/* Selected Series Banner + Unit Pattern Search */}
       {activeSeriesMeta && (
-        <div className={`bg-zinc-900/80 border ${accentBorder} rounded-2xl p-5 animate-slideUp`}>
+        <div className={`bg-zinc-900/80 border ${accentBorder} rounded-2xl p-5 space-y-3 animate-slideUp`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-lg font-bold">{activeSeriesMeta.name}</h3>
@@ -167,6 +174,17 @@ export default function TextbookModule({
               {isEn ? "Units Done" : "Bab Selesai"}
             </span>
           </div>
+          <input
+            type="text"
+            value={unitSearch}
+            onChange={(e) => setUnitSearch(e.target.value)}
+            placeholder={
+              isEn
+                ? "Search grammar pattern, topic, or level across all textbooks (e.g. N5, 起来, ば)..."
+                : "Cari pola tata bahasa, topik, atau level di semua buku teks (mis. N5, 起来, ば)..."
+            }
+            className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-zinc-500"
+          />
         </div>
       )}
 

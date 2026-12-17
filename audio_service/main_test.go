@@ -86,3 +86,46 @@ func TestTTSEndpointCachesAndValidates(t *testing.T) {
 		t.Fatalf("expected mock fetcher called once, got %d", calls)
 	}
 }
+
+func TestTTSEndpointTrueLRUEviction(t *testing.T) {
+	calls := 0
+	h := newMuxWithOptions(func(ctx context.Context, tl, text string) ([]byte, error) {
+		calls++
+		return []byte("MP3:" + text), nil
+	}, 2, "")
+
+	// Populate A then B (cache limit = 2)
+	for _, word := range []string{"A", "B"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/tts?tl=ja&q="+word, nil))
+		if rec.Code != http.StatusOK || rec.Header().Get("X-TTS-Cache") != "MISS" {
+			t.Fatalf("expected MISS for %s", word)
+		}
+	}
+
+	// Touch A -> A becomes most recently used, B becomes least recently used
+	recA := httptest.NewRecorder()
+	h.ServeHTTP(recA, httptest.NewRequest(http.MethodGet, "/api/tts?tl=ja&q=A", nil))
+	if recA.Header().Get("X-TTS-Cache") != "HIT" {
+		t.Fatalf("expected HIT for A")
+	}
+
+	// Insert C -> evicts B, keeps A
+	recC := httptest.NewRecorder()
+	h.ServeHTTP(recC, httptest.NewRequest(http.MethodGet, "/api/tts?tl=ja&q=C", nil))
+	if recC.Header().Get("X-TTS-Cache") != "MISS" {
+		t.Fatalf("expected MISS for C")
+	}
+
+	// Verify A is still cached (HIT) while B was evicted (MISS)
+	recA2 := httptest.NewRecorder()
+	h.ServeHTTP(recA2, httptest.NewRequest(http.MethodGet, "/api/tts?tl=ja&q=A", nil))
+	if recA2.Header().Get("X-TTS-Cache") != "HIT" {
+		t.Fatalf("expected A to remain cached after LRU promotion")
+	}
+	recB := httptest.NewRecorder()
+	h.ServeHTTP(recB, httptest.NewRequest(http.MethodGet, "/api/tts?tl=ja&q=B", nil))
+	if recB.Header().Get("X-TTS-Cache") != "MISS" {
+		t.Fatalf("expected B to have been evicted by LRU")
+	}
+}

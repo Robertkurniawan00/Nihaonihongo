@@ -2,42 +2,299 @@
 @tailwind components;
 @tailwind utilities;
 
+/* =====================================================================
+   SWISS-JAPANESE INDUSTRIAL & EDITORIAL DESIGN TOKENS
+   Light Washi Paper (:root) + Dark Obsidian (html.dark)
+   ===================================================================== */
+:root {
+  --bg-canvas: #f6f5f0;
+  --bg-panel: #ffffff;
+  --bg-surface: #efede6;
+  --bg-hover: #e8e5dc;
+  --border: #dcd9ce;
+  --border-strong: #c5c1b4;
+  --ink: #141413;
+  --ink-2: #5a5852;
+  --ink-3: #8a877f;
+  --jp: #d94126;
+  --zh: #1f8a70;
+  --again: #dc2626;
+  --hard: #d97706;
+  --good: #16a34a;
+  --easy: #2563eb;
+  --btn-bg: #141413;
+  --btn-ink: #f6f5f0;
+  --btn-hover: #2a2a27;
+  --hm-0: #eae7de;
+  --hm-1: #d5d1c4;
+  --hm-2: #a6a295;
+  --hm-3: #5a5852;
+  --hm-4: #141413;
+  --tone-1: #c82829;
+  --tone-2: #b86b00;
+  --tone-3: #15803d;
+  --tone-4: #1d4ed8;
+  --tone-5: #71717a;
+  --canvas-grid: #d2cec2;
+  --canvas-ink: #141413;
+}
+
+html.dark {
+  --bg-canvas: #09090b;
+  --bg-panel: #101012;
+  --bg-surface: #161619;
+  --bg-hover: #1d1d22;
+  --border: #242429;
+  --border-strong: #36363e;
+  --ink: #f4f4f5;
+  --ink-2: #a1a1aa;
+  --ink-3: #71717a;
+  --jp: #d94126;
+  --zh: #1f8a70;
+  --again: #dc2626;
+  --hard: #d97706;
+  --good: #16a34a;
+  --easy: #2563eb;
+  --btn-bg: #f4f4f5;
+  --btn-ink: #09090b;
+  --btn-hover: #e4e4e7;
+  --hm-0: #161619;
+  --hm-1: #25252b;
+  --hm-2: #3f3f48;
+  --hm-3: #787885;
+  --hm-4: #e4e4e7;
+  --tone-1: #f87171;
+  --tone-2: #fbbf24;
+  --tone-3: #4ade80;
+  --tone-4: #60a5fa;
+  --tone-5: #a1a1aa;
+  --canvas-grid: #292930;
+  --canvas-ink: #f4f4f5;
+}
+
 @layer base {
   body {
-    @apply bg-zinc-950 text-zinc-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200;
+    background-color: var(--bg-canvas);
+    color: var(--ink);
+    @apply antialiased selection:bg-emerald-500/30;
   }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+}
+
+/* Swiss-Japanese Editorial Token Utilities */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+.bg-canvas {
+  background-color: var(--bg-canvas);
+}
+.bg-panel {
+  background-color: var(--bg-panel);
+}
+.bg-surface {
+  background-color: var(--bg-surface);
+}
+.hover-surface:hover {
+  background-color: var(--bg-hover);
+}
+.b-hairline {
+  border-color: var(--border);
+}
+.b-strong {
+  border-color: var(--border-strong);
+}
+.ink {
+  color: var(--ink);
+}
+.ink-2 {
+  color: var(--ink-2);
+}
+.ink-3 {
+  color: var(--ink-3);
+}
+.c-jp {
+  color: var(--jp);
+}
+.bg-jp {
+  background-color: var(--jp);
+}
+.c-zh {
+  color: var(--zh);
+}
+.bg-zh {
+  background-color: var(--zh);
+}
+.btn-solid {
+  background-color: var(--btn-bg);
+  color: var(--btn-ink);
+}
+.btn-solid:hover {
+  background-color: var(--btn-hover);
+}
+
+.kbd {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  color: var(--ink-2);
+  background-color: var(--bg-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Ruby & Reader Token Styling */
+ruby {
+  ruby-align: center;
+}
+rt {
+  font-size: 0.54em;
+  color: var(--ink-2);
+  font-weight: 400;
+  user-select: none;
+}
+.hide-ruby rt {
+  display: none;
+}
+
+.reader-token {
+  cursor: pointer;
+  border-bottom: 1px dotted var(--border-strong);
+  padding-bottom: 1px;
+  transition: background-color 0.1s, border-color 0.1s;
+}
+.reader-token:hover {
+  background-color: var(--bg-surface);
+  border-bottom-color: var(--ink);
+}
+.reader-token.active-token {
+  background-color: var(--bg-hover);
+  border-bottom: 1px solid var(--ink);
+}
+
+/* Mandarin Tone Colors */
+.tone-1 {
+  color: var(--tone-1);
+}
+.tone-2 {
+  color: var(--tone-2);
+}
+.tone-3 {
+  color: var(--tone-3);
+}
+.tone-4 {
+  color: var(--tone-4);
+}
+.tone-5 {
+  color: var(--tone-5);
+}
+
+/* Light Washi Mode Harmonic Adapters for Zinc Dark Surfaces */
+html:not(.dark) .bg-zinc-950,
+html:not(.dark) .bg-zinc-950\/70,
+html:not(.dark) .bg-zinc-950\/60 {
+  background-color: var(--bg-surface);
+}
+html:not(.dark) .bg-zinc-900,
+html:not(.dark) .bg-zinc-900\/95,
+html:not(.dark) .bg-zinc-900\/80,
+html:not(.dark) .bg-zinc-900\/70,
+html:not(.dark) .bg-zinc-900\/40 {
+  background-color: var(--bg-panel);
+}
+html:not(.dark) .bg-zinc-800,
+html:not(.dark) .bg-zinc-800\/70 {
+  background-color: var(--bg-hover);
+}
+html:not(.dark) .border-zinc-800,
+html:not(.dark) .border-zinc-800\/80,
+html:not(.dark) .border-zinc-800\/70,
+html:not(.dark) .border-zinc-700 {
+  border-color: var(--border);
+}
+html:not(.dark) .text-zinc-100,
+html:not(.dark) .text-zinc-200 {
+  color: var(--ink);
+}
+html:not(.dark) .text-zinc-300,
+html:not(.dark) .text-zinc-400 {
+  color: var(--ink-2);
+}
+html:not(.dark) .text-zinc-500 {
+  color: var(--ink-3);
+}
+html:not(.dark) .text-emerald-300 {
+  color: #047857;
+}
+html:not(.dark) .text-emerald-400 {
+  color: #059669;
+}
+html:not(.dark) .text-amber-300,
+html:not(.dark) .text-amber-400 {
+  color: #b45309;
+}
+html:not(.dark) .text-yellow-400 {
+  color: #a16207;
+}
+html:not(.dark) .text-rose-300,
+html:not(.dark) .text-rose-400 {
+  color: #be123c;
+}
+html:not(.dark) .hover\:text-zinc-200:hover,
+html:not(.dark) .hover\:text-white:hover {
+  color: var(--ink);
 }
 
 /* 3D Flashcard Flip Utilities */
 .perspective-1000 {
   perspective: 1000px;
 }
-
 .transform-style-3d {
   transform-style: preserve-3d;
 }
-
 .backface-hidden {
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
 }
-
 .rotate-y-180 {
   transform: rotateY(180deg);
 }
 
-/* Custom subtle scrollbar */
+/* Respect Reduced Motion Accessibility */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Slim Precision Scrollbars */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 ::-webkit-scrollbar-track {
-  background: #09090b;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #27272a;
-  border-radius: 9999px;
+  background: var(--border-strong);
+  border-radius: 2px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #3f3f46;
+  background: var(--ink-3);
 }

@@ -14,6 +14,12 @@ import {
   Sparkles,
   Coins,
   UserCheck,
+  Search,
+  Sun,
+  Moon,
+  Keyboard,
+  WifiOff,
+  RefreshCw,
 } from "lucide-react";
 import {
   DAILY_BLOCKS,
@@ -26,7 +32,12 @@ import {
 import { VocabularyItem } from "./data/listeningData";
 import { FORTUNE_GACHA_POOL, FortuneQuote, MASCOT_SHOP_ITEMS } from "./data/rewardsData";
 import { calculateSm2, getLocalDateISO, ReviewQuality } from "./utils/sm2";
-import { speakWithFallback, stopAllSpeech, revokeAllSpeechCache } from "./utils/pronunciation";
+import {
+  speakWithFallback,
+  stopAllSpeech,
+  revokeAllSpeechCache,
+  setPreferredVoiceURI,
+} from "./utils/pronunciation";
 import { playCompletionChime } from "./utils/sound";
 import {
   buildLast7DaysChart,
@@ -46,6 +57,10 @@ import {
   loadMistakes,
   loadPassedExams,
   loadLastBackupAt,
+  loadCardNotes,
+  saveCardNotes,
+  loadMockHistory,
+  saveMockHistory,
   exportAllBackupJson,
   importAllBackupJson,
   resetAllLocalProgress,
@@ -59,9 +74,11 @@ import {
   savePreferences,
   saveStudyNotes,
   saveXp,
-  DailyHistoryEntry,
-  MistakeEntry,
-  PointsState,
+  type AppTheme,
+  type DailyHistoryEntry,
+  type MistakeEntry,
+  type MockAttemptEntry,
+  type PointsState,
 } from "./utils/storage";
 import {
   evaluateHsk1GraduationStatus,
@@ -77,6 +94,8 @@ import AppIcon from "./components/AppIcon";
 import DashboardTab from "./components/DashboardTab";
 import type { MascotMood } from "./components/MascotBuddy";
 import SparkleBurst from "./components/SparkleBurst";
+import CommandPaletteModal from "./components/CommandPaletteModal";
+import ShortcutsModal from "./components/ShortcutsModal";
 
 const VirtualTeacherTab = lazy(() => import("./components/VirtualTeacherTab"));
 const PracticeModulesTab = lazy(() => import("./components/PracticeModulesTab"));
@@ -107,6 +126,20 @@ export default function App() {
   const [program, setProgram] = useState<ProgramType>(initialPrefs.program);
   const [month, setMonth] = useState<number>(initialPrefs.month);
   const [lang, setLang] = useState<AppLang>(initialPrefs.lang);
+  const [theme, setTheme] = useState<AppTheme>(initialPrefs.theme ?? "dark");
+  const [dailyIntensityHours, setDailyIntensityHours] = useState<2 | 5 | 10>(
+    initialPrefs.dailyIntensityHours ?? 10
+  );
+  const [preferredVoiceJa, setPreferredVoiceJa] = useState<string>(initialPrefs.preferredVoiceJa ?? "");
+  const [preferredVoiceZh, setPreferredVoiceZh] = useState<string>(initialPrefs.preferredVoiceZh ?? "");
+  const [srsDueOnlyPref, setSrsDueOnlyPref] = useState<boolean>(initialPrefs.srsDueOnly ?? false);
+  const [srsNewCapPref, setSrsNewCapPref] = useState<number>(initialPrefs.srsNewCap ?? 0);
+  const [cmdOpen, setCmdOpen] = useState<boolean>(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
+  const [isOffline, setIsOffline] = useState<boolean>(() =>
+    typeof navigator !== "undefined" ? !navigator.onLine : false
+  );
+  const [swUpdateAvailable, setSwUpdateAvailable] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<TabType>("dashboard");
   const [target, setTarget] = useState<DailyTarget>(
     FALLBACK_TARGETS[`${initialPrefs.program}-${initialPrefs.month}`] || FALLBACK_TARGETS["JLPT-1"]
@@ -129,8 +162,11 @@ export default function App() {
     loadCompletedModules()
   );
   const [studyNotes, setStudyNotes] = useState<string>(() => loadStudyNotes());
+  const [cardNotes, setCardNotes] = useState<Record<string, string>>(() => loadCardNotes());
   const [mistakes, setMistakes] = useState<MistakeEntry[]>(() => loadMistakes());
   const [passedExams, setPassedExams] = useState<Record<string, number>>(() => loadPassedExams());
+  const [mockHistory, setMockHistory] = useState<MockAttemptEntry[]>(() => loadMockHistory());
+  const timerEndAtRef = useRef<number | null>(null);
   const [n5BannerVisible, setN5BannerVisible] = useState<boolean>(false);
   const [xpToast, setXpToast] = useState<{ id: number; amount: number } | null>(null);
   const [burstKey, setBurstKey] = useState<number>(0);
@@ -185,10 +221,69 @@ export default function App() {
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(() => loadLastBackupAt());
 
-  // Sync HTML lang attribute cleanly for screen readers and browser spell/hyphens
+  // Sync HTML lang attribute and Swiss-Japanese Dark/Light theme class
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute("content", theme === "dark" ? "#09090B" : "#F6F5F0");
+    }
+  }, [theme]);
+
+  // Network connectivity & PWA service worker update events
+  useEffect(() => {
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    const onSwUpdate = () => setSwUpdateAvailable(true);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("nihao-sw-update", onSwUpdate);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("nihao-sw-update", onSwUpdate);
+    };
+  }, []);
+
+  // Global keyboard shortcuts: Ctrl/Cmd+K or / (Command Palette), ? (Shortcuts), T (Theme)
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "k") {
+        ev.preventDefault();
+        setCmdOpen((prev) => !prev);
+        return;
+      }
+      if (ev.key === "Escape") {
+        setCmdOpen(false);
+        setShortcutsOpen(false);
+        return;
+      }
+      const tag = (ev.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (ev.key === "/") {
+        ev.preventDefault();
+        setCmdOpen(true);
+      } else if (ev.key === "?") {
+        ev.preventDefault();
+        setShortcutsOpen((prev) => !prev);
+      } else if (ev.key.toLowerCase() === "t" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+        ev.preventDefault();
+        setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  // Sync preferred Web Speech voice URIs
+  useEffect(() => {
+    setPreferredVoiceURI("JLPT", preferredVoiceJa);
+    setPreferredVoiceURI("HSK", preferredVoiceZh);
+  }, [preferredVoiceJa, preferredVoiceZh]);
 
   // Persist XP, daily state, and flashcards
   useEffect(() => {
@@ -216,6 +311,14 @@ export default function App() {
   }, [studyNotes]);
 
   useEffect(() => {
+    saveCardNotes(cardNotes);
+  }, [cardNotes]);
+
+  useEffect(() => {
+    saveMockHistory(mockHistory);
+  }, [mockHistory]);
+
+  useEffect(() => {
     savePointsState(pointsState);
   }, [pointsState]);
 
@@ -224,8 +327,32 @@ export default function App() {
   }, [mistakes]);
 
   useEffect(() => {
-    savePreferences({ program, month, speechRate, timerSoundEnabled, lang });
-  }, [program, month, speechRate, timerSoundEnabled, lang]);
+    savePreferences({
+      program,
+      month,
+      speechRate,
+      timerSoundEnabled,
+      lang,
+      theme,
+      srsDueOnly: srsDueOnlyPref,
+      srsNewCap: srsNewCapPref,
+      dailyIntensityHours,
+      preferredVoiceJa,
+      preferredVoiceZh,
+    });
+  }, [
+    program,
+    month,
+    speechRate,
+    timerSoundEnabled,
+    lang,
+    theme,
+    srsDueOnlyPref,
+    srsNewCapPref,
+    dailyIntensityHours,
+    preferredVoiceJa,
+    preferredVoiceZh,
+  ]);
 
   // Two-way Tauri SQLite hydration on startup (graceful fallback in Web Mode)
   useEffect(() => {
@@ -330,12 +457,20 @@ export default function App() {
       });
   }, [program, month]);
 
-  // Countdown tick (pure updater; completion handled separately so StrictMode never double-awards)
+  // Wall-clock timestamp Focus Timer so background tab throttling never skews duration
   useEffect(() => {
-    if (!timerRunning) return;
+    if (!timerRunning) {
+      timerEndAtRef.current = null;
+      return;
+    }
+    if (!timerEndAtRef.current) {
+      timerEndAtRef.current = Date.now() + secondsLeft * 1000;
+    }
     const id = window.setInterval(() => {
-      setSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
-    }, 1000);
+      if (!timerEndAtRef.current) return;
+      const remaining = Math.max(0, Math.ceil((timerEndAtRef.current - Date.now()) / 1000));
+      setSecondsLeft(remaining);
+    }, 500);
     return () => window.clearInterval(id);
   }, [timerRunning]);
 
@@ -388,11 +523,21 @@ export default function App() {
 
   useEffect(() => {
     if (timerRunning && secondsLeft === 0) {
+      timerEndAtRef.current = null;
       setTimerRunning(false);
       setSessionsDone((s) => s + 1);
       awardXp(100);
       if (timerSoundEnabled) {
         playCompletionChime();
+      }
+      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+        try {
+          new Notification("NihaoNihongo Focus Complete", {
+            body: lang === "en" ? "+100 XP awarded for completing your focus session." : "+100 XP untuk sesi fokus selesai.",
+          });
+        } catch {
+          // ignore desktop notification restrictions
+        }
       }
       const focusHours = timerPreset / 3600;
       const checkedHours = checked.reduce(
@@ -447,7 +592,7 @@ export default function App() {
     0
   );
   const todayLoggedHours = Math.max(completedHours, history[todayStr]?.hours ?? 0);
-  const progress = Math.round((completedHours / 10) * 100);
+  const progress = Math.min(100, Math.round((completedHours / dailyIntensityHours) * 100));
   const streak = useMemo(
     () => computeStreak(history, todayLoggedHours, todayStr),
     [history, todayLoggedHours, todayStr]
@@ -635,6 +780,7 @@ export default function App() {
 
   const handleUpdateCard = useCallback(
     (cardId: number, updates: { reading: string; meaning: string; example: string }) => {
+      const target = cards.find((c) => c.id === cardId);
       setCards((prev) =>
         prev.map((c) =>
           c.id === cardId
@@ -647,8 +793,17 @@ export default function App() {
             : c
         )
       );
+      if (target) {
+        invoke("update_flashcard_content", {
+          program: target.program,
+          character: target.character,
+          reading: updates.reading,
+          meaning: updates.meaning,
+          example: updates.example,
+        }).catch(() => {});
+      }
     },
-    []
+    [cards]
   );
 
   const handleDeleteCard = (cardId: number) => {
@@ -710,6 +865,7 @@ export default function App() {
   const handleResetAll = () => {
     revokeAllSpeechCache();
     resetAllLocalProgress(todayStr);
+    invoke("reset_database").catch(() => {});
     setChecked(Array(DAILY_BLOCKS.length).fill(false));
     setSessionsDone(0);
     setHistory({});
@@ -717,20 +873,43 @@ export default function App() {
     setPointsState(createDefaultPointsState(todayStr));
     setCompletedModuleIds([]);
     setStudyNotes("");
+    setCardNotes({});
     setMistakes([]);
     setPassedExams({});
+    setMockHistory([]);
     setLastBackupAt(null);
     setN5BannerVisible(false);
     setCards(createInitialFlashcards(todayStr));
   };
 
-  const handlePassExamLevel = useCallback((prog: ProgramType, level: string, pct: number) => {
-    const key = `${prog}:${level}`;
-    setPassedExams((prev) => {
-      const nextBest = Math.max(prev[key] ?? 0, Math.round(pct));
-      if (nextBest === prev[key]) return prev;
-      return { ...prev, [key]: nextBest };
-    });
+  const handlePassExamLevel = useCallback(
+    (prog: ProgramType, level: string, pct: number, timed = false) => {
+      const key = `${prog}:${level}`;
+      const rounded = Math.round(pct);
+      setPassedExams((prev) => {
+        const nextBest = Math.max(prev[key] ?? 0, rounded);
+        if (nextBest === prev[key]) return prev;
+        return { ...prev, [key]: nextBest };
+      });
+      setMockHistory((prev) =>
+        [
+          {
+            id: `${Date.now()}`,
+            date: todayStr,
+            program: prog,
+            level,
+            pct: rounded,
+            timed,
+          },
+          ...prev,
+        ].slice(0, 12)
+      );
+    },
+    [todayStr]
+  );
+
+  const handleSaveCardNote = useCallback((cardKey: string, note: string) => {
+    setCardNotes((prev) => ({ ...prev, [cardKey]: note }));
   }, []);
 
   const handleRecordMistakes = useCallback(
@@ -957,10 +1136,51 @@ export default function App() {
     ? "focused"
     : "idle";
 
+  const TAB_ITEMS = useMemo(
+    () => [
+      { id: "dashboard", label: t("tabDashboard"), icon: BookOpen, badge: 0 },
+      {
+        id: "teacher",
+        label: t("tabTeacher"),
+        icon: UserCheck,
+        badge: mistakes.filter((m) => m.program === program).length,
+      },
+      { id: "modules", label: t("tabModules"), icon: GraduationCap, badge: 0 },
+      {
+        id: "srs",
+        label: t("tabSrs"),
+        icon: Layers,
+        badge: cards.filter((c) => c.program === program && c.nextReview <= todayStr).length,
+      },
+      { id: "listening", label: t("tabListening"), icon: Radio, badge: 0 },
+      { id: "mocktest", label: t("tabMocktest"), icon: FileText, badge: 0 },
+      { id: "battle", label: t("tabBattle"), icon: Swords, badge: 0 },
+      { id: "rewards", label: t("tabRewards"), icon: Coins, badge: 0 },
+      { id: "timer", label: t("tabTimer"), icon: Clock, badge: 0 },
+      { id: "analytics", label: t("tabAnalytics"), icon: BarChart3, badge: 0 },
+    ],
+    [t, mistakes, program, cards, todayStr]
+  );
+
   return (
     <I18nProvider lang={lang} onChangeLang={setLang}>
-      <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
+      <div className="min-h-screen bg-canvas ink flex flex-col">
         <SparkleBurst burstKey={burstKey} />
+        <CommandPaletteModal
+          open={cmdOpen}
+          lang={lang}
+          program={program}
+          cards={cards}
+          onClose={() => setCmdOpen(false)}
+          onSelectTab={(tab) => setActiveTab(tab as TabType)}
+          onToggleTheme={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
+          onSpeak={(txt, prog) => speakText(txt, prog)}
+        />
+        <ShortcutsModal
+          open={shortcutsOpen}
+          lang={lang}
+          onClose={() => setShortcutsOpen(false)}
+        />
         {xpToast && (
           <div
             key={xpToast.id}
@@ -972,26 +1192,26 @@ export default function App() {
         )}
 
         {/* Top Header */}
-        <header className="border-b border-zinc-800/80 bg-zinc-900/60 backdrop-blur-md sticky top-0 z-20">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+        <header className="border-b b-hairline bg-panel sticky top-0 z-20">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <AppIcon program={program} size={42} />
+              <AppIcon program={program} size={38} />
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-lg sm:text-xl font-bold tracking-tight">
+                  <h1 className="text-base sm:text-lg font-bold tracking-tight">
                     {t("appTitle")}
                   </h1>
-                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-zinc-800 border border-zinc-700 text-zinc-300 font-mono">
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface border b-hairline ink-2 font-mono">
                     {isTauri ? t("tauriSqlite") : t("webMode")}
                   </span>
                   <button
                     type="button"
                     onClick={() => void handleCheckGoService()}
                     title={lang === "en" ? "Click to re-check Go Audio Service (:8080)" : "Klik untuk cek ulang Go Audio Service (:8080)"}
-                    className={`text-[11px] px-2 py-0.5 rounded-full border font-mono flex items-center gap-1 transition ${
+                    className={`text-[10px] px-2 py-0.5 rounded border font-mono flex items-center gap-1 transition ${
                       goServiceStatus === "online"
                         ? "bg-emerald-950/50 border-emerald-700/60 text-emerald-300"
-                        : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-600"
+                        : "bg-surface b-hairline ink-2 hover:b-strong"
                     }`}
                   >
                     <span
@@ -1005,49 +1225,94 @@ export default function App() {
                     />
                     TTS
                   </button>
+                  {isOffline && (
+                    <span className="text-[10px] px-2 py-0.5 rounded border border-amber-500/40 bg-amber-950/40 text-amber-300 font-mono flex items-center gap-1">
+                      <WifiOff className="w-3 h-3" /> Offline
+                    </span>
+                  )}
+                  {swUpdateAvailable && (
+                    <button
+                      type="button"
+                      onClick={() => window.location.reload()}
+                      className="text-[10px] px-2 py-0.5 rounded bg-emerald-500 text-zinc-950 font-mono font-bold flex items-center gap-1"
+                    >
+                      <RefreshCw className="w-3 h-3" />{" "}
+                      {lang === "en" ? "Update Ready" : "Pembaruan"}
+                    </button>
+                  )}
                 </div>
-                <p className="text-xs text-zinc-400">
-                  {t("appSubtitlePrefix")} • {rankInfo.rank}
+                <p className="text-[11px] ink-3 font-mono">
+                  {t("appSubtitlePrefix")} · {rankInfo.rank}
                 </p>
               </div>
             </div>
 
-            {/* Stats, Language Switcher & Program Switcher */}
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <div className="flex items-center gap-3 bg-zinc-900 border border-zinc-800 px-3 py-1.5 rounded-xl text-xs font-mono">
+            {/* Stats, Command Palette, Theme, Language & Program Switcher */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setCmdOpen(true)}
+                className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1.5 rounded border b-hairline bg-canvas hover-surface text-xs ink-3"
+                title={lang === "en" ? "Command Palette (Ctrl+K or /)" : "Palet Perintah (Ctrl+K atau /)"}
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span>{lang === "en" ? "Search..." : "Cari..."}</span>
+                <span className="kbd">⌘K</span>
+              </button>
+
+              <div className="flex items-center gap-2.5 bg-canvas border b-hairline px-2.5 py-1.5 rounded text-xs font-mono tnum">
                 <span className="flex items-center gap-1 text-orange-400 font-semibold">
-                  <Flame className="w-4 h-4" /> {streak}
+                  <Flame className="w-3.5 h-3.5" /> {streak}
                   {t("streakSuffix")}
                 </span>
-                <span className="text-zinc-700">|</span>
+                <span className="ink-3">|</span>
                 <span className="flex items-center gap-1 text-yellow-400 font-semibold">
-                  <Trophy className="w-4 h-4" /> {xp} XP
+                  <Trophy className="w-3.5 h-3.5" /> {xp}
                 </span>
-                <span className="text-zinc-700">|</span>
+                <span className="ink-3">|</span>
                 <button
                   type="button"
                   onClick={() => setActiveTab("rewards")}
-                  className="flex items-center gap-1 text-amber-300 hover:text-amber-200 font-semibold transition"
+                  className="flex items-center gap-1 text-amber-300 font-semibold transition"
                   title={t("openShopTooltip")}
                 >
-                  <Coins className="w-4 h-4 text-amber-400" /> {pointsState.points}{" "}
-                  {t("pointsUnit")}
+                  <Coins className="w-3.5 h-3.5 text-amber-400" /> {pointsState.points}
                 </button>
               </div>
 
+              <button
+                type="button"
+                onClick={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
+                className="p-1.5 rounded border b-hairline bg-canvas hover-surface ink-2"
+                title={lang === "en" ? "Toggle Dark / Washi Theme (T)" : "Ganti Tema Gelap / Washi (T)"}
+                aria-label="Toggle color theme"
+              >
+                {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShortcutsOpen(true)}
+                className="p-1.5 rounded border b-hairline bg-canvas hover-surface ink-2"
+                title={lang === "en" ? "Keyboard Shortcuts (?)" : "Pintasan Keyboard (?)"}
+                aria-label="Keyboard shortcuts"
+              >
+                <Keyboard className="w-3.5 h-3.5" />
+              </button>
+
               {/* Language Switcher (ID / EN) */}
               <div
-                className="flex bg-zinc-900 p-1 rounded-xl border border-zinc-800"
+                className="flex bg-canvas p-0.5 rounded border b-hairline"
                 role="group"
                 aria-label="Language switcher"
               >
                 <button
                   type="button"
                   onClick={() => setLang("id")}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold transition ${
+                  className={`px-2 py-1 rounded text-[11px] font-mono font-bold transition ${
                     lang === "id"
-                      ? "bg-zinc-700 text-white shadow"
-                      : "text-zinc-400 hover:text-zinc-200"
+                      ? "bg-surface ink border b-strong"
+                      : "ink-3 hover:ink"
                   }`}
                 >
                   ID
@@ -1055,29 +1320,30 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setLang("en")}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold transition ${
+                  className={`px-2 py-1 rounded text-[11px] font-mono font-bold transition ${
                     lang === "en"
-                      ? "bg-zinc-700 text-white shadow"
-                      : "text-zinc-400 hover:text-zinc-200"
+                      ? "bg-surface ink border b-strong"
+                      : "ink-3 hover:ink"
                   }`}
                 >
                   EN
                 </button>
               </div>
 
-              <div className="flex bg-zinc-900 p-1 rounded-xl border border-zinc-800">
+              <div className="flex bg-canvas p-0.5 rounded border b-hairline">
                 <button
                   type="button"
                   onClick={() => {
                     setProgram("JLPT");
                     setMonth(1);
                   }}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  className={`px-3 py-1 rounded text-xs font-semibold transition flex items-center gap-1.5 ${
                     program === "JLPT"
-                      ? "bg-emerald-600 text-white shadow"
-                      : "text-zinc-400 hover:text-zinc-200"
+                      ? "bg-emerald-600 text-white"
+                      : "ink-2 hover:ink"
                   }`}
                 >
+                  <span className="w-1.5 h-1.5 rounded-full bg-jp" />
                   {t("jlptBtn")}
                 </button>
                 <button
@@ -1086,81 +1352,78 @@ export default function App() {
                     setProgram("HSK");
                     setMonth(1);
                   }}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  className={`px-3 py-1 rounded text-xs font-semibold transition flex items-center gap-1.5 ${
                     program === "HSK"
-                      ? "bg-amber-600 text-white shadow"
-                      : "text-zinc-400 hover:text-zinc-200"
+                      ? "bg-amber-600 text-white"
+                      : "ink-2 hover:ink"
                   }`}
                 >
+                  <span className="w-1.5 h-1.5 rounded-full bg-zh" />
                   {t("hskBtn")}
                 </button>
               </div>
             </div>
           </div>
 
-          {/* Navigation Tabs */}
+          {/* Navigation Tabs with WAI-ARIA Arrow Key Support */}
           <div
             role="tablist"
             aria-label="Primary navigation"
             className="max-w-6xl mx-auto px-4 sm:px-6 flex gap-1 overflow-x-auto"
           >
-            {[
-              { id: "dashboard", label: t("tabDashboard"), icon: BookOpen, badge: 0 },
-              {
-                id: "teacher",
-                label: t("tabTeacher"),
-                icon: UserCheck,
-                badge: mistakes.filter((m) => m.program === program).length,
-              },
-              { id: "modules", label: t("tabModules"), icon: GraduationCap, badge: 0 },
-              {
-                id: "srs",
-                label: t("tabSrs"),
-                icon: Layers,
-                badge: cards.filter((c) => c.program === program && c.nextReview <= todayStr).length,
-              },
-              { id: "listening", label: t("tabListening"), icon: Radio, badge: 0 },
-              { id: "mocktest", label: t("tabMocktest"), icon: FileText, badge: 0 },
-              { id: "battle", label: t("tabBattle"), icon: Swords, badge: 0 },
-              { id: "rewards", label: t("tabRewards"), icon: Coins, badge: 0 },
-              { id: "timer", label: t("tabTimer"), icon: Clock, badge: 0 },
-              { id: "analytics", label: t("tabAnalytics"), icon: BarChart3, badge: 0 },
-            ].map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setActiveTab(tab.id as TabType)}
-                className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition whitespace-nowrap ${
-                  active
-                    ? `${accentText} ${
-                        program === "JLPT" ? "border-emerald-500" : "border-amber-500"
-                      }`
-                    : "border-transparent text-zinc-400 hover:text-zinc-200"
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                {tab.label}
-                {tab.badge > 0 && (
-                  <span
-                    className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
-                      tab.id === "teacher"
-                        ? "bg-rose-500/20 text-rose-300"
-                        : "bg-zinc-800 text-zinc-300"
-                    }`}
-                  >
-                    {tab.badge > 99 ? "99+" : tab.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </header>
+            {TAB_ITEMS.map((tab, idx) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(tab.id as TabType)}
+                  onKeyDown={(ev) => {
+                    if (ev.key === "ArrowRight") {
+                      ev.preventDefault();
+                      setActiveTab(TAB_ITEMS[(idx + 1) % TAB_ITEMS.length].id as TabType);
+                    } else if (ev.key === "ArrowLeft") {
+                      ev.preventDefault();
+                      setActiveTab(
+                        TAB_ITEMS[(idx - 1 + TAB_ITEMS.length) % TAB_ITEMS.length].id as TabType
+                      );
+                    } else if (ev.key === "Home") {
+                      ev.preventDefault();
+                      setActiveTab(TAB_ITEMS[0].id as TabType);
+                    } else if (ev.key === "End") {
+                      ev.preventDefault();
+                      setActiveTab(TAB_ITEMS[TAB_ITEMS.length - 1].id as TabType);
+                    }
+                  }}
+                  className={`flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium border-b-2 transition whitespace-nowrap ${
+                    active
+                      ? `${accentText} ${
+                          program === "JLPT" ? "border-emerald-500" : "border-amber-500"
+                        }`
+                      : "border-transparent ink-2 hover:ink"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {tab.label}
+                  {tab.badge > 0 && (
+                    <span
+                      className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full tnum ${
+                        tab.id === "teacher"
+                          ? "bg-rose-500/20 text-rose-300"
+                          : "bg-surface ink-2 border b-hairline"
+                      }`}
+                    >
+                      {tab.badge > 99 ? "99+" : tab.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </header>
 
       {/* Main Content */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
@@ -1211,6 +1474,8 @@ export default function App() {
             target={target}
             checked={checked}
             completedHours={completedHours}
+            dailyIntensityHours={dailyIntensityHours}
+            onChangeDailyIntensity={setDailyIntensityHours}
             progress={progress}
             xp={xp}
             rankInfo={rankInfo}
@@ -1297,6 +1562,12 @@ export default function App() {
               unlockedJlptTiers={unlockedJlptTiers}
               unlockedHskTiers={unlockedHskTiers}
               cards={cards}
+              cardNotes={cardNotes}
+              onSaveCardNote={handleSaveCardNote}
+              initialDueOnly={srsDueOnlyPref}
+              initialNewCap={srsNewCapPref}
+              onChangeDueOnlyPref={setSrsDueOnlyPref}
+              onChangeNewCapPref={setSrsNewCapPref}
               accentBg={accentBg}
               accentBorder={accentBorder}
               accentText={accentText}
@@ -1322,6 +1593,10 @@ export default function App() {
               onTogglePlay={handleTogglePlayTrack}
               goServiceStatus={goServiceStatus}
               onCheckGoService={handleCheckGoService}
+              preferredVoiceUri={program === "JLPT" ? preferredVoiceJa : preferredVoiceZh}
+              onChangePreferredVoiceUri={(uri) =>
+                program === "JLPT" ? setPreferredVoiceJa(uri) : setPreferredVoiceZh(uri)
+              }
               onAwardXp={awardXp}
             />
           )}
@@ -1338,7 +1613,7 @@ export default function App() {
               accentBg={accentBg}
               accentBorder={accentBorder}
               onAwardXp={awardXp}
-              onPassLevel={(lvl, pct) => handlePassExamLevel(program, lvl, pct)}
+              onPassLevel={(lvl, pct, timed) => handlePassExamLevel(program, lvl, pct, timed)}
               onRecordMistakes={handleRecordMistakes}
               onSpeak={(txt, prog) => speakText(txt, prog)}
             />
@@ -1404,6 +1679,7 @@ export default function App() {
               weeklyTotalHours={weeklyTotalHours}
               heatmap14={heatmap14}
               passedExams={passedExams}
+              mockHistory={mockHistory}
               lastBackupAt={lastBackupAt}
               isTauri={isTauri}
               goServiceStatus={goServiceStatus}

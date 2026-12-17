@@ -11,6 +11,7 @@ import {
   Pencil,
   Check,
   X,
+  ArrowLeftRight,
 } from "lucide-react";
 import { Flashcard, ProgramType } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
@@ -20,6 +21,7 @@ import {
   type JlptTier,
 } from "../utils/progression";
 import { calculateSm2, getLocalDateISO, ReviewQuality } from "../utils/sm2";
+import ProsodyDisplay from "./ProsodyDisplay";
 
 interface SrsFlashcardTabProps {
   program: ProgramType;
@@ -27,6 +29,12 @@ interface SrsFlashcardTabProps {
   unlockedJlptTiers?: JlptTier[];
   unlockedHskTiers?: HskTier[];
   cards: Flashcard[];
+  cardNotes?: Record<string, string>;
+  onSaveCardNote?: (cardKey: string, note: string) => void;
+  initialDueOnly?: boolean;
+  initialNewCap?: number;
+  onChangeDueOnlyPref?: (val: boolean) => void;
+  onChangeNewCapPref?: (val: number) => void;
   accentBg: string;
   accentBorder: string;
   accentText: string;
@@ -81,6 +89,12 @@ export default function SrsFlashcardTab({
   unlockedJlptTiers = ["N5", "N4", "N3", "N2", "N1"],
   unlockedHskTiers,
   cards,
+  cardNotes = {},
+  onSaveCardNote,
+  initialDueOnly = false,
+  initialNewCap = 0,
+  onChangeDueOnlyPref,
+  onChangeNewCapPref,
   accentBg,
   accentBorder,
   accentText,
@@ -95,9 +109,15 @@ export default function SrsFlashcardTab({
   const { t, lang } = useI18n();
   const todayStr = getLocalDateISO();
   const [levelFilter, setLevelFilter] = useState<string>("ALL");
+  const [difficultyFilter, setDifficultyFilter] = useState<"all" | "hard" | "custom">("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [dueOnly, setDueOnly] = useState<boolean>(false);
-  const [newCardCap, setNewCardCap] = useState<number>(0);
+  const [dueOnly, setDueOnly] = useState<boolean>(initialDueOnly);
+  const [newCardCap, setNewCardCap] = useState<number>(initialNewCap);
+  const [reverseMode, setReverseMode] = useState<boolean>(false);
+  const [sessionStats, setSessionStats] = useState<{ reviewed: number; passed: number }>({
+    reviewed: 0,
+    passed: 0,
+  });
   const [cardIndex, setCardIndex] = useState<number>(0);
   const [isFlipped, setIsFlipped] = useState<boolean>(false);
   const [showAddForm, setShowAddForm] = useState<boolean>(false);
@@ -108,6 +128,12 @@ export default function SrsFlashcardTab({
   const [editMeaning, setEditMeaning] = useState<string>("");
   const [editExample, setEditExample] = useState<string>("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Clear pending inline edit/delete states whenever filters change
+  useEffect(() => {
+    setEditingCardId(null);
+    setConfirmDeleteId(null);
+  }, [levelFilter, searchQuery, difficultyFilter, dueOnly, program]);
 
   const [newLevel, setNewLevel] = useState<string>(program === "JLPT" ? "N5" : "HSK1");
   const [newChar, setNewChar] = useState<string>("");
@@ -139,12 +165,17 @@ export default function SrsFlashcardTab({
     const matched = programCards.filter((c) => {
       const levelOk = levelFilter === "ALL" || c.level === levelFilter;
       const dueOk = !dueOnly || c.nextReview <= todayStr;
+      const diffOk =
+        difficultyFilter === "all" ||
+        (difficultyFilter === "hard" && c.easeFactor < 2.2) ||
+        (difficultyFilter === "custom" && Boolean(c.isCustom));
       const queryOk =
         !q ||
         c.character.toLowerCase().includes(q) ||
         c.reading.toLowerCase().includes(q) ||
-        c.meaning.toLowerCase().includes(q);
-      return levelOk && dueOk && queryOk;
+        c.meaning.toLowerCase().includes(q) ||
+        (c.meaningEn ?? "").toLowerCase().includes(q);
+      return levelOk && dueOk && diffOk && queryOk;
     });
     if (newCardCap <= 0) return matched;
     let newSeen = 0;
@@ -153,7 +184,7 @@ export default function SrsFlashcardTab({
       newSeen += 1;
       return newSeen <= newCardCap;
     });
-  }, [programCards, levelFilter, dueOnly, searchQuery, todayStr, newCardCap]);
+  }, [programCards, levelFilter, dueOnly, difficultyFilter, searchQuery, todayStr, newCardCap]);
 
   const dueCount = useMemo(
     () => programCards.filter((c) => c.nextReview <= todayStr).length,
@@ -167,6 +198,10 @@ export default function SrsFlashcardTab({
     (quality: ReviewQuality) => {
       if (!currentCard) return;
       onRateCard(currentCard.id, quality);
+      setSessionStats((prev) => ({
+        reviewed: prev.reviewed + 1,
+        passed: prev.passed + (quality === "again" ? 0 : 1),
+      }));
       setIsFlipped(false);
       setCardIndex((prev) => (filteredCards.length > 1 ? (prev + 1) % filteredCards.length : 0));
     },
@@ -198,11 +233,21 @@ export default function SrsFlashcardTab({
 
   const handleCreateCard = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newChar.trim() || !newMeaning.trim()) {
+    const trimmedChar = newChar.trim();
+    if (!trimmedChar || !newMeaning.trim()) {
       setFormError(
         lang === "en"
           ? "Character and Meaning are required."
           : "Karakter dan Arti wajib diisi."
+      );
+      return;
+    }
+    const exists = allProgramCards.some((c) => c.character === trimmedChar);
+    if (exists) {
+      setFormError(
+        lang === "en"
+          ? `"${trimmedChar}" already exists in your ${program} deck.`
+          : `"${trimmedChar}" sudah ada di dek ${program} Anda.`
       );
       return;
     }
@@ -453,7 +498,9 @@ export default function SrsFlashcardTab({
                 type="checkbox"
                 checked={dueOnly}
                 onChange={(e) => {
-                  setDueOnly(e.target.checked);
+                  const val = e.target.checked;
+                  setDueOnly(val);
+                  onChangeDueOnlyPref?.(val);
                   setCardIndex(0);
                   setIsFlipped(false);
                 }}
@@ -461,10 +508,46 @@ export default function SrsFlashcardTab({
               />
               {t("srsDueOnly")}
             </label>
+            <button
+              type="button"
+              onClick={() => {
+                setReverseMode((r) => !r);
+                setIsFlipped(false);
+              }}
+              className={`px-2.5 py-1 rounded-lg border text-xs font-mono flex items-center gap-1 transition ${
+                reverseMode
+                  ? `${accentBg} text-zinc-950 border-transparent font-bold`
+                  : "bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-zinc-600"
+              }`}
+              title={
+                lang === "en"
+                  ? "Toggle front/back recall direction (Meaning -> Target)"
+                  : "Balik arah hafalan (Arti -> Target Kanji/Hanzi)"
+              }
+            >
+              <ArrowLeftRight className="w-3 h-3" />
+              {reverseMode ? (lang === "en" ? "Reverse" : "Terbalik") : lang === "en" ? "Normal" : "Normal"}
+            </button>
+            <select
+              value={difficultyFilter}
+              onChange={(e) => {
+                setDifficultyFilter(e.target.value as "all" | "hard" | "custom");
+                setCardIndex(0);
+                setIsFlipped(false);
+              }}
+              aria-label={lang === "en" ? "Difficulty filter" : "Filter kesulitan"}
+              className="bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1 text-xs text-zinc-300 font-mono focus:outline-none focus:border-zinc-500"
+            >
+              <option value="all">{lang === "en" ? "Filter: All" : "Filter: Semua"}</option>
+              <option value="hard">{lang === "en" ? "Leeches / Hard (<2.2 EF)" : "Kartu Sulit (<2.2 EF)"}</option>
+              <option value="custom">{lang === "en" ? "Custom Only" : "Kartu Kustom"}</option>
+            </select>
             <select
               value={newCardCap}
               onChange={(e) => {
-                setNewCardCap(Number(e.target.value));
+                const cap = Number(e.target.value);
+                setNewCardCap(cap);
+                onChangeNewCapPref?.(cap);
                 setCardIndex(0);
                 setIsFlipped(false);
               }}
@@ -478,6 +561,20 @@ export default function SrsFlashcardTab({
             </select>
           </div>
         </div>
+        {sessionStats.reviewed > 0 && (
+          <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400 pt-1 border-t border-zinc-800/70">
+            <span>
+              {lang === "en" ? "Session Reviewed:" : "Sesi Diulas:"}{" "}
+              <strong className="text-zinc-200">{sessionStats.reviewed}</strong>
+            </span>
+            <span>
+              {lang === "en" ? "Session Accuracy:" : "Akurasi Sesi:"}{" "}
+              <strong className="text-emerald-400">
+                {Math.round((sessionStats.passed / sessionStats.reviewed) * 100)}%
+              </strong>
+            </span>
+          </div>
+        )}
 
         <div className="relative">
           <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -733,13 +830,24 @@ export default function SrsFlashcardTab({
                   </div>
                 ) : (
                   <>
-                    <span className="text-xs font-mono px-3 py-1 rounded-full bg-zinc-800 text-zinc-300 mb-6">
-                      {currentCard.level} • Interval: {currentCard.intervalDays}{" "}
-                      {lang === "en" ? "days" : "hari"} • Rep: {currentCard.repetitions}
-                    </span>
+                    <div className="flex items-center gap-2 mb-5 flex-wrap justify-center">
+                      <span className="text-xs font-mono px-3 py-1 rounded-full bg-zinc-800 text-zinc-300">
+                        {currentCard.level} • Interval: {currentCard.intervalDays}{" "}
+                        {lang === "en" ? "days" : "hari"} • Rep: {currentCard.repetitions}
+                      </span>
+                      {currentCard.easeFactor < 2.1 && (
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-rose-950/70 border border-rose-700/60 text-rose-300">
+                          Leech · EF {currentCard.easeFactor.toFixed(1)}
+                        </span>
+                      )}
+                    </div>
 
-                    <div className="text-5xl sm:text-6xl font-bold tracking-wide mb-4">
-                      {currentCard.character}
+                    <div className="text-4xl sm:text-5xl font-bold tracking-wide mb-4 max-w-md break-words">
+                      {reverseMode
+                        ? lang === "en" && currentCard.meaningEn
+                          ? currentCard.meaningEn
+                          : currentCard.meaning
+                        : currentCard.character}
                     </div>
                     <p className="text-sm text-zinc-500 mt-4">{t("srsShowFrontHint")}</p>
                   </>
@@ -764,21 +872,46 @@ export default function SrsFlashcardTab({
                   </button>
                 </div>
 
-                <span className="text-xs font-mono px-3 py-1 rounded-full bg-zinc-800 text-zinc-300 mb-4">
+                <span className="text-xs font-mono px-3 py-1 rounded-full bg-zinc-800 text-zinc-300 mb-3">
                   {currentCard.character} ({currentCard.level})
                 </span>
-                <div className="text-lg font-mono text-amber-400 mb-2">
-                  {currentCard.reading}
+                <div className="mb-3 flex justify-center">
+                  <ProsodyDisplay
+                    program={currentCard.program}
+                    character={currentCard.character}
+                    reading={currentCard.reading}
+                  />
                 </div>
-                <div className="text-2xl sm:text-3xl font-bold text-zinc-100 mb-4">
-                  {lang === "en" && currentCard.meaningEn
+                <div className="text-2xl sm:text-3xl font-bold text-zinc-100 mb-3">
+                  {reverseMode
+                    ? currentCard.character
+                    : lang === "en" && currentCard.meaningEn
                     ? currentCard.meaningEn
                     : currentCard.meaning}
                 </div>
                 {currentCard.example && currentCard.example !== "-" && (
-                  <p className="text-sm text-zinc-400 bg-zinc-950 px-4 py-2.5 rounded-xl border border-zinc-800 max-w-md break-words">
+                  <p className="text-sm text-zinc-400 bg-zinc-950 px-4 py-2 rounded-xl border border-zinc-800 max-w-md break-words mb-2">
                     {currentCard.example}
                   </p>
+                )}
+                {onSaveCardNote && (
+                  <input
+                    type="text"
+                    onClick={(e) => e.stopPropagation()}
+                    value={cardNotes[`${currentCard.program}:${currentCard.character}`] ?? ""}
+                    onChange={(e) =>
+                      onSaveCardNote(
+                        `${currentCard.program}:${currentCard.character}`,
+                        e.target.value
+                      )
+                    }
+                    placeholder={
+                      lang === "en"
+                        ? "Personal mnemonic note (auto-saved)..."
+                        : "Catatan mnemonik pribadi (tersimpan otomatis)..."
+                    }
+                    className="w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-zinc-500 mt-1"
+                  />
                 )}
               </div>
             </div>

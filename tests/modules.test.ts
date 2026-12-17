@@ -57,6 +57,7 @@ import {
   isHskMonthLocked,
   isJlptLevelLocked,
   isJlptMonthLocked,
+  HSK1_TEXTBOOK_UNIT_IDS,
   isProgramLevelLocked,
   N5_TEXTBOOK_UNIT_IDS,
   REQUIRED_HSK1_CORE_MODULES,
@@ -69,6 +70,10 @@ import {
   CURATED_JLPT_VERBS,
 } from "../src/utils/linguistics.ts";
 import {
+  getPitchAccentEntry,
+  parsePinyinSyllablesWithTones,
+} from "../src/utils/prosody.ts";
+import {
   buildLast7DaysChart,
   buildLast14DaysHeatmap,
   computeStreak,
@@ -77,11 +82,13 @@ import {
   getXpRankProgress,
   importAllBackupJson,
   loadBattleStats,
+  loadBattleStatsForProgram,
   loadLastBackupAt,
   loadPassedExams,
   loadPreferences,
   resetAllLocalProgress,
   saveBattleStats,
+  saveBattleStatsForProgram,
   savePassedExams,
   savePreferences,
 } from "../src/utils/storage.ts";
@@ -290,6 +297,30 @@ test("Numbered Pinyin converter and expanded N5 Godan verbs + BKB N5 gate behave
   }
 
   assert.ok(N5_TEXTBOOK_UNIT_IDS.includes("bkb-1"));
+  assert.ok(HSK1_TEXTBOOK_UNIT_IDS.includes("hsc-1-2"));
+
+  // Extended 10-form conjugation + godan trap detection
+  const kaeru = conjugateJapaneseVerb(CURATED_JLPT_VERBS.find((v) => v.dictionary === "帰る")!);
+  assert.equal(kaeru.volitional, "帰ろう");
+  assert.equal(kaeru.conditional, "帰れば");
+  assert.equal(kaeru.passive, "帰られる");
+  assert.equal(kaeru.causative, "帰らせる");
+
+  // 3+3+3 chain & reduplication neutral tone sandhi
+  const chain3 = analyzeMandarinPinyinSandhi("wǒ hěn hǎo");
+  assert.equal(chain3.syllables[0].spokenTone, 2);
+  assert.equal(chain3.syllables[1].spokenTone, 2);
+  const redup = analyzeMandarinPinyinSandhi("kàn kàn");
+  assert.equal(redup.syllables[1].spokenTone, 5);
+
+  // Prosody contour & Pinyin tone parser
+  const pitch = getPitchAccentEntry("静か");
+  assert.ok(pitch && pitch.pitchType.includes("Atamadaka"));
+  const syllables = parsePinyinSyllablesWithTones("nǐ hǎo ma");
+  assert.deepEqual(
+    syllables.map((s) => s.tone),
+    [3, 3, 5]
+  );
 });
 
 test("Storage analytics helpers compute streaks, XP tiers, charts, and month recommendations", () => {
@@ -435,6 +466,12 @@ test("UserPreferences and BattleStats persist and validate cleanly", () => {
       speechRate: 1.25,
       timerSoundEnabled: false,
       lang: "en",
+      theme: "dark",
+      srsDueOnly: false,
+      srsNewCap: 0,
+      dailyIntensityHours: 10,
+      preferredVoiceJa: "",
+      preferredVoiceZh: "",
     });
 
     // Guard invalid month range for JLPT (max 5)
@@ -450,6 +487,12 @@ test("UserPreferences and BattleStats persist and validate cleanly", () => {
 
     saveBattleStats({ bestScore: 1400, bestWave: 4 });
     assert.deepEqual(loadBattleStats(), { bestScore: 1400, bestWave: 4 });
+
+    // Verify per-program battle stats helper round-trip inside localStorage mock
+    saveBattleStatsForProgram("HSK", { bestScore: 420, bestWave: 3 });
+    saveBattleStatsForProgram("JLPT", { bestScore: 900, bestWave: 5 });
+    assert.equal(loadBattleStatsForProgram("HSK").bestScore, 420);
+    assert.equal(loadBattleStatsForProgram("JLPT").bestScore, 900);
   } finally {
     if (originalStorage === undefined) {
       delete (globalThis as { localStorage?: Storage }).localStorage;
@@ -870,6 +913,9 @@ test("Vite SSR render smoke test renders App cleanly without runtime throw", asy
     const { default: PracticeModulesTab } = await srv.ssrLoadModule("/src/components/PracticeModulesTab.tsx");
     const { default: AnalyticsTab } = await srv.ssrLoadModule("/src/components/AnalyticsTab.tsx");
     const { default: SrsFlashcardTab } = await srv.ssrLoadModule("/src/components/SrsFlashcardTab.tsx");
+    const { default: ProsodyDisplay } = await srv.ssrLoadModule("/src/components/ProsodyDisplay.tsx");
+    const { default: CommandPaletteModal } = await srv.ssrLoadModule("/src/components/CommandPaletteModal.tsx");
+    const { default: ShortcutsModal } = await srv.ssrLoadModule("/src/components/ShortcutsModal.tsx");
 
     const appHtml = renderToString(React.createElement(App)).replace(/<!--.*?-->/g, "");
     assert.ok(appHtml.includes("NIHAONIHONGO"), "App title did not render");
@@ -961,6 +1007,38 @@ test("Vite SSR render smoke test renders App cleanly without runtime throw", asy
       )
     ).replace(/<!--.*?-->/g, "");
     assert.ok(srsHtml.includes("New: All"), "SrsFlashcardTab new-card limit selector failed to render");
+
+    const prosodyHtml = renderToString(
+      React.createElement(ProsodyDisplay, {
+        program: "JLPT",
+        character: "約束",
+        reading: "やくそく",
+      })
+    );
+    assert.ok(prosodyHtml.includes("Heiban (0)"), "ProsodyDisplay pitch contour failed");
+
+    const cmdHtml = renderToString(
+      React.createElement(CommandPaletteModal, {
+        open: true,
+        lang: "en",
+        program: "JLPT",
+        cards: createInitialFlashcards("2026-12-16"),
+        onClose: () => {},
+        onSelectTab: () => {},
+        onToggleTheme: () => {},
+        onSpeak: () => {},
+      })
+    );
+    assert.ok(cmdHtml.includes("Command Palette"), "CommandPaletteModal failed to render");
+
+    const shortcutsHtml = renderToString(
+      React.createElement(ShortcutsModal, {
+        open: true,
+        lang: "en",
+        onClose: () => {},
+      })
+    );
+    assert.ok(shortcutsHtml.includes("Keyboard Shortcuts"), "ShortcutsModal failed to render");
   } finally {
     await srv.close();
   }

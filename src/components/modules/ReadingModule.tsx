@@ -45,6 +45,8 @@ export default function ReadingModule({
   const [selectedId, setSelectedId] = useState<string>(passages[0]?.id ?? "");
   const [showReadingAid, setShowReadingAid] = useState<boolean>(false);
   const [showTranslation, setShowTranslation] = useState<boolean>(false);
+  const [fontSize, setFontSize] = useState<"sm" | "md" | "lg">("md");
+  const [useSerif, setUseSerif] = useState<boolean>(true);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [checkedPassageIds, setCheckedPassageIds] = useState<Record<string, boolean>>({});
 
@@ -179,6 +181,27 @@ export default function ReadingModule({
               {showReadingAid ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
               {program === "JLPT" ? "Romaji" : "Pinyin"}
             </button>
+            <div className="flex items-center border border-zinc-800 rounded-xl overflow-hidden text-xs font-mono">
+              {(["sm", "md", "lg"] as const).map((sz) => (
+                <button
+                  key={sz}
+                  type="button"
+                  onClick={() => setFontSize(sz)}
+                  className={`px-2 py-1 uppercase ${
+                    fontSize === sz ? `${accentBg} text-zinc-950 font-bold` : "bg-zinc-950 text-zinc-400"
+                  }`}
+                >
+                  {sz}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setUseSerif((s) => !s)}
+              className="px-2.5 py-1.5 rounded-xl text-xs font-mono bg-zinc-950 border border-zinc-800 text-zinc-300"
+            >
+              {useSerif ? "Serif" : "Sans"}
+            </button>
             <button
               type="button"
               onClick={() => setShowTranslation((v) => !v)}
@@ -195,7 +218,11 @@ export default function ReadingModule({
           </div>
         </div>
 
-        <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-5 text-base sm:text-lg leading-loose whitespace-pre-line font-medium text-zinc-100">
+        <div
+          className={`bg-zinc-950 border border-zinc-800 rounded-xl p-5 leading-loose whitespace-pre-line font-medium text-zinc-100 select-text ${
+            fontSize === "sm" ? "text-base" : fontSize === "lg" ? "text-2xl" : "text-lg sm:text-xl"
+          } ${useSerif ? "font-serif" : "font-sans"}`}
+        >
           {activePassage.passage}
         </div>
 

@@ -149,6 +149,28 @@ export function revokeAllSpeechCache(): void {
   ttsArrayBufCache.clear();
 }
 
+const preferredVoiceUriByProgram: Record<ProgramType, string> = {
+  JLPT: "",
+  HSK: "",
+};
+
+export function setPreferredVoiceURI(program: ProgramType, uri: string): void {
+  preferredVoiceUriByProgram[program] = uri;
+}
+
+export function getVoicesForProgram(program: ProgramType): Array<{ name: string; voiceURI: string; lang: string }> {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return [];
+  try {
+    const prefix = program === "JLPT" ? "ja" : "zh";
+    return window.speechSynthesis
+      .getVoices()
+      .filter((v) => v.lang.toLowerCase().startsWith(prefix))
+      .map((v) => ({ name: v.name, voiceURI: v.voiceURI, lang: v.lang }));
+  } catch {
+    return [];
+  }
+}
+
 export function unlockSpeechAudio(): void {
   try {
     if (speechCtx && speechCtx.state === "suspended") {
@@ -366,7 +388,9 @@ function playBrowserSpeechSequence(
     try {
       const synth = window.speechSynthesis;
       const voices = synth.getVoices();
+      const prefUri = preferredVoiceUriByProgram[program];
       const matched =
+        (prefUri ? voices.find((v) => v.voiceURI === prefUri) : undefined) ||
         voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ||
         voices.find((v) => v.lang.toLowerCase().startsWith(prefix));
 

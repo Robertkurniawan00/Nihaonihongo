@@ -7,6 +7,7 @@ import type { HskVocabBankItem } from "../../data/hskExtendedData";
 import { useI18n } from "../../i18n/I18nContext";
 import { evaluateStrokePathsAgainstGlyph, type WritingEvalResult } from "../../utils/writingEval";
 import { playPentatonicSuccess } from "../../utils/sound";
+import { loadPracticedChars, savePracticedChars } from "../../utils/storage";
 
 interface WritingPracticeModuleProps {
   program: ProgramType;
@@ -42,6 +43,9 @@ export default function WritingPracticeModule({
   const [extKanji, setExtKanji] = useState<ExtendedKanjiItem[]>([]);
   const [extHsk, setExtHsk] = useState<HskVocabBankItem[]>([]);
   const [showExtendedSet, setShowExtendedSet] = useState<boolean>(false);
+  const [jlptScriptMode, setJlptScriptMode] = useState<"all" | "hiragana" | "katakana" | "kanji">("all");
+  const [brushSize, setBrushSize] = useState<6 | 10 | 15>(10);
+  const [gridStyle, setGridStyle] = useState<"mizige" | "tianzige" | "cross">("mizige");
 
   useEffect(() => {
     let cancelled = false;
@@ -63,20 +67,37 @@ export default function WritingPracticeModule({
   const presets: WritingPreset[] = useMemo(() => {
     if (program === "JLPT") {
       const strokeByKanji = new Map(extKanji.map((k) => [k.kanji, k.strokes]));
-      const base: WritingPreset[] = [
-        ...(showExtendedSet ? KANA_CHART : KANA_CHART.slice(0, 10)).map((k) => ({
+      const hiraganaItems: WritingPreset[] = (showExtendedSet ? KANA_CHART : KANA_CHART.slice(0, 10)).map(
+        (k) => ({
           char: k.kana,
           reading: k.romaji,
           meaning: `Hiragana "${k.romaji}"`,
-        })),
-        ...JLPT_N5_KANJI_CORE.map((k) => ({
-          char: k.kanji,
-          reading: `${k.onyomi} / ${k.kunyomi}`,
-          meaning: k.meaning,
-          strokes: strokeByKanji.get(k.kanji),
-        })),
-      ];
-      if (!showExtendedSet || extKanji.length === 0) return base;
+        })
+      );
+      const katakanaItems: WritingPreset[] = (showExtendedSet ? KANA_CHART : KANA_CHART.slice(0, 10)).map(
+        (k) => ({
+          char: k.katakana,
+          reading: k.romaji,
+          meaning: `Katakana "${k.romaji}"`,
+        })
+      );
+      const kanjiCore: WritingPreset[] = JLPT_N5_KANJI_CORE.map((k) => ({
+        char: k.kanji,
+        reading: `${k.onyomi} / ${k.kunyomi}`,
+        meaning: k.meaning,
+        strokes: strokeByKanji.get(k.kanji),
+      }));
+      const base: WritingPreset[] =
+        jlptScriptMode === "hiragana"
+          ? hiraganaItems
+          : jlptScriptMode === "katakana"
+          ? katakanaItems
+          : jlptScriptMode === "kanji"
+          ? kanjiCore
+          : [...hiraganaItems, ...kanjiCore];
+      if (!showExtendedSet || extKanji.length === 0 || jlptScriptMode === "hiragana" || jlptScriptMode === "katakana") {
+        return base;
+      }
       const seen = new Set(base.map((p) => p.char));
       const extras: WritingPreset[] = extKanji
         .filter((k) => !seen.has(k.kanji))
@@ -111,10 +132,16 @@ export default function WritingPracticeModule({
   const [customChar, setCustomChar] = useState<string>("");
   const [showGhost, setShowGhost] = useState<boolean>(true);
   const [strokes, setStrokes] = useState<StrokePath[]>([]);
-  const [practicedChars, setPracticedChars] = useState<Record<string, boolean>>({});
+  const [practicedChars, setPracticedChars] = useState<Record<string, boolean>>(() =>
+    loadPracticedChars()
+  );
   const [evalResult, setEvalResult] = useState<WritingEvalResult | null>(null);
   const isDrawingRef = useRef<boolean>(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    savePracticedChars(practicedChars);
+  }, [practicedChars]);
 
   useEffect(() => {
     setEvalResult(null);
@@ -143,13 +170,19 @@ export default function WritingPracticeModule({
     ctx.lineTo(canvas.width, canvas.height / 2);
     ctx.stroke();
 
-    ctx.strokeStyle = "#1f1f23";
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(canvas.width, canvas.height);
-    ctx.moveTo(canvas.width, 0);
-    ctx.lineTo(0, canvas.height);
-    ctx.stroke();
+    if (gridStyle === "mizige") {
+      ctx.strokeStyle = "#1f1f23";
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(canvas.width, canvas.height);
+      ctx.moveTo(canvas.width, 0);
+      ctx.lineTo(0, canvas.height);
+      ctx.stroke();
+    } else if (gridStyle === "tianzige") {
+      ctx.setLineDash([]);
+      ctx.strokeStyle = "#27272a";
+      ctx.strokeRect(canvas.width * 0.12, canvas.height * 0.12, canvas.width * 0.76, canvas.height * 0.76);
+    }
     ctx.restore();
 
     // User strokes (smooth quadratic curve + crisp single-tap dot support)
@@ -157,7 +190,7 @@ export default function WritingPracticeModule({
     const inkColor = program === "JLPT" ? "#34d399" : "#fbbf24";
     ctx.strokeStyle = inkColor;
     ctx.fillStyle = inkColor;
-    ctx.lineWidth = 10;
+    ctx.lineWidth = brushSize;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
@@ -185,7 +218,7 @@ export default function WritingPracticeModule({
 
   useEffect(() => {
     redrawCanvas(strokes);
-  }, [strokes, program]);
+  }, [strokes, program, brushSize, gridStyle]);
 
   const getPointerPos = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -278,7 +311,35 @@ export default function WritingPracticeModule({
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center bg-zinc-950 border border-zinc-800 rounded-xl p-0.5 text-[11px] font-mono">
+              {([6, 10, 15] as const).map((sz) => (
+                <button
+                  key={sz}
+                  type="button"
+                  onClick={() => setBrushSize(sz)}
+                  className={`px-2 py-1 rounded-lg ${
+                    brushSize === sz ? `${accentBg} text-zinc-950 font-bold` : "text-zinc-400"
+                  }`}
+                >
+                  {sz === 6 ? "S" : sz === 10 ? "M" : "L"}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center bg-zinc-950 border border-zinc-800 rounded-xl p-0.5 text-[11px] font-mono">
+              {(["mizige", "tianzige", "cross"] as const).map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  onClick={() => setGridStyle(g)}
+                  className={`px-2 py-1 rounded-lg ${
+                    gridStyle === g ? "bg-zinc-800 text-zinc-100 font-bold" : "text-zinc-400"
+                  }`}
+                >
+                  {g === "mizige" ? "米" : g === "tianzige" ? "田" : "+"}
+                </button>
+              ))}
+            </div>
             <button
               type="button"
               onClick={() => onSpeak(activeChar, program)}
@@ -353,7 +414,13 @@ export default function WritingPracticeModule({
               </span>
             </div>
             <span className="font-mono text-[11px]">
-              {evalResult.score >= 60
+              {!customChar.trim() &&
+              activePreset?.strokes &&
+              Math.abs(strokes.length - activePreset.strokes) >= 2
+                ? isEn
+                  ? `Note: expected ${activePreset.strokes} strokes (drew ${strokes.length})`
+                  : `Catatan: target ${activePreset.strokes} goresan (digambar ${strokes.length})`
+                : evalResult.score >= 60
                 ? isEn
                   ? "Strong proportion! (+5 Bonus XP)"
                   : "Proporsi mantap! (+5 Bonus XP)"
@@ -478,6 +545,35 @@ export default function WritingPracticeModule({
                 : "+ Bank Ekstra"}
             </button>
           </div>
+          {program === "JLPT" && (
+            <div className="flex flex-wrap gap-1 mb-2">
+              {(["all", "hiragana", "katakana", "kanji"] as const).map((sm) => (
+                <button
+                  key={sm}
+                  type="button"
+                  onClick={() => {
+                    setJlptScriptMode(sm);
+                    setSelectedIdx(0);
+                  }}
+                  className={`px-2 py-0.5 rounded-lg text-[10px] font-mono border transition ${
+                    jlptScriptMode === sm
+                      ? `${accentBg} text-zinc-950 border-transparent font-bold`
+                      : "bg-zinc-950 border-zinc-800 text-zinc-400"
+                  }`}
+                >
+                  {sm === "all"
+                    ? isEn
+                      ? "All"
+                      : "Semua"
+                    : sm === "hiragana"
+                    ? "Hiragana"
+                    : sm === "katakana"
+                    ? "Katakana"
+                    : "Kanji"}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="grid grid-cols-5 gap-2 max-h-[260px] overflow-y-auto pr-1">
             {presets.map((p, idx) => {
               const active = !customChar.trim() && idx === selectedIdx % presets.length;

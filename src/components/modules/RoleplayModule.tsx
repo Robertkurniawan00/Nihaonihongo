@@ -82,7 +82,7 @@ export default function RoleplayModule({
     } else {
       playSoftError();
     }
-    onSpeak(`${opt.target} ${opt.replyTarget}`, program);
+    onSpeak(`A: ${opt.target} B: ${opt.replyTarget}`, program);
   };
 
   const handleNextStep = () => {

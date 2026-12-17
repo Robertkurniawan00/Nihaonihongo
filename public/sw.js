@@ -1,5 +1,24 @@
-const CACHE_NAME = "nihaonihongo-v2";
+const CACHE_NAME = "nihaonihongo-v3";
+const MAX_CACHED_ASSETS = 140;
 const STATIC_ASSETS = ["/", "/manifest.json", "/app-icon.svg", "/favicon-32x32.png", "/apple-touch-icon.png"];
+
+async function trimAssetCache() {
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    const keys = await cache.keys();
+    if (keys.length <= MAX_CACHED_ASSETS) return;
+    const removable = keys.filter((k) => {
+      const path = new URL(k.url).pathname;
+      return !STATIC_ASSETS.includes(path);
+    });
+    const excess = keys.length - MAX_CACHED_ASSETS;
+    for (let i = 0; i < Math.min(excess, removable.length); i += 1) {
+      await cache.delete(removable[i]);
+    }
+  } catch {
+    // ignore cache cleanup failures
+  }
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -16,6 +35,7 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => trimAssetCache())
       .catch(() => undefined)
   );
   self.clients.claim();
@@ -45,7 +65,11 @@ self.addEventListener("fetch", (event) => {
         .then((res) => {
           if (res && res.ok) {
             const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => undefined);
+            caches
+              .open(CACHE_NAME)
+              .then((cache) => cache.put(req, copy))
+              .then(() => trimAssetCache())
+              .catch(() => undefined);
           }
           return res;
         })

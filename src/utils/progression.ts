@@ -45,6 +45,12 @@ export const JLPT_TIER_ORDER: JlptTier[] = ["N5", "N4", "N3", "N2", "N1"];
 export type HskTier = "HSK1" | "HSK2" | "HSK3" | "HSK4" | "HSK5" | "HSK6";
 export const HSK_TIER_ORDER: HskTier[] = ["HSK1", "HSK2", "HSK3", "HSK4", "HSK5", "HSK6"];
 
+export const HSK1_TEXTBOOK_UNIT_IDS = ["hsc-1-2", "npcr-1-4"] as const;
+
+export function getMaxMonths(program: ProgramType): number {
+  return program === "JLPT" ? 5 : 6;
+}
+
 /**
  * Evaluates whether the learner has mastered HSK 1 basics cleanly before opening HSK 2+.
  */

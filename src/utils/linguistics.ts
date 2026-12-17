@@ -19,8 +19,14 @@ export interface ConjugatedVerbResult {
   ta: string;
   potential: string;
   tai: string;
+  volitional?: string;
+  conditional?: string;
+  passive?: string;
+  causative?: string;
   ruleNote: string;
 }
+
+const COMMON_IRU_ERU_GODAN_TRAPS = new Set(["帰る", "入る", "走る", "知る", "切る", "要る", "滑る", "喋る"]);
 
 export const CURATED_JLPT_VERBS: VerbEntry[] = [
   { dictionary: "食べる", reading: "たべる", meaning: "Makan", group: "ichidan", level: "N5" },
@@ -84,6 +90,10 @@ export function conjugateJapaneseVerb(entry: VerbEntry): ConjugatedVerbResult {
         ta: `${stem}した`,
         potential: `${stem}できる`,
         tai: `${stem}したい`,
+        volitional: `${stem}しよう`,
+        conditional: `${stem}すれば`,
+        passive: `${stem}される`,
+        causative: `${stem}させる`,
         ruleNote: "Kata kerja Golongan 3 berakhiran する berubah menjadi します / して / しない / できる.",
       };
     }
@@ -98,6 +108,10 @@ export function conjugateJapaneseVerb(entry: VerbEntry): ConjugatedVerbResult {
       ta: "来た (きた)",
       potential: "来られる (こられる)",
       tai: "来たい (きたい)",
+      volitional: "来よう (こよう)",
+      conditional: "来れば (くれば)",
+      passive: "来られる (こられる)",
+      causative: "来させる (こさせる)",
       ruleNote: "来る adalah kata kerja tidak beraturan: bacaan kanji 来 berubah antara き (ki), こ (ko), dan く (ku).",
     };
   }
@@ -107,6 +121,9 @@ export function conjugateJapaneseVerb(entry: VerbEntry): ConjugatedVerbResult {
       throw new Error(`Ichidan verb must end with る: ${dictionary}`);
     }
     const stem = dictionary.slice(0, -1);
+    const trapWarning = COMMON_IRU_ERU_GODAN_TRAPS.has(dictionary)
+      ? ` Peringatan: 「${dictionary}」 aslinya sering dikelompokkan sebagai Godan (Golongan 1), bukan Ichidan!`
+      : "";
     return {
       dictionary,
       reading,
@@ -118,7 +135,13 @@ export function conjugateJapaneseVerb(entry: VerbEntry): ConjugatedVerbResult {
       ta: `${stem}た`,
       potential: `${stem}られる`,
       tai: `${stem}たい`,
-      ruleNote: "Golongan 2 (Ichidan): cukup hapus akhiran る lalu tempelkan ます / て / ない / た / られる.",
+      volitional: `${stem}よう`,
+      conditional: `${stem}れば`,
+      passive: `${stem}られる`,
+      causative: `${stem}させる`,
+      ruleNote:
+        "Golongan 2 (Ichidan): cukup hapus akhiran る lalu tempelkan ます / て / ない / た / られる." +
+        trapWarning,
     };
   }
 
@@ -129,6 +152,17 @@ export function conjugateJapaneseVerb(entry: VerbEntry): ConjugatedVerbResult {
     throw new Error(`Unsupported Godan ending "${lastChar}" in ${dictionary}`);
   }
   const stem = dictionary.slice(0, -1);
+  const GODAN_O_COL: Record<string, string> = {
+    う: "おう",
+    つ: "とう",
+    る: "ろう",
+    む: "もう",
+    ぶ: "ぼう",
+    ぬ: "のう",
+    く: "こう",
+    ぐ: "ごう",
+    す: "そう",
+  };
 
   const isIku = dictionary === "行く" || dictionary === "いく";
   const teForm = isIku ? `${stem}って` : `${stem}${map.te}`;
@@ -145,10 +179,14 @@ export function conjugateJapaneseVerb(entry: VerbEntry): ConjugatedVerbResult {
     ta: taForm,
     potential: `${stem}${map.e}る`,
     tai: `${stem}${map.i}たい`,
+    volitional: `${stem}${GODAN_O_COL[lastChar] ?? "おう"}`,
+    conditional: `${stem}${map.e}ば`,
+    passive: `${stem}${map.a}れる`,
+    causative: `${stem}${map.a}せる`,
     ruleNote: isIku
       ? "Pengecualian penting: 行く (iku) berakhiran く tetapi bentuk て/た menjadi 行って / 行った (bukan *行いて)."
-      : dictionary === "帰る"
-      ? "Perhatian: 帰る (kaeru) berakhiran -eru tetapi masuk Golongan 1 (Godan), sehingga menjadi 帰ります / 帰って / 帰らない."
+      : COMMON_IRU_ERU_GODAN_TRAPS.has(dictionary)
+      ? `Perhatian: 「${dictionary}」 berakhiran -iru/-eru tetapi masuk Golongan 1 (Godan), sehingga memakai akar ${map.i}/${map.te}.`
       : lastChar === "う"
       ? "Akhiran う pada bentuk negatif ない berubah menjadi わ (bukan *あ), contoh: 買う → 買わない."
       : `Golongan 1 akhiran 「${lastChar}」: akar berubah mengikuti deret vokal i/a/e serta aturan bunyi 「${map.te}」.`,
@@ -290,7 +328,9 @@ export function analyzeMandarinPinyinSandhi(basePinyin: string): MandarinToneAna
 
   const notes: string[] = [];
   const analyzed: ToneSyllableAnalysis[] = parsed.map((curr, idx) => {
+    const prev = parsed[idx - 1];
     const next = parsed[idx + 1];
+    const next2 = parsed[idx + 2];
     let spokenTone = curr.baseTone;
     let sandhiApplied: string | null = null;
 
@@ -310,7 +350,20 @@ export function analyzeMandarinPinyinSandhi(basePinyin: string): MandarinToneAna
       }
     } else if (curr.baseTone === 3 && next && next.baseTone === 3) {
       spokenTone = 2;
-      sandhiApplied = `Nada 3 (${curr.syllable}) di depan Nada 3 (${next.syllable}) dibaca naik seperti Nada 2`;
+      sandhiApplied =
+        next2 && next2.baseTone === 3
+          ? `Rantai 3+3+3 (${curr.syllable} ${next.syllable} ${next2.syllable}): dua suku kata awal naik ke Nada 2`
+          : `Nada 3 (${curr.syllable}) di depan Nada 3 (${next.syllable}) dibaca naik seperti Nada 2`;
+      notes.push(sandhiApplied);
+    } else if (
+      prev &&
+      curr.baseTone === prev.baseTone &&
+      curr.plain === prev.plain &&
+      curr.baseTone !== 5 &&
+      curr.plain.length > 0
+    ) {
+      spokenTone = 5;
+      sandhiApplied = `Reduplikasi (${prev.syllable} ${curr.syllable}): suku kata kedua sering melemah menjadi Nada Netral`;
       notes.push(sandhiApplied);
     }
 

@@ -1,9 +1,13 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Coins, Gift, CheckCircle2, Sparkles, ShoppingBag, History, Volume2 } from "lucide-react";
 import type { ProgramType } from "../data/curriculumData";
 import { FORTUNE_GACHA_POOL, FortuneQuote, MASCOT_SHOP_ITEMS } from "../data/rewardsData";
 import { useI18n } from "../i18n/I18nContext";
-import type { PointsState } from "../utils/storage";
+import {
+  loadFortuneCollection,
+  saveFortuneCollection,
+  type PointsState,
+} from "../utils/storage";
 import MascotBuddy from "./MascotBuddy";
 
 interface PointsQuestsShopTabProps {
@@ -38,6 +42,16 @@ export default function PointsQuestsShopTab({
   const { t, lang } = useI18n();
   const [drawnFortune, setDrawnFortune] = useState<FortuneQuote | null>(null);
   const [isSpinning, setIsSpinning] = useState<boolean>(false);
+  const [collectedFortunes, setCollectedFortunes] = useState<string[]>(() => loadFortuneCollection());
+  const spinTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (spinTimerRef.current !== null) {
+        window.clearTimeout(spinTimerRef.current);
+      }
+    };
+  }, []);
 
   const quests = [
     {
@@ -78,11 +92,17 @@ export default function PointsQuestsShopTab({
   const handleDrawFortune = () => {
     if (pointsState.points < 50 || isSpinning) return;
     setIsSpinning(true);
-    window.setTimeout(() => {
+    spinTimerRef.current = window.setTimeout(() => {
+      spinTimerRef.current = null;
       const result = onSpinFortune();
       setIsSpinning(false);
       if (result) {
         setDrawnFortune(result);
+        setCollectedFortunes((prev) => {
+          const next = Array.from(new Set([...prev, result.japaneseOrChinese]));
+          saveFortuneCollection(next);
+          return next;
+        });
       }
     }, 550);
   };
@@ -250,8 +270,8 @@ export default function PointsQuestsShopTab({
         <section className={`bg-zinc-900 border ${accentBorder} rounded-2xl p-5 flex flex-col justify-between space-y-4`}>
           <div className="space-y-1">
             <h3 className="font-bold text-base flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-pink-400" /> Gacha Omikuji ({FORTUNE_GACHA_POOL.length}{" "}
-              {lang === "en" ? "Fortunes" : "Ramalan"})
+              <Sparkles className="w-5 h-5 text-pink-400" /> Gacha Omikuji ({collectedFortunes.length}/
+              {FORTUNE_GACHA_POOL.length} {lang === "en" ? "Collected" : "Terkumpul"})
             </h3>
             <p className="text-xs text-zinc-400">
               {lang === "en"

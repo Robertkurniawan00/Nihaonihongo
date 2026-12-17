@@ -26,6 +26,8 @@
         "title": "NihaoNihongo - JLPT & HSK",
         "width": 1024,
         "height": 780,
+        "minWidth": 800,
+        "minHeight": 600,
         "resizable": true
       }
     ]

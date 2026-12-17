@@ -8,7 +8,14 @@ import {
   type JlptTier,
 } from "../utils/progression";
 import { playPentatonicSuccess, playSoftError } from "../utils/sound";
-import { loadBattleStats, saveBattleStats, type BattleStats, type MistakeEntry } from "../utils/storage";
+import {
+  loadBattleStatsForProgram,
+  loadBattleWrongWeights,
+  saveBattleStatsForProgram,
+  saveBattleWrongWeights,
+  type BattleStats,
+  type MistakeEntry,
+} from "../utils/storage";
 
 interface BattleDrillRPGProps {
   program: ProgramType;
@@ -83,7 +90,10 @@ export default function BattleDrillRPG({
   }, [program, unlockedJlptTiers, unlockedHskTiers]);
 
   const recentIdsRef = useRef<string[]>([]);
-  const wrongWeightsRef = useRef<Record<string, number>>({});
+  const wrongWeightsRef = useRef<Record<string, number>>(loadBattleWrongWeights());
+  const [autoSpeak, setAutoSpeak] = useState<boolean>(false);
+  const [blitzActive, setBlitzActive] = useState<boolean>(false);
+  const [blitzSecondsLeft, setBlitzSecondsLeft] = useState<number>(60);
   const pickNextQuestion = useCallback(
     (excludeId?: string) => {
       const nextQ = pickWeightedQuestion(
@@ -103,12 +113,31 @@ export default function BattleDrillRPG({
   const [combo, setCombo] = useState<number>(0);
   const [wave, setWave] = useState<number>(1);
   const [score, setScore] = useState<number>(0);
-  const [records, setRecords] = useState<BattleStats>(() => loadBattleStats());
+  const [records, setRecords] = useState<BattleStats>(() => loadBattleStatsForProgram(program));
   const [question, setQuestion] = useState<BattleQuestion>(() => pool[0]);
   const [hitState, setHitState] = useState<"idle" | "boss" | "player">("idle");
   const [hasActed, setHasActed] = useState<boolean>(false);
   const [battleLog, setBattleLog] = useState<string>(() => t("battleInitLog"));
   const hitTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setRecords(loadBattleStatsForProgram(program));
+  }, [program]);
+
+  useEffect(() => {
+    if (!blitzActive || blitzSecondsLeft <= 0) return;
+    const id = window.setInterval(() => {
+      setBlitzSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [blitzActive, blitzSecondsLeft]);
+
+  useEffect(() => {
+    if (blitzActive && blitzSecondsLeft === 0) {
+      setBlitzActive(false);
+      setPlayerHp(0);
+    }
+  }, [blitzActive, blitzSecondsLeft]);
 
   useEffect(() => {
     if (!hasActed) {
@@ -133,17 +162,26 @@ export default function BattleDrillRPG({
   const isDefeat = playerHp <= 0;
   const isOver = isVictory || isDefeat;
 
-  const updateRecords = useCallback((nextScore: number, nextWave: number) => {
-    setRecords((prev) => {
-      if (nextScore <= prev.bestScore && nextWave <= prev.bestWave) return prev;
-      const updated: BattleStats = {
-        bestScore: Math.max(prev.bestScore, nextScore),
-        bestWave: Math.max(prev.bestWave, nextWave),
-      };
-      saveBattleStats(updated);
-      return updated;
-    });
-  }, []);
+  const updateRecords = useCallback(
+    (nextScore: number, nextWave: number) => {
+      setRecords((prev) => {
+        if (nextScore <= prev.bestScore && nextWave <= prev.bestWave) return prev;
+        const updated: BattleStats = {
+          bestScore: Math.max(prev.bestScore, nextScore),
+          bestWave: Math.max(prev.bestWave, nextWave),
+        };
+        saveBattleStatsForProgram(program, updated);
+        return updated;
+      });
+    },
+    [program]
+  );
+
+  useEffect(() => {
+    if (autoSpeak && drillMode === "standard" && !isOver && question.character) {
+      onSpeak(question.character, program);
+    }
+  }, [question.id, autoSpeak, drillMode, isOver, onSpeak, program, question.character]);
 
   const handleReset = useCallback(
     (nextWave = false) => {
@@ -182,6 +220,7 @@ export default function BattleDrillRPG({
             0,
             wrongWeightsRef.current[activeQuestion.id] - 1
           );
+          saveBattleWrongWeights(wrongWeightsRef.current);
         }
         const nextCombo = combo + 1;
         const dmg = 25 + Math.min(nextCombo * 5, 25);
@@ -217,6 +256,7 @@ export default function BattleDrillRPG({
         if (soundEnabled) playSoftError();
         wrongWeightsRef.current[activeQuestion.id] =
           (wrongWeightsRef.current[activeQuestion.id] ?? 0) + 1;
+        saveBattleWrongWeights(wrongWeightsRef.current);
         const nextPlayerHp = Math.max(0, playerHp - 20);
         setCombo(0);
         setPlayerHp(nextPlayerHp);
@@ -362,6 +402,37 @@ export default function BattleDrillRPG({
           <p className="text-xs text-zinc-400">{t("battleSubtitle")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
+          <button
+            type="button"
+            onClick={() => setAutoSpeak((v) => !v)}
+            className={`px-2.5 py-1 rounded-xl border transition ${
+              autoSpeak
+                ? `${accentBg} text-zinc-950 border-transparent font-bold`
+                : "bg-zinc-900 border-zinc-800 text-zinc-300"
+            }`}
+          >
+            <Volume2 className="w-3.5 h-3.5 inline mr-1" />
+            {autoSpeak ? (lang === "en" ? "Auto-Audio On" : "Auto-Audio Aktif") : "Auto-Audio"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (blitzActive) {
+                setBlitzActive(false);
+              } else {
+                handleReset(false);
+                setBlitzSecondsLeft(60);
+                setBlitzActive(true);
+              }
+            }}
+            className={`px-2.5 py-1 rounded-xl border font-bold transition ${
+              blitzActive
+                ? "bg-rose-950/70 border-rose-500 text-rose-300 animate-pulse"
+                : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
+            }`}
+          >
+            {blitzActive ? `⚡ Blitz ${blitzSecondsLeft}s` : "⚡ 60s Blitz"}
+          </button>
           {programMistakes.length > 0 && (
             <div className="flex bg-zinc-900 border border-zinc-800 p-0.5 rounded-xl">
               <button

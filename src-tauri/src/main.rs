@@ -43,8 +43,7 @@ fn db_path(app: &tauri::AppHandle) -> PathBuf {
     PathBuf::from("nihaonihongo.db")
 }
 
-fn open_db(app: &tauri::AppHandle) -> Result<Connection, String> {
-    let conn = Connection::open(db_path(app)).map_err(|e| e.to_string())?;
+fn init_schema(conn: &Connection) -> Result<(), String> {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS daily_logs (
             log_date DATE PRIMARY KEY,
@@ -63,9 +62,27 @@ fn open_db(app: &tauri::AppHandle) -> Result<Connection, String> {
             interval_days INTEGER DEFAULT 0,
             repetitions INTEGER DEFAULT 0,
             next_review DATE DEFAULT CURRENT_DATE
+        );
+        CREATE TABLE IF NOT EXISTS app_state (
+            state_key TEXT PRIMARY KEY,
+            state_value TEXT NOT NULL
         );",
     )
     .map_err(|e| e.to_string())?;
+    // Remove any duplicate legacy rows before creating unique index
+    conn.execute_batch(
+        "DELETE FROM flashcards
+         WHERE id NOT IN (SELECT MAX(id) FROM flashcards GROUP BY program, character);
+         CREATE UNIQUE INDEX IF NOT EXISTS idx_flashcards_program_char
+         ON flashcards(program, character);",
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn open_db(app: &tauri::AppHandle) -> Result<Connection, String> {
+    let conn = Connection::open(db_path(app)).map_err(|e| e.to_string())?;
+    init_schema(&conn)?;
     Ok(conn)
 }
 
@@ -180,6 +197,29 @@ fn get_weekly_logs(app: tauri::AppHandle) -> Result<Vec<DailyLogEntry>, String> 
     Ok(entries)
 }
 
+fn save_flashcard_db(
+    conn: &Connection,
+    program: &str,
+    level: &str,
+    character: &str,
+    reading: &str,
+    meaning: &str,
+    example: &str,
+) -> Result<(), String> {
+    conn.execute(
+        "INSERT INTO flashcards (program, level, character, reading, meaning, example)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT(program, character) DO UPDATE SET
+           level = excluded.level,
+           reading = excluded.reading,
+           meaning = excluded.meaning,
+           example = excluded.example",
+        params![program, level, character, reading, meaning, example],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 #[tauri::command]
 fn save_flashcard(
     app: tauri::AppHandle,
@@ -191,22 +231,82 @@ fn save_flashcard(
     example: String,
 ) -> Result<String, String> {
     let conn = open_db(&app)?;
-    let existing: Option<i64> = conn
+    save_flashcard_db(&conn, &program, &level, &character, &reading, &meaning, &example)?;
+    Ok("Kartu SRS tersimpan ke SQLite".into())
+}
+
+fn update_flashcard_content_db(
+    conn: &Connection,
+    program: &str,
+    character: &str,
+    reading: &str,
+    meaning: &str,
+    example: &str,
+) -> Result<(), String> {
+    conn.execute(
+        "UPDATE flashcards
+         SET reading = ?1, meaning = ?2, example = ?3
+         WHERE program = ?4 AND character = ?5",
+        params![reading, meaning, example, program, character],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn update_flashcard_content(
+    app: tauri::AppHandle,
+    program: String,
+    character: String,
+    reading: String,
+    meaning: String,
+    example: String,
+) -> Result<String, String> {
+    let conn = open_db(&app)?;
+    update_flashcard_content_db(&conn, &program, &character, &reading, &meaning, &example)?;
+    Ok("Isi kartu SRS diperbarui di SQLite".into())
+}
+
+fn reset_database_db(conn: &Connection) -> Result<(), String> {
+    conn.execute_batch(
+        "DELETE FROM daily_logs;
+         DELETE FROM flashcards;
+         DELETE FROM app_state;",
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn reset_database(app: tauri::AppHandle) -> Result<String, String> {
+    let conn = open_db(&app)?;
+    reset_database_db(&conn)?;
+    Ok("Database SQLite direset".into())
+}
+
+#[tauri::command]
+fn save_kv_state(app: tauri::AppHandle, key: String, value: String) -> Result<(), String> {
+    let conn = open_db(&app)?;
+    conn.execute(
+        "INSERT INTO app_state (state_key, state_value) VALUES (?1, ?2)
+         ON CONFLICT(state_key) DO UPDATE SET state_value = excluded.state_value",
+        params![key, value],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn load_kv_state(app: tauri::AppHandle, key: String) -> Result<Option<String>, String> {
+    let conn = open_db(&app)?;
+    let res: Option<String> = conn
         .query_row(
-            "SELECT id FROM flashcards WHERE program = ?1 AND character = ?2 LIMIT 1",
-            params![&program, &character],
+            "SELECT state_value FROM app_state WHERE state_key = ?1",
+            params![key],
             |row| row.get(0),
         )
         .ok();
-    if existing.is_none() {
-        conn.execute(
-            "INSERT INTO flashcards (program, level, character, reading, meaning, example)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![program, level, character, reading, meaning, example],
-        )
-        .map_err(|e| e.to_string())?;
-    }
-    Ok("Kartu SRS tersimpan ke SQLite".into())
+    Ok(res)
 }
 
 #[tauri::command]
@@ -289,10 +389,45 @@ fn main() {
             save_daily_progress,
             get_weekly_logs,
             save_flashcard,
+            update_flashcard_content,
             update_flashcard_sm2,
             delete_flashcard,
-            get_flashcards
+            get_flashcards,
+            reset_database,
+            save_kv_state,
+            load_kv_state
         ])
         .run(tauri::generate_context!())
         .expect("Gagal menjalankan aplikasi Tauri");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sqlite_upsert_update_and_reset_work() {
+        let conn = Connection::open_in_memory().expect("in-memory sqlite");
+        init_schema(&conn).expect("schema init");
+
+        save_flashcard_db(&conn, "JLPT", "N5", "猫", "ねこ", "Kucing", "猫が好き").unwrap();
+        save_flashcard_db(&conn, "JLPT", "N5", "猫", "ねこ", "Cat (updated)", "猫がいる").unwrap();
+        update_flashcard_content_db(&conn, "JLPT", "猫", "ねこ", "Kucing Rumah", "家に猫がいる").unwrap();
+
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM flashcards WHERE program = 'JLPT' AND character = '猫'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 1);
+
+        let meaning: String = conn
+            .query_row("SELECT meaning FROM flashcards WHERE character = '猫'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(meaning, "Kucing Rumah");
+
+        reset_database_db(&conn).unwrap();
+        let after_reset: i64 = conn
+            .query_row("SELECT COUNT(*) FROM flashcards", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(after_reset, 0);
+    }
 }

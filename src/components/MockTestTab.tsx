@@ -24,7 +24,7 @@ interface MockTestTabProps {
   accentBg: string;
   accentBorder: string;
   onAwardXp: (amount: number) => void;
-  onPassLevel?: (level: string, pct: number) => void;
+  onPassLevel?: (level: string, pct: number, timed?: boolean) => void;
   onRecordMistakes?: (mistakes: Omit<MistakeEntry, "id" | "recordedAt">[]) => void;
   onSpeak?: (text: string, prog: ProgramType) => void;
 }
@@ -149,10 +149,50 @@ export default function MockTestTab({
     return questionCap > 0 && base.length > questionCap ? base.slice(0, questionCap) : base;
   }, [levelAndSectionPool, shuffleSeed, questionCap]);
 
-  const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
+  const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>(() => {
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        const raw = sessionStorage.getItem(`nihao_mock_draft_${program}`);
+        if (raw) {
+          const parsed = JSON.parse(raw) as Record<string, number>;
+          if (parsed && typeof parsed === "object") return parsed;
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return {};
+  });
   const [quizSubmitted, setQuizSubmitted] = useState<boolean>(false);
   const [quizScore, setQuizScore] = useState<number | null>(null);
   const [correctCount, setCorrectCount] = useState<number>(0);
+
+  useEffect(() => {
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        sessionStorage.setItem(`nihao_mock_draft_${program}`, JSON.stringify(quizAnswers));
+      }
+    } catch {
+      // ignore
+    }
+  }, [program, quizAnswers]);
+
+  const sectionBreakdown = useMemo(() => {
+    if (!quizSubmitted) return [];
+    const map: Record<string, { total: number; hit: number }> = {};
+    questions.forEach((q) => {
+      const sec = q.section || q.level;
+      if (!map[sec]) map[sec] = { total: 0, hit: 0 };
+      map[sec].total += 1;
+      if (quizAnswers[q.id] === q.correct) map[sec].hit += 1;
+    });
+    return Object.entries(map).map(([sec, s]) => ({
+      sec,
+      hit: s.hit,
+      total: s.total,
+      pct: Math.round((s.hit / Math.max(1, s.total)) * 100),
+    }));
+  }, [quizSubmitted, questions, quizAnswers]);
 
   const answeredCount = questions.filter((q) => quizAnswers[q.id] !== undefined).length;
   const allAnswered = answeredCount === questions.length && questions.length > 0;
@@ -246,7 +286,7 @@ export default function MockTestTab({
         levelFilter !== "ALL" &&
         questions.length >= minUnlockQuestions
       ) {
-        onPassLevel?.(levelFilter, pct);
+        onPassLevel?.(levelFilter, pct, examTimed);
       }
       if (wrongList.length > 0) {
         onRecordMistakes?.(wrongList);
@@ -367,6 +407,18 @@ export default function MockTestTab({
             >
               {passed ? `${t("mockPassBadge")} (≥ ${passThreshold}%)` : `${t("mockReviewBadge")} (< ${passThreshold}%)`}
             </span>
+            {sectionBreakdown.length > 0 && (
+              <div className="w-full pt-2 mt-1 border-t border-zinc-800 flex flex-wrap gap-2 text-[11px]">
+                {sectionBreakdown.map((sb) => (
+                  <span
+                    key={sb.sec}
+                    className="px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-300 font-normal"
+                  >
+                    {sb.sec}: <strong className="text-zinc-100">{sb.hit}/{sb.total}</strong> ({sb.pct}%)
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         );
       })()}
@@ -410,6 +462,24 @@ export default function MockTestTab({
               {cap === 0 ? (lang === "en" ? "All" : "Semua") : `${cap} ${t("mockQuestionsWord")}`}
             </button>
           ))}
+          {!quizSubmitted && answeredCount < questions.length && (
+            <button
+              type="button"
+              onClick={() => {
+                const firstUnanswered = questions.findIndex((q) => quizAnswers[q.id] === undefined);
+                if (firstUnanswered >= 0) {
+                  setFocusedIdx(firstUnanswered);
+                  cardRefs.current[firstUnanswered]?.scrollIntoView({
+                    behavior: "smooth",
+                    block: "center",
+                  });
+                }
+              }}
+              className="px-2 py-0.5 rounded-lg font-mono text-[11px] bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
+            >
+              {lang === "en" ? "Next Unanswered" : "Ke Belum Dijawab"}
+            </button>
+          )}
         </div>
       </div>
 

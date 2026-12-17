@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import type { ProgramType } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
 
@@ -38,6 +38,15 @@ export default function MascotBuddy({
   const { t, lang } = useI18n();
   const [cheerIdx, setCheerIdx] = useState<number>(0);
   const [isHopping, setIsHopping] = useState<boolean>(false);
+  const hopTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (hopTimerRef.current !== null) {
+        window.clearTimeout(hopTimerRef.current);
+      }
+    };
+  }, []);
 
   const hasCap = equippedItems.includes("hat-cap");
   const hasCrown = equippedItems.includes("hat-crown");
@@ -52,7 +61,13 @@ export default function MascotBuddy({
     const nextIdx = (cheerIdx + 1) % cheers.length;
     setCheerIdx(nextIdx);
     setIsHopping(true);
-    window.setTimeout(() => setIsHopping(false), 680);
+    if (hopTimerRef.current !== null) {
+      window.clearTimeout(hopTimerRef.current);
+    }
+    hopTimerRef.current = window.setTimeout(() => {
+      setIsHopping(false);
+      hopTimerRef.current = null;
+    }, 680);
     onSpeakCheer?.(cheers[nextIdx].text, program);
   };
 

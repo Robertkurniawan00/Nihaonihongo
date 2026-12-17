@@ -38,16 +38,23 @@ const KEYS = {
   cards: "nihaonihongo_cards_v2",
   completedModules: "nihaonihongo_completed_modules_v1",
   notes: "nihaonihongo_study_notes_v1",
+  cardNotes: "nihaonihongo_card_notes_v1",
   pointsState: "nihaonihongo_points_state_v1",
   mistakes: "nihaonihongo_mistakes_v1",
   prefs: "nihaonihongo_prefs_v1",
   battleStats: "nihaonihongo_battle_stats_v1",
+  battleWrongWeights: "nihaonihongo_battle_weights_v1",
   passedExams: "nihaonihongo_passed_exams_v1",
+  mockHistory: "nihaonihongo_mock_history_v1",
+  practicedChars: "nihaonihongo_practiced_chars_v1",
+  fortuneCollection: "nihaonihongo_fortune_collection_v1",
   lastBackupAt: "nihaonihongo_last_backup_v1",
 };
 
 const DAY_NAMES_ID = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 const DAY_NAMES_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+export type AppTheme = "dark" | "light";
 
 export interface UserPreferences {
   program: ProgramType;
@@ -55,6 +62,12 @@ export interface UserPreferences {
   speechRate: number;
   timerSoundEnabled: boolean;
   lang: AppLang;
+  theme?: AppTheme;
+  srsDueOnly?: boolean;
+  srsNewCap?: number;
+  dailyIntensityHours?: 2 | 5 | 10;
+  preferredVoiceJa?: string;
+  preferredVoiceZh?: string;
 }
 
 const DEFAULT_PREFERENCES: UserPreferences = {
@@ -63,6 +76,12 @@ const DEFAULT_PREFERENCES: UserPreferences = {
   speechRate: 1.0,
   timerSoundEnabled: true,
   lang: "id",
+  theme: "dark",
+  srsDueOnly: false,
+  srsNewCap: 0,
+  dailyIntensityHours: 10,
+  preferredVoiceJa: "",
+  preferredVoiceZh: "",
 };
 
 export function loadPreferences(): UserPreferences {
@@ -83,7 +102,29 @@ export function loadPreferences(): UserPreferences {
       const timerSoundEnabled =
         typeof parsed.timerSoundEnabled === "boolean" ? parsed.timerSoundEnabled : true;
       const lang: AppLang = parsed.lang === "en" ? "en" : "id";
-      return { program, month, speechRate, timerSoundEnabled, lang };
+      const theme: AppTheme = parsed.theme === "light" ? "light" : "dark";
+      const srsDueOnly = typeof parsed.srsDueOnly === "boolean" ? parsed.srsDueOnly : false;
+      const srsNewCap =
+        typeof parsed.srsNewCap === "number" && parsed.srsNewCap >= 0 ? Math.floor(parsed.srsNewCap) : 0;
+      const dailyIntensityHours: 2 | 5 | 10 =
+        parsed.dailyIntensityHours === 2 || parsed.dailyIntensityHours === 5
+          ? parsed.dailyIntensityHours
+          : 10;
+      const preferredVoiceJa = typeof parsed.preferredVoiceJa === "string" ? parsed.preferredVoiceJa : "";
+      const preferredVoiceZh = typeof parsed.preferredVoiceZh === "string" ? parsed.preferredVoiceZh : "";
+      return {
+        program,
+        month,
+        speechRate,
+        timerSoundEnabled,
+        lang,
+        theme,
+        srsDueOnly,
+        srsNewCap,
+        dailyIntensityHours,
+        preferredVoiceJa,
+        preferredVoiceZh,
+      };
     }
   } catch {
     // ignore storage errors
@@ -101,8 +142,18 @@ export interface BattleStats {
 }
 
 export function loadBattleStats(): BattleStats {
+  return loadBattleStatsForProgram("GLOBAL");
+}
+
+export function saveBattleStats(stats: BattleStats): void {
+  saveBattleStatsForProgram("GLOBAL", stats);
+}
+
+export function loadBattleStatsForProgram(key: ProgramType | "GLOBAL"): BattleStats {
   try {
-    const raw = localStorage.getItem(KEYS.battleStats);
+    const raw = localStorage.getItem(
+      key === "GLOBAL" ? KEYS.battleStats : `${KEYS.battleStats}_${key}`
+    );
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<BattleStats>;
       return {
@@ -116,8 +167,14 @@ export function loadBattleStats(): BattleStats {
   return { bestScore: 0, bestWave: 1 };
 }
 
-export function saveBattleStats(stats: BattleStats): void {
-  localStorage.setItem(KEYS.battleStats, JSON.stringify(stats));
+export function saveBattleStatsForProgram(
+  key: ProgramType | "GLOBAL",
+  stats: BattleStats
+): void {
+  localStorage.setItem(
+    key === "GLOBAL" ? KEYS.battleStats : `${KEYS.battleStats}_${key}`,
+    JSON.stringify(stats)
+  );
 }
 
 export interface DailyState {
@@ -471,6 +528,126 @@ export function savePassedExams(passed: Record<string, number>): void {
   localStorage.setItem(KEYS.passedExams, JSON.stringify(passed));
 }
 
+export interface MockAttemptEntry {
+  id: string;
+  date: string;
+  program: ProgramType;
+  level: string;
+  pct: number;
+  timed: boolean;
+}
+
+export function loadMockHistory(): MockAttemptEntry[] {
+  try {
+    if (typeof localStorage === "undefined") return [];
+    const raw = localStorage.getItem(KEYS.mockHistory);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed.slice(0, 12) as MockAttemptEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveMockHistory(entries: MockAttemptEntry[]): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(KEYS.mockHistory, JSON.stringify(entries.slice(0, 12)));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadCardNotes(): Record<string, string> {
+  try {
+    if (typeof localStorage === "undefined") return {};
+    const raw = localStorage.getItem(KEYS.cardNotes);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, string>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveCardNotes(notes: Record<string, string>): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(KEYS.cardNotes, JSON.stringify(notes));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadPracticedChars(): Record<string, boolean> {
+  try {
+    if (typeof localStorage === "undefined") return {};
+    const raw = localStorage.getItem(KEYS.practicedChars);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, boolean>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+export function savePracticedChars(chars: Record<string, boolean>): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(KEYS.practicedChars, JSON.stringify(chars));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadBattleWrongWeights(): Record<string, number> {
+  try {
+    if (typeof localStorage === "undefined") return {};
+    const raw = localStorage.getItem(KEYS.battleWrongWeights);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, number>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveBattleWrongWeights(weights: Record<string, number>): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(KEYS.battleWrongWeights, JSON.stringify(weights));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadFortuneCollection(): string[] {
+  try {
+    if (typeof localStorage === "undefined") return [];
+    const raw = localStorage.getItem(KEYS.fortuneCollection);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveFortuneCollection(items: string[]): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(KEYS.fortuneCollection, JSON.stringify(Array.from(new Set(items))));
+  } catch {
+    // ignore
+  }
+}
+
 export interface FullBackupPayload {
   version: 2;
   exportedAt: string;
@@ -480,9 +657,12 @@ export interface FullBackupPayload {
   cards: Flashcard[];
   completedModules: string[];
   studyNotes?: string;
+  cardNotes?: Record<string, string>;
   pointsState?: PointsState;
   mistakes?: MistakeEntry[];
   passedExams?: Record<string, number>;
+  battleStats?: BattleStats;
+  prefs?: UserPreferences;
 }
 
 export function loadLastBackupAt(): string | null {
@@ -504,6 +684,32 @@ export function saveLastBackupAt(isoTimestamp: string): void {
   }
 }
 
+function sanitizeImportedCards(rawCards: unknown[]): Flashcard[] {
+  const clean: Flashcard[] = [];
+  rawCards.forEach((entry, idx) => {
+    if (!entry || typeof entry !== "object") return;
+    const c = entry as Partial<Flashcard>;
+    if (typeof c.character !== "string" || !c.character.trim()) return;
+    const prog: ProgramType = c.program === "HSK" ? "HSK" : "JLPT";
+    clean.push({
+      id: typeof c.id === "number" && Number.isFinite(c.id) ? Math.floor(c.id) : idx + 1,
+      program: prog,
+      level: typeof c.level === "string" && c.level.trim() ? c.level.trim() : prog === "JLPT" ? "N5" : "HSK1",
+      character: c.character.trim(),
+      reading: typeof c.reading === "string" ? c.reading : "-",
+      meaning: typeof c.meaning === "string" ? c.meaning : "-",
+      meaningEn: typeof c.meaningEn === "string" ? c.meaningEn : undefined,
+      example: typeof c.example === "string" ? c.example : "-",
+      easeFactor: typeof c.easeFactor === "number" && c.easeFactor >= 1.3 ? c.easeFactor : 2.5,
+      intervalDays: typeof c.intervalDays === "number" && c.intervalDays >= 0 ? Math.floor(c.intervalDays) : 1,
+      repetitions: typeof c.repetitions === "number" && c.repetitions >= 0 ? Math.floor(c.repetitions) : 0,
+      nextReview: typeof c.nextReview === "string" && c.nextReview.length >= 10 ? c.nextReview : getLocalDateISO(),
+      isCustom: Boolean(c.isCustom),
+    });
+  });
+  return clean;
+}
+
 export function exportAllBackupJson(todayStr: string = getLocalDateISO()): string {
   const exportedAt = new Date().toISOString();
   const payload: FullBackupPayload = {
@@ -515,9 +721,12 @@ export function exportAllBackupJson(todayStr: string = getLocalDateISO()): strin
     cards: loadFlashcards(todayStr),
     completedModules: loadCompletedModules(),
     studyNotes: loadStudyNotes(),
+    cardNotes: loadCardNotes(),
     pointsState: loadPointsState(todayStr),
     mistakes: loadMistakes(),
     passedExams: loadPassedExams(),
+    battleStats: loadBattleStats(),
+    prefs: loadPreferences(),
   };
   saveLastBackupAt(exportedAt);
   return JSON.stringify(payload, null, 2);
@@ -528,6 +737,7 @@ export function importAllBackupJson(raw: string): FullBackupPayload {
   if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.cards)) {
     throw new Error("Format backup tidak valid");
   }
+  const cleanCards = sanitizeImportedCards(parsed.cards);
   const xp = typeof parsed.xp === "number" && parsed.xp >= 0 ? Math.floor(parsed.xp) : 0;
   const history = parsed.history && typeof parsed.history === "object" ? parsed.history : {};
   const completedModules = Array.isArray(parsed.completedModules)
@@ -540,6 +750,10 @@ export function importAllBackupJson(raw: string): FullBackupPayload {
       ? parsed.dailyState
       : loadDailyState();
   const studyNotes = typeof parsed.studyNotes === "string" ? parsed.studyNotes : "";
+  const cardNotes =
+    parsed.cardNotes && typeof parsed.cardNotes === "object" && !Array.isArray(parsed.cardNotes)
+      ? (parsed.cardNotes as Record<string, string>)
+      : loadCardNotes();
   const pointsState =
     parsed.pointsState && typeof parsed.pointsState.points === "number"
       ? parsed.pointsState
@@ -552,13 +766,20 @@ export function importAllBackupJson(raw: string): FullBackupPayload {
 
   saveXp(xp);
   saveHistory(history);
-  saveFlashcards(parsed.cards);
+  saveFlashcards(cleanCards.length > 0 ? cleanCards : parsed.cards);
   saveCompletedModules(completedModules);
   saveDailyState(dailyState);
   saveStudyNotes(studyNotes);
+  saveCardNotes(cardNotes);
   savePointsState(pointsState);
   saveMistakes(mistakes);
   savePassedExams(passedExams);
+  if (parsed.battleStats && typeof parsed.battleStats === "object") {
+    saveBattleStats(parsed.battleStats);
+  }
+  if (parsed.prefs && typeof parsed.prefs === "object") {
+    savePreferences({ ...loadPreferences(), ...parsed.prefs });
+  }
 
   return {
     version: 2,
@@ -566,17 +787,24 @@ export function importAllBackupJson(raw: string): FullBackupPayload {
     xp,
     dailyState,
     history,
-    cards: parsed.cards,
+    cards: cleanCards.length > 0 ? cleanCards : parsed.cards,
     completedModules,
     studyNotes,
+    cardNotes,
     pointsState,
     mistakes,
     passedExams,
+    battleStats: parsed.battleStats,
+    prefs: parsed.prefs,
   };
 }
 
 export function resetAllLocalProgress(todayStr: string = getLocalDateISO()): void {
-  Object.values(KEYS).forEach((k) => localStorage.removeItem(k));
+  Object.values(KEYS).forEach((k) => {
+    localStorage.removeItem(k);
+  });
+  localStorage.removeItem(`${KEYS.battleStats}_JLPT`);
+  localStorage.removeItem(`${KEYS.battleStats}_HSK`);
   localStorage.removeItem(KEYS.legacyChecked);
   saveFlashcards(createInitialFlashcards(todayStr));
 }

@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import type { ProgramType } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
-import type { WeeklyBarPoint } from "../utils/storage";
+import type { WeeklyBarPoint, MockAttemptEntry } from "../utils/storage";
 
 interface AnalyticsTabProps {
   program: ProgramType;
@@ -22,6 +22,7 @@ interface AnalyticsTabProps {
   weeklyTotalHours: number;
   heatmap14: { date: string; hours: number }[];
   passedExams?: Record<string, number>;
+  mockHistory?: MockAttemptEntry[];
   lastBackupAt?: string | null;
   isTauri: boolean;
   goServiceStatus: "unknown" | "online" | "offline";
@@ -40,6 +41,7 @@ export default function AnalyticsTab({
   weeklyTotalHours,
   heatmap14,
   passedExams = {},
+  mockHistory = [],
   lastBackupAt = null,
   isTauri,
   goServiceStatus,
@@ -299,6 +301,34 @@ export default function AnalyticsTab({
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {mockHistory.length > 0 && (
+          <div className="pt-3 border-t border-zinc-800 space-y-2">
+            <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
+              {lang === "en" ? "Recent Practice Attempts" : "Riwayat Tryout Terbaru"}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {mockHistory.slice(0, 6).map((m) => (
+                <div
+                  key={m.id}
+                  className="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 flex items-center justify-between text-xs font-mono"
+                >
+                  <span className="text-zinc-300">
+                    {m.date} · {m.program} {m.level}
+                    {m.timed ? " ⏱" : ""}
+                  </span>
+                  <span
+                    className={`font-bold ${
+                      m.pct >= 75 ? "text-emerald-400" : "text-amber-400"
+                    }`}
+                  >
+                    {m.pct}%
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </section>

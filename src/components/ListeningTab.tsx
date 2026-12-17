@@ -21,6 +21,7 @@ import {
 import { useI18n } from "../i18n/I18nContext";
 import {
   getVoiceAvailability,
+  getVoicesForProgram,
   isDictationMatch,
   runShadowingCheck,
   type ShadowingCheckResult,
@@ -37,6 +38,8 @@ interface ListeningTabProps {
   onTogglePlay: (track: VocabularyItem) => void;
   goServiceStatus: "unknown" | "online" | "offline";
   onCheckGoService: () => void;
+  preferredVoiceUri?: string;
+  onChangePreferredVoiceUri?: (uri: string) => void;
   onAwardXp: (amount: number) => void;
 }
 
@@ -50,6 +53,8 @@ export default function ListeningTab({
   onTogglePlay,
   goServiceStatus,
   onCheckGoService,
+  preferredVoiceUri = "",
+  onChangePreferredVoiceUri,
   onAwardXp,
 }: ListeningTabProps) {
   const { t, lang } = useI18n();
@@ -59,11 +64,36 @@ export default function ListeningTab({
 
   // Shadowing Voice Recorder state
   const [isRecording, setIsRecording] = useState<boolean>(false);
+  const [recSeconds, setRecSeconds] = useState<number>(0);
   const [recordedUrl, setRecordedUrl] = useState<string | null>(null);
   const [micError, setMicError] = useState<string | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const unmountedRef = useRef<boolean>(false);
+  const [availableVoices, setAvailableVoices] = useState<
+    Array<{ name: string; voiceURI: string; lang: string }>
+  >([]);
+
+  useEffect(() => {
+    const syncVoices = () => setAvailableVoices(getVoicesForProgram(program));
+    syncVoices();
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.addEventListener?.("voiceschanged", syncVoices);
+      return () => {
+        window.speechSynthesis.removeEventListener?.("voiceschanged", syncVoices);
+      };
+    }
+    return undefined;
+  }, [program]);
+
+  useEffect(() => {
+    if (!isRecording) {
+      setRecSeconds(0);
+      return;
+    }
+    const id = window.setInterval(() => setRecSeconds((s) => s + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [isRecording]);
 
   // Dictation Quiz state
   const [dictationIdx, setDictationIdx] = useState<number>(0);
@@ -337,9 +367,7 @@ export default function ListeningTab({
             >
               {isRecording ? <Square className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
               {isRecording
-                ? lang === "en"
-                  ? "Stop Recording"
-                  : "Stop Rekam"
+                ? `${lang === "en" ? "Stop" : "Stop"} (${String(Math.floor(recSeconds / 60)).padStart(2, "0")}:${String(recSeconds % 60).padStart(2, "0")})`
                 : lang === "en"
                 ? "Start Recording"
                 : "Mulai Rekam"}
@@ -360,6 +388,25 @@ export default function ListeningTab({
             )}
           </div>
           {micError && <p className="text-[11px] text-rose-400">{micError}</p>}
+          {onChangePreferredVoiceUri && availableVoices.length > 0 && (
+            <div className="pt-2 border-t border-zinc-800/80 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-mono text-zinc-400">
+                {lang === "en" ? "TTS Voice:" : "Suara TTS:"}
+              </span>
+              <select
+                value={preferredVoiceUri}
+                onChange={(e) => onChangePreferredVoiceUri(e.target.value)}
+                className="flex-1 min-w-0 bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1 text-[11px] text-zinc-200 focus:outline-none focus:border-zinc-500"
+              >
+                <option value="">{lang === "en" ? "Auto Default" : "Otomatis Default"}</option>
+                {availableVoices.map((v) => (
+                  <option key={v.voiceURI} value={v.voiceURI}>
+                    {v.name} ({v.lang})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         {/* Dictation Quiz */}

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -9,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -29,10 +32,12 @@ type AudioClip struct {
 type ttsFetchFunc func(ctx context.Context, tl, text string) ([]byte, error)
 
 type audioService struct {
-	ttsMu      sync.RWMutex
-	ttsCache   map[string][]byte
-	ttsOrder   []string
-	ttsFetchFn ttsFetchFunc
+	ttsMu       sync.Mutex
+	ttsCache    map[string][]byte
+	ttsOrder    []string
+	maxEntries  int
+	diskCache   string
+	ttsFetchFn  ttsFetchFunc
 }
 
 const maxTTSCacheEntries = 256
@@ -112,8 +117,15 @@ func defaultTTSFetch(client *http.Client) ttsFetchFunc {
 			return nil, err
 		}
 		defer resp.Body.Close()
+		if resp.StatusCode == http.StatusTooManyRequests {
+			return nil, fmt.Errorf("upstream rate-limited (429)")
+		}
 		if resp.StatusCode != http.StatusOK {
 			return nil, fmt.Errorf("upstream status %d", resp.StatusCode)
+		}
+		ct := strings.ToLower(resp.Header.Get("Content-Type"))
+		if strings.Contains(ct, "text/html") {
+			return nil, fmt.Errorf("unexpected html response (%s)", ct)
 		}
 		body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 		if err != nil {
@@ -137,25 +149,61 @@ func normalizeTTSLang(raw string) (string, bool) {
 	}
 }
 
+func diskCacheKeyPath(dir, key string) string {
+	sum := sha256.Sum256([]byte(key))
+	return filepath.Join(dir, hex.EncodeToString(sum[:])+".mp3")
+}
+
+func (s *audioService) promoteOrderLocked(key string) {
+	for i, existing := range s.ttsOrder {
+		if existing == key {
+			s.ttsOrder = append(append(s.ttsOrder[:i], s.ttsOrder[i+1:]...), key)
+			return
+		}
+	}
+	s.ttsOrder = append(s.ttsOrder, key)
+}
+
 func (s *audioService) getCachedTTS(key string) ([]byte, bool) {
-	s.ttsMu.RLock()
-	defer s.ttsMu.RUnlock()
-	b, ok := s.ttsCache[key]
-	return b, ok
+	s.ttsMu.Lock()
+	if b, ok := s.ttsCache[key]; ok {
+		s.promoteOrderLocked(key)
+		s.ttsMu.Unlock()
+		return b, true
+	}
+	dir := s.diskCache
+	s.ttsMu.Unlock()
+
+	if dir != "" {
+		if b, err := os.ReadFile(diskCacheKeyPath(dir, key)); err == nil && len(b) > 0 {
+			s.putCachedTTS(key, b)
+			return b, true
+		}
+	}
+	return nil, false
 }
 
 func (s *audioService) putCachedTTS(key string, data []byte) {
 	s.ttsMu.Lock()
-	defer s.ttsMu.Unlock()
+	limit := s.maxEntries
+	if limit <= 0 {
+		limit = maxTTSCacheEntries
+	}
 	if _, exists := s.ttsCache[key]; !exists {
-		if len(s.ttsOrder) >= maxTTSCacheEntries {
+		if len(s.ttsOrder) >= limit {
 			evict := s.ttsOrder[0]
 			s.ttsOrder = s.ttsOrder[1:]
 			delete(s.ttsCache, evict)
 		}
-		s.ttsOrder = append(s.ttsOrder, key)
 	}
+	s.promoteOrderLocked(key)
 	s.ttsCache[key] = data
+	dir := s.diskCache
+	s.ttsMu.Unlock()
+
+	if dir != "" {
+		_ = os.WriteFile(diskCacheKeyPath(dir, key), data, 0o600)
+	}
 }
 
 func withCORS(next http.Handler) http.Handler {
@@ -179,12 +227,20 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 func newMux() http.Handler {
 	httpClient := &http.Client{Timeout: 6 * time.Second}
-	return newMuxWithFetcher(defaultTTSFetch(httpClient))
+	cacheDir := filepath.Join(os.TempDir(), "nihaonihongo-tts-cache")
+	_ = os.MkdirAll(cacheDir, 0o700)
+	return newMuxWithOptions(defaultTTSFetch(httpClient), maxTTSCacheEntries, cacheDir)
 }
 
 func newMuxWithFetcher(fetchFn ttsFetchFunc) http.Handler {
+	return newMuxWithOptions(fetchFn, maxTTSCacheEntries, "")
+}
+
+func newMuxWithOptions(fetchFn ttsFetchFunc, maxEntries int, diskCacheDir string) http.Handler {
 	svc := &audioService{
 		ttsCache:   make(map[string][]byte),
+		maxEntries: maxEntries,
+		diskCache:  diskCacheDir,
 		ttsFetchFn: fetchFn,
 	}
 
@@ -278,17 +334,22 @@ func newMuxWithFetcher(fetchFn ttsFetchFunc) http.Handler {
 }
 
 func main() {
+	host := os.Getenv("HOST")
+	if host == "" {
+		host = "127.0.0.1"
+	}
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
+	addr := host + ":" + port
 	srv := &http.Server{
-		Addr:              ":" + port,
+		Addr:              addr,
 		Handler:           newMux(),
 		ReadHeaderTimeout: 5 * time.Second,
 		WriteTimeout:      15 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
-	log.Printf("NihaoNihongo Audio Service berjalan di http://localhost:%s", port)
+	log.Printf("NihaoNihongo Audio Service berjalan di http://%s", addr)
 	log.Fatal(srv.ListenAndServe())
 }

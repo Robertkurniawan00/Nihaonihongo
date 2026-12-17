@@ -891,14 +891,26 @@ export default function VirtualTeacherTab({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
                   {[
-                    { label: isEn ? "ます Form (Polite)" : "Bentuk ます (Sopan)", val: conjugatedVerb.masu },
-                    { label: isEn ? "て Form (Connect/Request)" : "Bentuk て (Sambung/Minta)", val: conjugatedVerb.te },
-                    { label: isEn ? "ない Form (Negative)" : "Bentuk ない (Negatif)", val: conjugatedVerb.nai },
-                    { label: isEn ? "た Form (Past)" : "Bentuk た (Lampau)", val: conjugatedVerb.ta },
-                    { label: isEn ? "Potential (Can)" : "Potensial (Bisa)", val: conjugatedVerb.potential },
-                    { label: isEn ? "たい Form (Want to)" : "Bentuk たい (Ingin)", val: conjugatedVerb.tai },
+                    { label: isEn ? "ます (Polite)" : "Bentuk ます", val: conjugatedVerb.masu },
+                    { label: isEn ? "て (Connect)" : "Bentuk て", val: conjugatedVerb.te },
+                    { label: isEn ? "ない (Neg)" : "Bentuk ない", val: conjugatedVerb.nai },
+                    { label: isEn ? "た (Past)" : "Bentuk た", val: conjugatedVerb.ta },
+                    { label: isEn ? "Potential" : "Potensial", val: conjugatedVerb.potential },
+                    { label: isEn ? "たい (Want)" : "Bentuk たい", val: conjugatedVerb.tai },
+                    ...(conjugatedVerb.volitional
+                      ? [{ label: isEn ? "Volitional" : "Ajak (〜よう)", val: conjugatedVerb.volitional }]
+                      : []),
+                    ...(conjugatedVerb.conditional
+                      ? [{ label: isEn ? "Conditional" : "Syarat (〜ば)", val: conjugatedVerb.conditional }]
+                      : []),
+                    ...(conjugatedVerb.passive
+                      ? [{ label: isEn ? "Passive" : "Pasif (受身)", val: conjugatedVerb.passive }]
+                      : []),
+                    ...(conjugatedVerb.causative
+                      ? [{ label: isEn ? "Causative" : "Kausatif (使役)", val: conjugatedVerb.causative }]
+                      : []),
                   ].map((cell) => (
                     <button
                       key={cell.label}

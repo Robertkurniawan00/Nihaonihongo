@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { AlertTriangle, RotateCcw } from "lucide-react";
+import { AlertTriangle, Download, RotateCcw } from "lucide-react";
 import { TRANSLATIONS, type AppLang } from "../i18n/translations";
+import { exportAllBackupJson } from "../utils/storage";
 
 interface Props {
   children: ReactNode;
@@ -61,6 +62,26 @@ export default class ErrorBoundary extends Component<Props, State> {
               className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-500 text-zinc-950 font-semibold text-xs flex items-center justify-center gap-1.5 hover:opacity-90 transition"
             >
               <RotateCcw className="w-4 h-4" /> {t.errReload}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  const json = exportAllBackupJson();
+                  const blob = new Blob([json], { type: "application/json;charset=utf-8;" });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = "nihaonihongo_emergency_backup.json";
+                  a.click();
+                  URL.revokeObjectURL(url);
+                } catch {
+                  // ignore if storage corrupted
+                }
+              }}
+              className="py-2.5 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition"
+            >
+              <Download className="w-4 h-4" /> Backup JSON
             </button>
             <button
               type="button"

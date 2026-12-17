@@ -12,6 +12,7 @@ import {
   Swords,
   Unlock,
   UserCheck,
+  Download,
 } from "lucide-react";
 import { DAILY_BLOCKS, DailyTarget, ProgramType, getLocalizedTarget } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
@@ -31,6 +32,8 @@ interface DashboardTabProps {
   target: DailyTarget;
   checked: boolean[];
   completedHours: number;
+  dailyIntensityHours?: 2 | 5 | 10;
+  onChangeDailyIntensity?: (hours: 2 | 5 | 10) => void;
   progress: number;
   xp: number;
   rankInfo: {
@@ -70,6 +73,8 @@ export default function DashboardTab({
   target,
   checked,
   completedHours,
+  dailyIntensityHours = 10,
+  onChangeDailyIntensity,
   progress,
   xp,
   rankInfo,
@@ -259,18 +264,55 @@ export default function DashboardTab({
                   ))}
                 </div>
               )}
+
+              {gate.graduated && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                  <span className="text-zinc-300">
+                    {isEn
+                      ? `Next target: Score ≥ 75% on ${recommendedLevel} Mock Exam to advance tier.`
+                      : `Target berikutnya: Raih ≥ 75% di Ujian Simulasi ${recommendedLevel} untuk naik level.`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab("mocktest")}
+                    className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold"
+                  >
+                    {isEn ? "Open Exam →" : "Buka Ujian →"}
+                  </button>
+                </div>
+              )}
             </section>
           );
         })()}
 
         <section className="space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-400">
               {t("dailyBlocksHeading")}
             </h3>
-            <span className="text-xs font-mono text-zinc-400">
-              {completedHours} / 10 {t("hoursDoneLabel")}
-            </span>
+            <div className="flex items-center gap-2">
+              {onChangeDailyIntensity && (
+                <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-lg p-0.5 text-[11px] font-mono">
+                  {([2, 5, 10] as const).map((hrs) => (
+                    <button
+                      key={hrs}
+                      type="button"
+                      onClick={() => onChangeDailyIntensity(hrs)}
+                      className={`px-2 py-0.5 rounded transition ${
+                        dailyIntensityHours === hrs
+                          ? `${accentBg} text-zinc-950 font-bold`
+                          : "text-zinc-400 hover:text-zinc-200"
+                      }`}
+                    >
+                      {hrs}h
+                    </button>
+                  ))}
+                </div>
+              )}
+              <span className="text-xs font-mono text-zinc-400">
+                {completedHours} / {dailyIntensityHours} {t("hoursDoneLabel")}
+              </span>
+            </div>
           </div>
 
           {DAILY_BLOCKS.map((block, i) => {
@@ -346,9 +388,9 @@ export default function DashboardTab({
             />
           </div>
           <p className="mt-3 text-xs text-zinc-400">
-            {progress === 100
+            {progress >= 100
               ? t("targetReachedMsg")
-              : `${t("remainingHoursPrefix") ? `${t("remainingHoursPrefix")} ` : ""}${10 - completedHours} ${t("remainingHoursSuffix")}`}
+              : `${t("remainingHoursPrefix") ? `${t("remainingHoursPrefix")} ` : ""}${Math.max(0, dailyIntensityHours - completedHours).toFixed(1).replace(/\.0$/, "")} ${t("remainingHoursSuffix")}`}
           </p>
 
           <div className="mt-4 pt-4 border-t border-zinc-800/80 space-y-1.5">
@@ -485,7 +527,29 @@ export default function DashboardTab({
             <span className="text-sm font-medium text-zinc-300 flex items-center gap-2">
               <StickyNote className={`w-4 h-4 ${accentText}`} /> {t("studyNotesTitle")}
             </span>
-            <span className="text-[11px] font-mono text-zinc-500">{t("autoSave")}</span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={!studyNotes.trim()}
+                onClick={() => {
+                  const blob = new Blob(
+                    [`# NihaoNihongo Notes (${program})\n\n${studyNotes}`],
+                    { type: "text/markdown;charset=utf-8;" }
+                  );
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `nihaonihongo_notes_${program.toLowerCase()}.md`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+                className="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-zinc-300 inline-flex items-center gap-1"
+                title={isEn ? "Export notes as Markdown (.md)" : "Ekspor catatan sebagai Markdown (.md)"}
+              >
+                <Download className="w-3 h-3" /> .md
+              </button>
+              <span className="text-[11px] font-mono text-zinc-500">{t("autoSave")}</span>
+            </div>
           </div>
           <textarea
             rows={4}
