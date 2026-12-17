@@ -16,7 +16,7 @@ export interface PinyinToneSyllable {
  * Curated pitch accent step patterns (0 = Low pitch, 1 = High pitch)
  * covering core N5–N1 and textbook vocabulary.
  */
-export const JAPANESE_PITCH_ACCENT_DB: Record<string, PitchAccentEntry> = {
+const JAPANESE_PITCH_ACCENT_DB: Record<string, PitchAccentEntry> = {
   約束: { mora: ["や", "く", "そ", "く"], pitchPattern: [0, 1, 1, 1], pitchType: "Heiban (0)", pos: "Noun / Suru" },
   静か: { mora: ["し", "ず", "か"], pitchPattern: [1, 0, 0], pitchType: "Atamadaka (1)", pos: "Na-Adj" },
   時間: { mora: ["じ", "か", "ん"], pitchPattern: [0, 1, 1], pitchType: "Heiban (0)", pos: "Noun" },

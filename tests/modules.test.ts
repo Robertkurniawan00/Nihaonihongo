@@ -477,6 +477,17 @@ test("UserPreferences and BattleStats persist and validate cleanly", () => {
       preferredVoiceZh: "",
     });
 
+    // Supports switching cleanly to Doraemon Sky studio theme
+    savePreferences({
+      program: "JLPT",
+      month: 1,
+      speechRate: 1.0,
+      timerSoundEnabled: true,
+      lang: "id",
+      theme: "doraemon",
+    });
+    assert.equal(loadPreferences().theme, "doraemon");
+
     // Guard invalid month range for JLPT (max 5)
     store.set(
       "nihaonihongo_prefs_v1",
@@ -923,6 +934,7 @@ test("Vite SSR render smoke test renders App cleanly without runtime throw", asy
     const appHtml = renderToString(React.createElement(App)).replace(/<!--.*?-->/g, "");
     assert.ok(appHtml.includes("NIHAONIHONGO"), "App title did not render");
     assert.ok(appHtml.includes("JLPT") && appHtml.includes("HSK"), "Program toggle did not render");
+    assert.ok(appHtml.includes("Doraemon Sky"), "3-theme Sky selector did not render");
 
     const mockHtml = renderToString(
       React.createElement(

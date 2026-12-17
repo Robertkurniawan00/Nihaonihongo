@@ -187,7 +187,7 @@ export default function DashboardTab({
           </button>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 border b-hairline rounded bg-panel divide-y lg:divide-y-0 lg:divide-x divide-[var(--border)] tnum">
+        <div className="grid grid-cols-2 lg:grid-cols-4 border b-hairline rounded-xl bg-panel divide-y lg:divide-y-0 lg:divide-x divide-[var(--border)] tnum overflow-hidden">
           <div className="p-4">
             <div className="text-[10px] font-mono uppercase tracking-wider ink-3 mb-1">
               {isEn ? "Due Queue" : "Antrean Jatuh Tempo"}

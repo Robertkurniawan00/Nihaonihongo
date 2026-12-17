@@ -234,9 +234,13 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
+    document.documentElement.classList.toggle("theme-doraemon", theme === "doraemon");
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute("content", theme === "dark" ? "#09090B" : "#F6F5F0");
+      metaTheme.setAttribute(
+        "content",
+        theme === "dark" ? "#0B1220" : theme === "doraemon" ? "#EAF4FC" : "#F6F4ED"
+      );
     }
   }, [theme]);
 
@@ -287,7 +291,9 @@ export default function App() {
         setShortcutsOpen((prev) => !prev);
       } else if (ev.key.toLowerCase() === "t" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
         ev.preventDefault();
-        setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+        setTheme((prev) =>
+          prev === "dark" ? "doraemon" : prev === "doraemon" ? "light" : "dark"
+        );
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -1217,7 +1223,11 @@ export default function App() {
             setActiveTab(tab as TabType);
             setRailOpen(false);
           }}
-          onToggleTheme={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
+          onToggleTheme={() =>
+            setTheme((prev) =>
+              prev === "dark" ? "doraemon" : prev === "doraemon" ? "light" : "dark"
+            )
+          }
           onSpeak={(txt, prog) => speakText(txt, prog)}
         />
         <ShortcutsModal
@@ -1228,38 +1238,43 @@ export default function App() {
         {xpToast && (
           <div
             key={xpToast.id}
-            className="fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded border b-strong bg-panel text-amber-400 font-mono text-xs font-semibold flex items-center gap-2 animate-scalePop tnum"
+            className="fixed bottom-4 right-4 z-50 px-4 py-2 rounded-xl border b-strong bg-panel text-amber-400 font-mono text-xs font-semibold flex items-center gap-2 animate-scalePop tnum"
           >
             <Sparkles className="w-3.5 h-3.5 text-amber-400" /> +{xpToast.amount} XP · +{xpToast.amount}{" "}
             {t("xpToastSuffix")}
           </div>
         )}
 
-        {/* SLIM 44px TOP UTILITY BAR */}
-        <header className="h-[44px] shrink-0 bg-panel border-b b-hairline px-3 flex items-center justify-between gap-2 z-30">
+        {/* Signature Doraemon / Studio Accent Hairline */}
+        {theme === "doraemon" && (
+          <div className="h-[3px] w-full shrink-0 doraemon-top-stripe z-40" aria-hidden="true" />
+        )}
+
+        {/* COMFORTABLE 48px TOP UTILITY BAR */}
+        <header className="h-[48px] shrink-0 bg-panel border-b b-hairline px-3.5 flex items-center justify-between gap-2.5 z-30">
           {/* Left: Mobile Drawer Trigger + Brand + Track Switcher */}
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setRailOpen((o) => !o)}
-              className="lg:hidden p-1.5 rounded border border-transparent hover-surface ink"
+              className="lg:hidden p-1.5 rounded-lg border border-transparent hover-surface ink"
               aria-label={lang === "en" ? "Toggle navigation rail" : "Buka panel navigasi"}
             >
               {railOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
 
             <div className="flex items-center gap-2 pr-2.5 border-r b-hairline shrink-0">
-              <AppIcon program={program} size={22} />
+              <AppIcon program={program} size={24} />
               <h1 className="font-semibold text-[13px] tracking-tight ink hidden sm:inline">
                 {t("appTitle")}
               </h1>
-              <span className="font-mono text-[10px] px-1 py-0.5 rounded border b-hairline bg-surface ink-2 hidden md:inline">
+              <span className="font-mono text-[10px] px-1.5 py-0.5 rounded-full border b-hairline bg-surface ink-2 hidden md:inline">
                 PRO
               </span>
             </div>
 
             <div
-              className="flex items-center gap-0.5 p-0.5 rounded border b-hairline bg-canvas"
+              className="flex items-center gap-0.5 p-0.5 rounded-full border b-hairline bg-canvas"
               role="group"
               aria-label="Track switcher"
             >
@@ -1269,9 +1284,9 @@ export default function App() {
                   setProgram("JLPT");
                   setMonth(1);
                 }}
-                className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors flex items-center gap-1 ${
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-colors flex items-center gap-1 ${
                   program === "JLPT"
-                    ? "bg-surface ink border b-strong"
+                    ? "bg-surface ink border b-strong shadow-sm"
                     : "ink-2 hover:ink"
                 }`}
               >
@@ -1284,9 +1299,9 @@ export default function App() {
                   setProgram("HSK");
                   setMonth(1);
                 }}
-                className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors flex items-center gap-1 ${
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-colors flex items-center gap-1 ${
                   program === "HSK"
-                    ? "bg-surface ink border b-strong"
+                    ? "bg-surface ink border b-strong shadow-sm"
                     : "ink-2 hover:ink"
                 }`}
               >
@@ -1300,7 +1315,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setCmdOpen(true)}
-            className="hidden md:flex items-center justify-between w-60 lg:w-80 px-2.5 py-1 rounded border b-hairline bg-canvas hover-surface text-xs ink-3 transition-colors"
+            className="hidden md:flex items-center justify-between w-56 lg:w-72 px-3 py-1.5 rounded-xl border b-hairline bg-canvas hover-surface text-xs ink-3 transition-colors"
             title={lang === "en" ? "Command Palette (Ctrl+K or /)" : "Palet Perintah (Ctrl+K atau /)"}
           >
             <span className="flex items-center gap-2 truncate">
@@ -1312,9 +1327,9 @@ export default function App() {
             <span className="kbd shrink-0">⌘K</span>
           </button>
 
-          {/* Right: Telemetry, Stats, Shortcuts, Theme, Language */}
+          {/* Right: Telemetry, Theme Switcher (Sky / Night / Washi), Shortcuts, Language */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <div className="hidden sm:flex items-center gap-2.5 px-2 py-1 rounded border b-hairline bg-canvas font-mono text-[11px] tnum">
+            <div className="hidden sm:flex items-center gap-2.5 px-2.5 py-1 rounded-xl border b-hairline bg-canvas font-mono text-[11px] tnum">
               <span
                 className="hidden xl:flex items-center gap-1 ink-2"
                 title={lang === "en" ? "Active session duration" : "Durasi sesi aktif"}
@@ -1345,35 +1360,69 @@ export default function App() {
             <button
               type="button"
               onClick={() => setCmdOpen(true)}
-              className="md:hidden p-1.5 rounded border b-hairline bg-canvas hover-surface ink-2"
+              className="md:hidden p-1.5 rounded-lg border b-hairline bg-canvas hover-surface ink-2"
               title={lang === "en" ? "Command Palette (/)" : "Palet Perintah (/)"}
               aria-label="Open command palette"
             >
               <Search className="w-3.5 h-3.5" />
             </button>
 
+            {/* 3-Theme Studio Switcher: Doraemon Sky / Midnight Night / Washi Paper */}
+            <div
+              className="flex items-center bg-canvas p-0.5 rounded-xl border b-hairline"
+              role="group"
+              aria-label="Color theme switcher"
+              title={lang === "en" ? "Switch Theme (Shortcut: T)" : "Ganti Tema (Pintasan: T)"}
+            >
+              <button
+                type="button"
+                onClick={() => setTheme("doraemon")}
+                className={`px-2 py-0.5 rounded-lg text-[10px] font-mono font-semibold inline-flex items-center gap-1 transition ${
+                  theme === "doraemon"
+                    ? "bg-[#0093DD] text-white"
+                    : "ink-3 hover:ink"
+                }`}
+                title="Doraemon Sky"
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${theme === "doraemon" ? "bg-[#F5B800]" : "bg-[#0093DD]"}`} />
+                <span className="hidden xl:inline">Sky</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTheme("dark")}
+                className={`p-1 rounded-lg transition inline-flex items-center gap-1 text-[10px] font-mono ${
+                  theme === "dark" ? "bg-surface ink border b-strong" : "ink-3 hover:ink"
+                }`}
+                title={lang === "en" ? "Midnight Dark" : "Gelap Malam"}
+                aria-label="Midnight dark theme"
+              >
+                <Moon className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setTheme("light")}
+                className={`p-1 rounded-lg transition inline-flex items-center gap-1 text-[10px] font-mono ${
+                  theme === "light" ? "bg-surface ink border b-strong" : "ink-3 hover:ink"
+                }`}
+                title={lang === "en" ? "Light Washi" : "Terang Washi"}
+                aria-label="Light washi theme"
+              >
+                <Sun className="w-3 h-3" />
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={() => setShortcutsOpen(true)}
-              className="p-1.5 rounded border b-hairline bg-canvas hover-surface ink-2 hover:ink transition-colors"
+              className="p-1.5 rounded-lg border b-hairline bg-canvas hover-surface ink-2 hover:ink transition-colors"
               title={lang === "en" ? "Keyboard Shortcuts (?)" : "Pintasan Keyboard (?)"}
               aria-label="Keyboard shortcuts"
             >
               <Keyboard className="w-3.5 h-3.5" />
             </button>
 
-            <button
-              type="button"
-              onClick={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
-              className="p-1.5 rounded border b-hairline bg-canvas hover-surface ink-2 hover:ink transition-colors"
-              title={lang === "en" ? "Toggle Dark / Washi Theme (T)" : "Ganti Tema Gelap / Washi (T)"}
-              aria-label="Toggle color theme"
-            >
-              {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-            </button>
-
             <div
-              className="flex bg-canvas p-0.5 rounded border b-hairline"
+              className="flex bg-canvas p-0.5 rounded-xl border b-hairline"
               role="group"
               aria-label="Language switcher"
             >
@@ -1410,19 +1459,19 @@ export default function App() {
 
           <aside
             id="left-rail"
-            className={`fixed lg:static inset-y-0 left-0 z-40 w-[224px] shrink-0 bg-panel border-r b-hairline flex flex-col justify-between transition-transform duration-150 ${
+            className={`fixed lg:static inset-y-0 left-0 z-40 w-[228px] shrink-0 bg-panel border-r b-hairline flex flex-col justify-between transition-transform duration-200 ${
               railOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
             }`}
           >
-            <div className="p-2.5 space-y-4 overflow-y-auto">
+            <div className="p-3 space-y-4 overflow-y-auto">
               <div>
-                <div className="px-2 pb-1.5 font-mono text-[10px] uppercase tracking-wider ink-3">
+                <div className="px-2.5 pb-2 font-mono text-[10px] uppercase tracking-wider ink-3">
                   {lang === "en" ? "Workspace" : "Ruang Kerja"}
                 </div>
                 <nav
                   role="tablist"
                   aria-label="Primary navigation"
-                  className="space-y-0.5"
+                  className="space-y-1"
                 >
                   {TAB_ITEMS.map((tab, idx) => {
                     const Icon = tab.icon;
@@ -1455,23 +1504,31 @@ export default function App() {
                             setActiveTab(TAB_ITEMS[TAB_ITEMS.length - 1].id as TabType);
                           }
                         }}
-                        className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded text-[12.5px] font-medium transition-colors ${
+                        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-[12.5px] font-medium transition-all duration-150 ${
                           active
-                            ? "bg-surface ink border b-strong"
+                            ? theme === "doraemon"
+                              ? "bg-[#0093DD]/12 ink border border-[#0093DD]/35"
+                              : "bg-surface ink border b-strong"
                             : "border border-transparent ink-2 hover:ink hover-surface"
                         }`}
                       >
-                        <span className="flex items-center gap-2 min-w-0 truncate">
+                        <span className="flex items-center gap-2.5 min-w-0 truncate">
                           <Icon
-                            className={`w-3.5 h-3.5 shrink-0 ${
-                              active ? (program === "JLPT" ? "c-jp" : "c-zh") : ""
+                            className={`w-4 h-4 shrink-0 transition-transform ${
+                              active
+                                ? theme === "doraemon"
+                                  ? "text-[#0093DD]"
+                                  : program === "JLPT"
+                                  ? "c-jp"
+                                  : "c-zh"
+                                : ""
                             }`}
                           />
                           <span className="truncate">{tab.label}</span>
                         </span>
                         {tab.badge > 0 && (
                           <span
-                            className={`font-mono text-[10px] px-1.5 py-0.5 rounded tnum shrink-0 ${
+                            className={`font-mono text-[10px] px-1.5 py-0.5 rounded-full tnum shrink-0 ${
                               tab.id === "teacher"
                                 ? "bg-rose-500/20 text-rose-300"
                                 : "bg-canvas ink-2 border b-hairline"

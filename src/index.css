@@ -3,28 +3,30 @@
 @tailwind utilities;
 
 /* =====================================================================
-   SWISS-JAPANESE INDUSTRIAL & EDITORIAL DESIGN TOKENS
-   Light Washi Paper (:root) + Dark Obsidian (html.dark)
+   MULTI-THEME STUDIO DESIGN TOKENS
+   Light Washi Paper (:root) · Doraemon Mirai Sky (html.theme-doraemon) · Midnight Night (html.dark)
    ===================================================================== */
 :root {
-  --bg-canvas: #f6f5f0;
+  --bg-canvas: #f6f4ed;
   --bg-panel: #ffffff;
-  --bg-surface: #efede6;
-  --bg-hover: #e8e5dc;
-  --border: #dcd9ce;
-  --border-strong: #c5c1b4;
-  --ink: #141413;
-  --ink-2: #5a5852;
-  --ink-3: #8a877f;
+  --bg-surface: #efece3;
+  --bg-hover: #e6e2d6;
+  --border: #ddd9cd;
+  --border-strong: #c4bfaf;
+  --ink: #161513;
+  --ink-2: #58554d;
+  --ink-3: #858177;
   --jp: #d94126;
   --zh: #1f8a70;
   --again: #dc2626;
   --hard: #d97706;
   --good: #16a34a;
   --easy: #2563eb;
-  --btn-bg: #141413;
+  --btn-bg: #161513;
   --btn-ink: #f6f5f0;
-  --btn-hover: #2a2a27;
+  --btn-hover: #2d2c28;
+  --shadow-panel: 0 2px 14px -2px rgba(20, 20, 19, 0.05), 0 1px 3px rgba(20, 20, 19, 0.04);
+  --radius-panel: 12px;
   --hm-0: #eae7de;
   --hm-1: #d5d1c4;
   --hm-2: #a6a295;
@@ -39,44 +41,95 @@
   --canvas-ink: #141413;
 }
 
+html.theme-doraemon {
+  --bg-canvas: #eaf4fc;
+  --bg-panel: #ffffff;
+  --bg-surface: #f1f8fe;
+  --bg-hover: #dfeffc;
+  --border: #c3dff4;
+  --border-strong: #7dc0ee;
+  --ink: #0b243c;
+  --ink-2: #31597b;
+  --ink-3: #5f83a2;
+  --jp: #e60026;
+  --zh: #0093dd;
+  --again: #e60026;
+  --hard: #e09100;
+  --good: #0e9f8b;
+  --easy: #0093dd;
+  --btn-bg: #0093dd;
+  --btn-ink: #ffffff;
+  --btn-hover: #007ec0;
+  --shadow-panel: 0 6px 22px -6px rgba(0, 147, 221, 0.14), 0 2px 6px rgba(11, 36, 60, 0.04);
+  --radius-panel: 14px;
+  --hm-0: #e0effa;
+  --hm-1: #b5dcf7;
+  --hm-2: #6ebff3;
+  --hm-3: #1fa3e8;
+  --hm-4: #0077b8;
+  --tone-1: #d91e36;
+  --tone-2: #c97a00;
+  --tone-3: #0b8a6b;
+  --tone-4: #0077c8;
+  --tone-5: #6487a5;
+  --canvas-grid: #c3dff4;
+  --canvas-ink: #0b243c;
+}
+
 html.dark {
-  --bg-canvas: #09090b;
-  --bg-panel: #101012;
-  --bg-surface: #161619;
-  --bg-hover: #1d1d22;
-  --border: #242429;
-  --border-strong: #36363e;
-  --ink: #f4f4f5;
-  --ink-2: #a1a1aa;
-  --ink-3: #71717a;
-  --jp: #d94126;
-  --zh: #1f8a70;
-  --again: #dc2626;
-  --hard: #d97706;
-  --good: #16a34a;
-  --easy: #2563eb;
-  --btn-bg: #f4f4f5;
-  --btn-ink: #09090b;
-  --btn-hover: #e4e4e7;
-  --hm-0: #161619;
-  --hm-1: #25252b;
-  --hm-2: #3f3f48;
-  --hm-3: #787885;
-  --hm-4: #e4e4e7;
+  --bg-canvas: #0b1220;
+  --bg-panel: #111b2e;
+  --bg-surface: #16233b;
+  --bg-hover: #1d2d4a;
+  --border: #233352;
+  --border-strong: #354d78;
+  --ink: #f1f5f9;
+  --ink-2: #9db0cb;
+  --ink-3: #6c82a3;
+  --jp: #f43f5e;
+  --zh: #2dd4bf;
+  --again: #ef4444;
+  --hard: #f59e0b;
+  --good: #10b981;
+  --easy: #38bdf8;
+  --btn-bg: #0093dd;
+  --btn-ink: #ffffff;
+  --btn-hover: #1ba5ea;
+  --shadow-panel: 0 8px 26px -6px rgba(2, 6, 23, 0.55), 0 1px 4px rgba(0, 147, 221, 0.08);
+  --radius-panel: 12px;
+  --hm-0: #16233b;
+  --hm-1: #1f3458;
+  --hm-2: #284b82;
+  --hm-3: #2a78b8;
+  --hm-4: #38bdf8;
   --tone-1: #f87171;
   --tone-2: #fbbf24;
   --tone-3: #4ade80;
   --tone-4: #60a5fa;
-  --tone-5: #a1a1aa;
-  --canvas-grid: #292930;
-  --canvas-ink: #f4f4f5;
+  --tone-5: #94a3b8;
+  --canvas-grid: #27395b;
+  --canvas-ink: #f1f5f9;
 }
 
 @layer base {
   body {
     background-color: var(--bg-canvas);
     color: var(--ink);
-    @apply antialiased selection:bg-emerald-500/30;
+    @apply antialiased selection:bg-sky-500/30;
+  }
+
+  html.theme-doraemon body {
+    background-image:
+      radial-gradient(circle at 12% 10%, rgba(0, 147, 221, 0.09), transparent 36%),
+      radial-gradient(circle at 88% 85%, rgba(245, 184, 0, 0.08), transparent 34%),
+      radial-gradient(rgba(0, 147, 221, 0.07) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 24px 24px;
+  }
+
+  html.dark body {
+    background-image:
+      radial-gradient(circle at 16% 12%, rgba(0, 147, 221, 0.09), transparent 42%),
+      radial-gradient(circle at 85% 88%, rgba(45, 212, 191, 0.06), transparent 40%);
   }
 
   button:focus-visible,
@@ -84,12 +137,12 @@ html.dark {
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid var(--ink);
+    outline: 2px solid var(--btn-bg);
     outline-offset: 2px;
   }
 }
 
-/* Swiss-Japanese Editorial Token Utilities */
+/* Studio Surface Utilities */
 .tnum {
   font-variant-numeric: tabular-nums;
 }
@@ -98,6 +151,13 @@ html.dark {
 }
 .bg-panel {
   background-color: var(--bg-panel);
+  box-shadow: var(--shadow-panel);
+  border-radius: var(--radius-panel);
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+header.bg-panel,
+aside#left-rail.bg-panel {
+  border-radius: 0;
 }
 .bg-surface {
   background-color: var(--bg-surface);
@@ -135,9 +195,14 @@ html.dark {
 .btn-solid {
   background-color: var(--btn-bg);
   color: var(--btn-ink);
+  border-radius: 10px;
+  transition: background-color 0.18s ease, transform 0.15s ease;
 }
 .btn-solid:hover {
   background-color: var(--btn-hover);
+}
+html.theme-doraemon .doraemon-top-stripe {
+  background: linear-gradient(90deg, #0093dd 0%, #0093dd 72%, #e60026 72%, #e60026 88%, #f5b800 88%, #f5b800 100%);
 }
 
 .kbd {

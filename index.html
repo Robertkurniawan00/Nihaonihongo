@@ -20,6 +20,9 @@
           var p = JSON.parse(raw);
           if (p && p.theme === "light") {
             document.documentElement.classList.remove("dark");
+          } else if (p && p.theme === "doraemon") {
+            document.documentElement.classList.remove("dark");
+            document.documentElement.classList.add("theme-doraemon");
           }
         }
       } catch (e) {}

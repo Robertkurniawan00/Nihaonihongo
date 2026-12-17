@@ -87,14 +87,14 @@ export default function MascotBuddy({
       : "Siaga";
 
   return (
-    <div className="bg-panel border b-hairline rounded p-4 transition-colors">
+    <div className="bg-panel border b-hairline rounded-xl p-4 transition-all">
       <div className="flex items-start gap-3.5">
         {/* Cel-Shaded Anime Companion Portrait */}
         <button
           type="button"
           onClick={() => triggerReaction(true)}
           title={isEn ? "Cycle study proverb & speak" : "Ganti pepatah belajar & dengarkan"}
-          className={`relative shrink-0 w-24 h-24 rounded border b-strong bg-canvas flex items-center justify-center cursor-pointer hover:border-[var(--ink)] transition ${
+          className={`relative shrink-0 w-24 h-24 rounded-xl border b-strong bg-canvas flex items-center justify-center cursor-pointer hover:border-[var(--ink)] transition ${
             isReacting ? "animate-scalePop" : ""
           }`}
         >

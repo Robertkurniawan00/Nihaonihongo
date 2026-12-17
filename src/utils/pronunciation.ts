@@ -45,7 +45,7 @@ export function computeShadowingSimilarity(expected: string, actual: string): nu
   return Math.min(98, Math.max(15, Math.round((matches / Math.max(a.length, b.length)) * 100)));
 }
 
-export function normalizeReadingForDictation(raw: string): string {
+function normalizeReadingForDictation(raw: string): string {
   return raw
     .toLowerCase()
     .normalize("NFD")

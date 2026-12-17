@@ -54,7 +54,7 @@ const KEYS = {
 const DAY_NAMES_ID = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 const DAY_NAMES_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export type AppTheme = "dark" | "light";
+export type AppTheme = "doraemon" | "dark" | "light";
 
 export interface UserPreferences {
   program: ProgramType;
@@ -102,7 +102,12 @@ export function loadPreferences(): UserPreferences {
       const timerSoundEnabled =
         typeof parsed.timerSoundEnabled === "boolean" ? parsed.timerSoundEnabled : true;
       const lang: AppLang = parsed.lang === "en" ? "en" : "id";
-      const theme: AppTheme = parsed.theme === "light" ? "light" : "dark";
+      const theme: AppTheme =
+        parsed.theme === "light"
+          ? "light"
+          : parsed.theme === "doraemon"
+          ? "doraemon"
+          : "dark";
       const srsDueOnly = typeof parsed.srsDueOnly === "boolean" ? parsed.srsDueOnly : false;
       const srsNewCap =
         typeof parsed.srsNewCap === "number" && parsed.srsNewCap >= 0 ? Math.floor(parsed.srsNewCap) : 0;
