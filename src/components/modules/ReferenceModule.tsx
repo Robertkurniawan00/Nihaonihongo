@@ -22,7 +22,7 @@ export default function ReferenceModule({ program, accentText }: ReferenceModule
   return (
     <div className="space-y-6">
       {/* Official Benchmarks */}
-      <section className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4">
+      <section className="bg-panel border b-hairline rounded-md p-5 space-y-4">
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div>
             <h3 className="font-bold text-base flex items-center gap-2">
@@ -31,7 +31,7 @@ export default function ReferenceModule({ program, accentText }: ReferenceModule
                 ? `Official Standards & Benchmarks (${program})`
                 : `Standar & Benchmark Resmi (${program})`}
             </h3>
-            <p className="text-xs text-zinc-400 mt-1">
+            <p className="text-xs ink-2 mt-1">
               {program === "JLPT"
                 ? isEn
                   ? "Based on official jlpt.jp structure (180-point scale; must pass both total score AND sectional minimums)."
@@ -47,7 +47,7 @@ export default function ReferenceModule({ program, accentText }: ReferenceModule
           {program === "JLPT" ? (
             <table className="w-full text-left text-xs sm:text-sm border-collapse">
               <thead>
-                <tr className="border-b border-zinc-800 text-zinc-400 font-mono text-xs">
+                <tr className="border-b b-hairline ink-2 font-mono text-xs">
                   <th className="py-2.5 pr-4">{isEn ? "Level" : "Level"}</th>
                   <th className="py-2.5 pr-4">{isEn ? "Est. Kanji" : "Est. Kanji"}</th>
                   <th className="py-2.5 pr-4">{isEn ? "Est. Vocab" : "Est. Kosakata"}</th>
@@ -58,13 +58,13 @@ export default function ReferenceModule({ program, accentText }: ReferenceModule
               </thead>
               <tbody className="divide-y divide-zinc-800/70">
                 {JLPT_BENCHMARKS.map((row) => (
-                  <tr key={row.level} className="hover:bg-zinc-950/60">
+                  <tr key={row.level} className="hover:bg-canvas">
                     <td className="py-2.5 pr-4 font-mono font-bold text-emerald-400">{row.level}</td>
                     <td className="py-2.5 pr-4 font-mono">{row.kanji}</td>
                     <td className="py-2.5 pr-4 font-mono">{row.vocab}</td>
                     <td className="py-2.5 pr-4 font-mono">{row.grammar}</td>
                     <td className="py-2.5 pr-4 font-mono text-amber-400">{row.passScore}</td>
-                    <td className="py-2.5 text-zinc-300">{row.focus}</td>
+                    <td className="py-2.5 ink-2">{row.focus}</td>
                   </tr>
                 ))}
               </tbody>
@@ -72,7 +72,7 @@ export default function ReferenceModule({ program, accentText }: ReferenceModule
           ) : (
             <table className="w-full text-left text-xs sm:text-sm border-collapse">
               <thead>
-                <tr className="border-b border-zinc-800 text-zinc-400 font-mono text-xs">
+                <tr className="border-b b-hairline ink-2 font-mono text-xs">
                   <th className="py-2.5 pr-4">Level</th>
                   <th className="py-2.5 pr-4">{isEn ? "HSK 2.0 (Words)" : "HSK 2.0 (Kata)"}</th>
                   <th className="py-2.5 pr-4">{isEn ? "HSK 3.0 (Words)" : "HSK 3.0 (Kata)"}</th>
@@ -82,12 +82,12 @@ export default function ReferenceModule({ program, accentText }: ReferenceModule
               </thead>
               <tbody className="divide-y divide-zinc-800/70">
                 {HSK_BENCHMARKS.map((row) => (
-                  <tr key={row.level} className="hover:bg-zinc-950/60">
+                  <tr key={row.level} className="hover:bg-canvas">
                     <td className="py-2.5 pr-4 font-mono font-bold text-amber-400">{row.level}</td>
                     <td className="py-2.5 pr-4 font-mono">{row.hsk20}</td>
                     <td className="py-2.5 pr-4 font-mono text-emerald-400">{row.hsk30}</td>
                     <td className="py-2.5 pr-4 font-mono">{row.cefr}</td>
-                    <td className="py-2.5 text-zinc-300">{row.focus}</td>
+                    <td className="py-2.5 ink-2">{row.focus}</td>
                   </tr>
                 ))}
               </tbody>
@@ -95,8 +95,8 @@ export default function ReferenceModule({ program, accentText }: ReferenceModule
           )}
         </div>
 
-        <div className="flex items-start gap-2 bg-zinc-950 border border-zinc-800 rounded-xl p-3 text-xs text-zinc-400">
-          <Info className="w-4 h-4 shrink-0 text-zinc-400 mt-0.5" />
+        <div className="flex items-start gap-2 bg-canvas border b-hairline rounded-xl p-3 text-xs ink-2">
+          <Info className="w-4 h-4 shrink-0 ink-2 mt-0.5" />
           <p>
             {program === "JLPT"
               ? isEn
@@ -121,19 +121,19 @@ export default function ReferenceModule({ program, accentText }: ReferenceModule
               href={res.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="bg-zinc-900 border border-zinc-800 hover:border-zinc-500 rounded-2xl p-5 flex flex-col justify-between gap-3 transition group"
+              className="bg-panel border b-hairline hover:b-strong rounded-md p-5 flex flex-col justify-between gap-3 transition group"
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-300">
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-surface ink-2">
                     {res.category}
                   </span>
-                  <ExternalLink className="w-4 h-4 text-zinc-500 group-hover:text-zinc-200 transition" />
+                  <ExternalLink className="w-4 h-4 ink-3 group-hover:ink transition" />
                 </div>
                 <h4 className={`font-bold text-base mt-2 ${accentText}`}>{res.name}</h4>
-                <p className="text-xs text-zinc-300 mt-1.5 leading-relaxed">{res.description}</p>
+                <p className="text-xs ink-2 mt-1.5 leading-relaxed">{res.description}</p>
               </div>
-              <span className="text-[11px] font-mono text-zinc-500 truncate">{res.url}</span>
+              <span className="text-[11px] font-mono ink-3 truncate">{res.url}</span>
             </a>
           ))}
         </div>

@@ -180,27 +180,27 @@ export default function PracticeModulesTab({
   return (
     <div className="space-y-6 animate-fadeIn">
       {/* Header & Sub-Module Navigation */}
-      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-panel border b-hairline rounded-md p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold flex items-center gap-2">
             <GraduationCap className={`w-6 h-6 ${accentText}`} />
             {t("modulesTitle")} ({program})
           </h2>
-          <p className="text-xs text-zinc-400 mt-0.5">{t("modulesSubtitle")}</p>
+          <p className="text-xs ink-2 mt-0.5">{t("modulesSubtitle")}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {program === "JLPT" && !n5Graduated && (
-            <span className="text-xs font-mono px-3 py-1.5 rounded-xl bg-amber-950/40 border border-amber-500/40 text-amber-300">
-              🔒 {lang === "en" ? "N4+ locked until N5 passed" : "N4+ terkunci sampai lulus N5"}
+            <span className="text-xs font-mono px-3 py-1.5 rounded bg-amber-950/40 border border-amber-500/40 text-amber-300">
+              {lang === "en" ? "N4+ locked until N5 passed" : "N4+ terkunci sampai lulus N5"}
             </span>
           )}
           {recommendedLevel && (
-            <span className="text-xs font-mono px-3 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-300">
+            <span className="text-xs font-mono px-3 py-1.5 rounded-xl bg-canvas border b-hairline ink-2">
               {t("modulesActiveTarget")}: <strong className={accentText}>{recommendedLevel}</strong>
             </span>
           )}
-          <span className="text-xs font-mono px-3 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-300">
+          <span className="text-xs font-mono px-3 py-1.5 rounded-xl bg-canvas border b-hairline ink-2">
             {t("modulesCompleted")}: <strong className={accentText}>{completedProgramCount}</strong> / {totalTrackable}
           </span>
         </div>
@@ -232,8 +232,8 @@ export default function PracticeModulesTab({
               onClick={() => setSubTab(item.id as SubModuleType)}
               className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all duration-200 ${
                 active
-                  ? `${accentBg} text-zinc-950 border-transparent shadow scale-[1.02]`
-                  : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
+                  ? `${accentBg} text-[#0C0D10] border-transparent shadow scale-[1.02]`
+                  : "bg-panel b-hairline ink-2 hover:b-strong"
               }`}
             >
               <Icon className="w-4 h-4" />

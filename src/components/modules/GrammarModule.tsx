@@ -102,14 +102,14 @@ export default function GrammarModule({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-zinc-900/70 border border-zinc-800 rounded-2xl px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-panel border b-hairline rounded-md px-4 py-3">
         <div>
           <h3 className="font-bold text-base">
             {isEn
               ? `Grammar Patterns (${program === "JLPT" ? "N5–N1" : "HSK 1–6"})`
               : `Pola Tata Bahasa (${program === "JLPT" ? "N5–N1" : "HSK 1–6"})`}
           </h3>
-          <p className="text-xs text-zinc-400">
+          <p className="text-xs ink-2">
             {isEn
               ? "Study official patterns + complete quick drills (+20 XP per module)"
               : "Pelajari pola resmi + jawab latihan kilat (+20 XP per modul selesai)"}
@@ -121,7 +121,7 @@ export default function GrammarModule({
             type="button"
             onClick={() => setLevelFilter("ALL")}
             className={`px-2.5 py-1 rounded-lg text-xs font-mono ${
-              levelFilter === "ALL" ? `${accentBg} text-zinc-950 font-bold` : "text-zinc-400 hover:text-zinc-200"
+              levelFilter === "ALL" ? `${accentBg} text-[#0C0D10] font-bold` : "ink-2 hover:ink"
             }`}
           >
             {isEn ? "All" : "Semua"}
@@ -136,10 +136,10 @@ export default function GrammarModule({
                 onClick={() => setLevelFilter(lvl)}
                 className={`px-2.5 py-1 rounded-lg text-xs font-mono flex items-center gap-1 ${
                   lvlLocked
-                    ? "text-zinc-600 cursor-not-allowed"
+                    ? "ink-3 cursor-not-allowed"
                     : levelFilter === lvl
-                    ? `${accentBg} text-zinc-950 font-bold`
-                    : "text-zinc-400 hover:text-zinc-200"
+                    ? `${accentBg} text-[#0C0D10] font-bold`
+                    : "ink-2 hover:ink"
                 }`}
               >
                 {lvlLocked && <Lock className="w-3 h-3" />}
@@ -165,13 +165,13 @@ export default function GrammarModule({
           return (
             <div
               key={item.id}
-              className={`bg-zinc-900 border border-zinc-800 rounded-2xl p-5 flex flex-col justify-between gap-4 ${
+              className={`bg-panel border b-hairline rounded-md p-5 flex flex-col justify-between gap-4 ${
                 itemLocked ? "opacity-65" : ""
               }`}
             >
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-mono px-2.5 py-0.5 rounded-full bg-zinc-800 text-zinc-200">
+                  <span className="text-xs font-mono px-2.5 py-0.5 rounded-full bg-surface ink">
                     {item.level}
                   </span>
                   {itemLocked ? (
@@ -189,34 +189,34 @@ export default function GrammarModule({
 
                 <div>
                   <h4 className={`text-lg font-bold ${accentText}`}>{item.pattern}</h4>
-                  <p className="text-xs font-mono text-zinc-400 mt-0.5">{item.structure}</p>
-                  <p className="text-sm text-zinc-200 mt-1.5">{displayMeaning}</p>
+                  <p className="text-xs font-mono ink-2 mt-0.5">{item.structure}</p>
+                  <p className="text-sm ink mt-1.5">{displayMeaning}</p>
                 </div>
 
-                <div className="bg-zinc-950 border border-zinc-800/80 rounded-xl p-3.5 space-y-1">
+                <div className="bg-canvas border b-hairline rounded-xl p-3.5 space-y-1">
                   <div className="flex items-start justify-between gap-2">
-                    <p className="text-sm font-medium text-zinc-100">{item.example}</p>
+                    <p className="text-sm font-medium ink">{item.example}</p>
                     <button
                       type="button"
                       onClick={() => onSpeak(item.example, program)}
-                      className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300 shrink-0"
+                      className="p-1.5 rounded-lg bg-panel hover-surface ink-2 shrink-0"
                       title={isEn ? "Play example sentence" : "Putar contoh kalimat"}
                     >
                       <Volume2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                   <p className="text-xs font-mono text-amber-400">{item.reading}</p>
-                  <p className="text-xs text-zinc-400">{item.translation}</p>
+                  <p className="text-xs ink-2">{item.translation}</p>
                 </div>
               </div>
 
               {/* Mini Drill */}
-              <div className="border-t border-zinc-800 pt-3 space-y-2.5">
-                <p className="text-xs font-semibold text-zinc-300">{displayDrillQuestion}</p>
+              <div className="border-t b-hairline pt-3 space-y-2.5">
+                <p className="text-xs font-semibold ink-2">{displayDrillQuestion}</p>
                 <div className="grid grid-cols-2 gap-2">
                   {displayDrillOptions.map((opt, idx) => {
                     const selected = chosen === idx;
-                    let cls = "bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-zinc-600";
+                    let cls = "bg-canvas b-hairline ink-2 hover:b-strong";
                     if (selected) {
                       cls = isCorrect
                         ? "bg-emerald-950/50 border-emerald-500/70 text-emerald-200"
@@ -229,7 +229,7 @@ export default function GrammarModule({
                         disabled={itemLocked}
                         onClick={() => handleSelectOption(item.id, idx, item.drillAnswer)}
                         className={`px-3 py-2 rounded-xl border text-xs font-medium text-left flex items-center justify-between transition ${
-                          itemLocked ? "bg-zinc-950/40 border-zinc-800/50 text-zinc-500 cursor-not-allowed" : cls
+                          itemLocked ? "bg-canvas b-hairline ink-3 cursor-not-allowed" : cls
                         }`}
                       >
                         <span>{opt}</span>

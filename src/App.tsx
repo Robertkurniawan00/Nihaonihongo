@@ -2,17 +2,14 @@ import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } fro
 import { invoke } from "@tauri-apps/api/core";
 import {
   Flame,
-  Trophy,
   Clock,
   BookOpen,
   Layers,
   BarChart3,
   Radio,
   FileText,
-  Swords,
+  Zap,
   GraduationCap,
-  Sparkles,
-  Coins,
   UserCheck,
   Search,
   Sun,
@@ -32,26 +29,29 @@ import {
   createInitialFlashcards,
 } from "./data/curriculumData";
 import { VocabularyItem } from "./data/listeningData";
-import { FORTUNE_GACHA_POOL, FortuneQuote, MASCOT_SHOP_ITEMS } from "./data/rewardsData";
 import { calculateSm2, getLocalDateISO, ReviewQuality } from "./utils/sm2";
+import { calculateFsrs } from "./utils/fsrs";
 import {
-  speakWithFallback,
-  stopAllSpeech,
-  revokeAllSpeechCache,
-  setPreferredVoiceURI,
-} from "./utils/pronunciation";
+  clearReviewLog,
+  computeTrueRetention,
+  detectLeechKeys,
+  loadReviewLog,
+  saveReviewLog,
+  type ReviewLogEntry,
+} from "./utils/reviewLog";
+import { revokeAllSpeechCache } from "./utils/pronunciation";
 import { playCompletionChime } from "./utils/sound";
+import { useFocusTimer } from "./hooks/useFocusTimer";
+import { useAudioEngine } from "./hooks/useAudioEngine";
 import {
   buildLast7DaysChart,
   buildLast14DaysHeatmap,
   computeStreak,
-  createDefaultPointsState,
   getRecommendedLevelForMonth,
   getXpRankProgress,
   loadDailyState,
   loadFlashcards,
   loadHistory,
-  loadPointsState,
   loadXp,
   loadCompletedModules,
   loadPreferences,
@@ -72,7 +72,6 @@ import {
   saveHistory,
   saveMistakes,
   savePassedExams,
-  savePointsState,
   savePreferences,
   saveStudyNotes,
   saveXp,
@@ -80,7 +79,6 @@ import {
   type DailyHistoryEntry,
   type MistakeEntry,
   type MockAttemptEntry,
-  type PointsState,
 } from "./utils/storage";
 import {
   evaluateHsk1GraduationStatus,
@@ -94,8 +92,6 @@ import { I18nProvider } from "./i18n/I18nContext";
 import { TRANSLATIONS, type AppLang, type TranslationKey } from "./i18n/translations";
 import AppIcon from "./components/AppIcon";
 import DashboardTab from "./components/DashboardTab";
-import type { MascotMood } from "./components/MascotBuddy";
-import SparkleBurst from "./components/SparkleBurst";
 import CommandPaletteModal from "./components/CommandPaletteModal";
 import ShortcutsModal from "./components/ShortcutsModal";
 
@@ -104,8 +100,7 @@ const PracticeModulesTab = lazy(() => import("./components/PracticeModulesTab"))
 const SrsFlashcardTab = lazy(() => import("./components/SrsFlashcardTab"));
 const ListeningTab = lazy(() => import("./components/ListeningTab"));
 const MockTestTab = lazy(() => import("./components/MockTestTab"));
-const BattleDrillRPG = lazy(() => import("./components/BattleDrillRPG"));
-const PointsQuestsShopTab = lazy(() => import("./components/PointsQuestsShopTab"));
+const SpeedRecallDrill = lazy(() => import("./components/SpeedRecallDrill"));
 const FocusTimerTab = lazy(() => import("./components/FocusTimerTab"));
 const AnalyticsTab = lazy(() => import("./components/AnalyticsTab"));
 
@@ -117,7 +112,6 @@ type TabType =
   | "listening"
   | "mocktest"
   | "battle"
-  | "rewards"
   | "timer"
   | "analytics";
 
@@ -132,16 +126,18 @@ export default function App() {
   const [dailyIntensityHours, setDailyIntensityHours] = useState<2 | 5 | 10>(
     initialPrefs.dailyIntensityHours ?? 10
   );
-  const [preferredVoiceJa, setPreferredVoiceJa] = useState<string>(initialPrefs.preferredVoiceJa ?? "");
-  const [preferredVoiceZh, setPreferredVoiceZh] = useState<string>(initialPrefs.preferredVoiceZh ?? "");
   const [srsDueOnlyPref, setSrsDueOnlyPref] = useState<boolean>(initialPrefs.srsDueOnly ?? false);
   const [srsNewCapPref, setSrsNewCapPref] = useState<number>(initialPrefs.srsNewCap ?? 0);
+  const [scheduler, setScheduler] = useState<"fsrs" | "sm2">(initialPrefs.scheduler ?? "fsrs");
+  const [reviewLog, setReviewLog] = useState<ReviewLogEntry[]>(() => loadReviewLog());
   const [cmdOpen, setCmdOpen] = useState<boolean>(false);
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
   const [railOpen, setRailOpen] = useState<boolean>(false);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const [srsInitialLevel, setSrsInitialLevel] = useState<string>("ALL");
-  const [srsUndoStack, setSrsUndoStack] = useState<Array<{ card: Flashcard; xpDelta: number }>>([]);
+  const [srsUndoStack, setSrsUndoStack] = useState<
+    Array<{ card: Flashcard; xpDelta: number; logEntryId?: string }>
+  >([]);
   const [isOffline, setIsOffline] = useState<boolean>(() =>
     typeof navigator !== "undefined" ? !navigator.onLine : false
   );
@@ -160,9 +156,8 @@ export default function App() {
   const [sessionsDone, setSessionsDone] = useState<number>(initialDaily.sessionsDone);
   const [history, setHistory] = useState<Record<string, DailyHistoryEntry>>(() => loadHistory());
 
-  // Persisted XP, Points, Flashcards, Notes & Completed Modules
+  // Persisted XP, Flashcards, Notes & Completed Modules
   const [xp, setXp] = useState<number>(() => loadXp());
-  const [pointsState, setPointsState] = useState<PointsState>(() => loadPointsState(todayStr));
   const [cards, setCards] = useState<Flashcard[]>(() => loadFlashcards(todayStr));
   const [completedModuleIds, setCompletedModuleIds] = useState<string[]>(() =>
     loadCompletedModules()
@@ -172,16 +167,84 @@ export default function App() {
   const [mistakes, setMistakes] = useState<MistakeEntry[]>(() => loadMistakes());
   const [passedExams, setPassedExams] = useState<Record<string, number>>(() => loadPassedExams());
   const [mockHistory, setMockHistory] = useState<MockAttemptEntry[]>(() => loadMockHistory());
-  const timerEndAtRef = useRef<number | null>(null);
   const [n5BannerVisible, setN5BannerVisible] = useState<boolean>(false);
-  const [xpToast, setXpToast] = useState<{ id: number; amount: number } | null>(null);
-  const [burstKey, setBurstKey] = useState<number>(0);
-  const [mascotCelebrate, setMascotCelebrate] = useState<boolean>(false);
-  const toastSeqRef = useRef<number>(0);
-  const toastTimerRef = useRef<number | null>(null);
-  const celebrateTimerRef = useRef<number | null>(null);
+  const checkedRef = useRef(checked);
+  checkedRef.current = checked;
+  const programRef = useRef(program);
+  programRef.current = program;
+  const todayRef = useRef(todayStr);
+  todayRef.current = todayStr;
+  const timerPresetRef = useRef(25 * 60);
 
-  // Midnight day-rollover guard so open sessions reset daily checklist & quests cleanly
+  const awardXp = useCallback((amount: number) => {
+    setXp((x) => Math.max(0, x + amount));
+  }, []);
+
+  const handleCompleteFocusSession = useCallback(() => {
+    setSessionsDone((s) => s + 1);
+    awardXp(100);
+    const focusHours = timerPresetRef.current / 3600;
+    const activeChecked = checkedRef.current;
+    const activeDate = todayRef.current;
+    const activeProgram = programRef.current;
+    const checkedHoursNow = activeChecked.reduce(
+      (acc, val, i) => (val ? acc + DAILY_BLOCKS[i].durationHours : acc),
+      0
+    );
+    setHistory((prev) => {
+      const currentHours = Math.max(checkedHoursNow, prev[activeDate]?.hours ?? 0);
+      const updatedHours = Math.min(14, Number((currentHours + focusHours).toFixed(1)));
+      const next = {
+        ...prev,
+        [activeDate]: {
+          hours: updatedHours,
+          program: activeProgram,
+          blocksDone: activeChecked.filter(Boolean).length,
+        },
+      };
+      saveHistory(next);
+      invoke("save_daily_progress", {
+        date: activeDate,
+        program: activeProgram,
+        minutes: Math.round(updatedHours * 60),
+      }).catch(() => {});
+      return next;
+    });
+  }, [awardXp]);
+
+  const {
+    timerPreset,
+    timerRunning,
+    timerSoundEnabled,
+    setTimerSoundEnabled,
+    mins,
+    secs,
+    handleToggleTimer,
+    handleResetTimer,
+  } = useFocusTimer({
+    initialSoundEnabled: initialPrefs.timerSoundEnabled,
+    onCompleteSession: handleCompleteFocusSession,
+  });
+  timerPresetRef.current = timerPreset;
+
+  const {
+    playingAudioId,
+    speechRate,
+    setSpeechRate,
+    preferredVoiceJa,
+    setPreferredVoiceJa,
+    preferredVoiceZh,
+    setPreferredVoiceZh,
+    goServiceStatus,
+    handleCheckGoService,
+    speakText,
+  } = useAudioEngine({
+    initialSpeechRate: initialPrefs.speechRate,
+    initialVoiceJa: initialPrefs.preferredVoiceJa ?? "",
+    initialVoiceZh: initialPrefs.preferredVoiceZh ?? "",
+  });
+
+  // Midnight day-rollover guard so open sessions reset daily checklist cleanly
   useEffect(() => {
     const syncDateRollover = () => {
       const current = getLocalDateISO();
@@ -189,11 +252,6 @@ export default function App() {
         if (prev === current) return prev;
         setChecked(Array(DAILY_BLOCKS.length).fill(false));
         setSessionsDone(0);
-        setPointsState((ps) =>
-          ps.claimedQuestsDate === current
-            ? ps
-            : { ...ps, claimedQuestsDate: current, claimedQuests: [] }
-        );
         return current;
       });
     };
@@ -205,25 +263,6 @@ export default function App() {
     };
   }, []);
 
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
-      if (celebrateTimerRef.current !== null) window.clearTimeout(celebrateTimerRef.current);
-    };
-  }, []);
-
-  // Focus Timer state
-  const [timerPreset, setTimerPreset] = useState<number>(25 * 60);
-  const [secondsLeft, setSecondsLeft] = useState<number>(25 * 60);
-  const [timerRunning, setTimerRunning] = useState<boolean>(false);
-  const [timerSoundEnabled, setTimerSoundEnabled] = useState<boolean>(
-    initialPrefs.timerSoundEnabled
-  );
-
-  // Audio Shadowing state
-  const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
-  const [speechRate, setSpeechRate] = useState<number>(initialPrefs.speechRate);
-  const [goServiceStatus, setGoServiceStatus] = useState<"unknown" | "online" | "offline">("unknown");
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(() => loadLastBackupAt());
 
@@ -234,13 +273,9 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
-    document.documentElement.classList.toggle("theme-doraemon", theme === "doraemon");
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute(
-        "content",
-        theme === "dark" ? "#0B1220" : theme === "doraemon" ? "#EAF4FC" : "#F6F4ED"
-      );
+      metaTheme.setAttribute("content", theme === "dark" ? "#0C0D10" : "#F6F5F1");
     }
   }, [theme]);
 
@@ -291,25 +326,25 @@ export default function App() {
         setShortcutsOpen((prev) => !prev);
       } else if (ev.key.toLowerCase() === "t" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
         ev.preventDefault();
-        setTheme((prev) =>
-          prev === "dark" ? "doraemon" : prev === "doraemon" ? "light" : "dark"
-        );
+        setTheme((prev) => (prev === "dark" ? "light" : "dark"));
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  // Sync preferred Web Speech voice URIs
-  useEffect(() => {
-    setPreferredVoiceURI("JLPT", preferredVoiceJa);
-    setPreferredVoiceURI("HSK", preferredVoiceZh);
-  }, [preferredVoiceJa, preferredVoiceZh]);
-
-  // Persist XP, daily state, and flashcards
+  // Persist XP, daily state, review log, and flashcards
   useEffect(() => {
     saveXp(xp);
   }, [xp]);
+
+  useEffect(() => {
+    saveReviewLog(reviewLog);
+    invoke("save_kv_state", {
+      key: "review_log",
+      value: JSON.stringify(reviewLog),
+    }).catch(() => {});
+  }, [reviewLog]);
 
   useEffect(() => {
     saveDailyState({ date: todayStr, checked, sessionsDone });
@@ -340,10 +375,6 @@ export default function App() {
   }, [mockHistory]);
 
   useEffect(() => {
-    savePointsState(pointsState);
-  }, [pointsState]);
-
-  useEffect(() => {
     saveMistakes(mistakes);
   }, [mistakes]);
 
@@ -357,6 +388,7 @@ export default function App() {
       theme,
       srsDueOnly: srsDueOnlyPref,
       srsNewCap: srsNewCapPref,
+      scheduler,
       dailyIntensityHours,
       preferredVoiceJa,
       preferredVoiceZh,
@@ -370,6 +402,7 @@ export default function App() {
     theme,
     srsDueOnlyPref,
     srsNewCapPref,
+    scheduler,
     dailyIntensityHours,
     preferredVoiceJa,
     preferredVoiceZh,
@@ -453,6 +486,27 @@ export default function App() {
         // Web preview fallback
       });
 
+    invoke<string | null>("load_kv_state", { key: "review_log" })
+      .then((raw) => {
+        if (!active || !raw) return;
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed) || parsed.length === 0) return;
+        setReviewLog((prev) => {
+          const seen = new Set(prev.map((e) => e.id));
+          const merged = [...prev];
+          parsed.forEach((row) => {
+            if (row && typeof row.id === "string" && !seen.has(row.id)) {
+              seen.add(row.id);
+              merged.push(row as ReviewLogEntry);
+            }
+          });
+          return merged.slice(-2000);
+        });
+      })
+      .catch(() => {
+        // Web preview fallback
+      });
+
     return () => {
       active = false;
     };
@@ -478,135 +532,17 @@ export default function App() {
       });
   }, [program, month]);
 
-  // Wall-clock timestamp Focus Timer so background tab throttling never skews duration
-  useEffect(() => {
-    if (!timerRunning) {
-      timerEndAtRef.current = null;
-      return;
-    }
-    if (!timerEndAtRef.current) {
-      timerEndAtRef.current = Date.now() + secondsLeft * 1000;
-    }
-    const id = window.setInterval(() => {
-      if (!timerEndAtRef.current) return;
-      const remaining = Math.max(0, Math.ceil((timerEndAtRef.current - Date.now()) / 1000));
-      setSecondsLeft(remaining);
-    }, 500);
-    return () => window.clearInterval(id);
-  }, [timerRunning]);
-
-  const triggerCelebrate = useCallback(() => {
-    setBurstKey((k) => k + 1);
-    setMascotCelebrate(true);
-    if (celebrateTimerRef.current !== null) {
-      window.clearTimeout(celebrateTimerRef.current);
-    }
-    celebrateTimerRef.current = window.setTimeout(() => {
-      setMascotCelebrate(false);
-      celebrateTimerRef.current = null;
-    }, 1200);
-  }, []);
-
-  const awardXp = useCallback((amount: number) => {
-    setXp((x) => Math.max(0, x + amount));
-    if (amount > 0) {
-      toastSeqRef.current += 1;
-      const toastId = toastSeqRef.current;
-      setPointsState((prev) => ({
-        ...prev,
-        points: prev.points + amount,
-        pointLog:
-          amount >= 15
-            ? [
-                {
-                  id: `${Date.now()}-${toastId}`,
-                  label: lang === "en" ? "Study & Practice Activity" : "Aktivitas Belajar & Latihan",
-                  delta: amount,
-                  timestamp: todayStr,
-                },
-                ...prev.pointLog,
-              ].slice(0, 30)
-            : prev.pointLog,
-      }));
-      setXpToast({ id: toastId, amount });
-      if (amount >= 20) {
-        triggerCelebrate();
-      }
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
-      }
-      toastTimerRef.current = window.setTimeout(() => {
-        setXpToast((curr) => (curr?.id === toastId ? null : curr));
-        toastTimerRef.current = null;
-      }, 2200);
-    }
-  }, [todayStr, triggerCelebrate, lang]);
-
-  useEffect(() => {
-    if (timerRunning && secondsLeft === 0) {
-      timerEndAtRef.current = null;
-      setTimerRunning(false);
-      setSessionsDone((s) => s + 1);
-      awardXp(100);
-      if (timerSoundEnabled) {
-        playCompletionChime();
-      }
-      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        try {
-          new Notification("NihaoNihongo Focus Complete", {
-            body: lang === "en" ? "+100 XP awarded for completing your focus session." : "+100 XP untuk sesi fokus selesai.",
-          });
-        } catch {
-          // ignore desktop notification restrictions
-        }
-      }
-      const focusHours = timerPreset / 3600;
-      const checkedHours = checked.reduce(
-        (acc, val, i) => (val ? acc + DAILY_BLOCKS[i].durationHours : acc),
-        0
-      );
-      setHistory((prev) => {
-        const currentHours = Math.max(checkedHours, prev[todayStr]?.hours ?? 0);
-        const updatedHours = Math.min(14, Number((currentHours + focusHours).toFixed(1)));
-        const next = {
-          ...prev,
-          [todayStr]: {
-            hours: updatedHours,
-            program,
-            blocksDone: checked.filter(Boolean).length,
-          },
-        };
-        saveHistory(next);
-        invoke("save_daily_progress", {
-          date: todayStr,
-          program,
-          minutes: Math.round(updatedHours * 60),
-        }).catch(() => {});
-        return next;
-      });
-    }
-  }, [timerRunning, secondsLeft, timerSoundEnabled, awardXp, timerPreset, checked, todayStr, program]);
-
   // Live countdown in window/tab title while Deep Work timer is running
   useEffect(() => {
     if (timerRunning) {
-      const m = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
-      const s = String(secondsLeft % 60).padStart(2, "0");
-      document.title = `[${m}:${s}] NihaoNihongo`;
+      document.title = `[${mins}:${secs}] NihaoNihongo`;
     } else {
       document.title = "NihaoNihongo - JLPT & HSK";
     }
     return () => {
       document.title = "NihaoNihongo - JLPT & HSK";
     };
-  }, [timerRunning, secondsLeft]);
-
-  // Cancel speech playback cleanly on unmount
-  useEffect(() => {
-    return () => {
-      stopAllSpeech();
-    };
-  }, []);
+  }, [timerRunning, mins, secs]);
 
   const completedHours = checked.reduce(
     (acc, val, i) => (val ? acc + DAILY_BLOCKS[i].durationHours : acc),
@@ -726,38 +662,58 @@ export default function App() {
     });
   };
 
-  const handleToggleTimer = () => {
-    if (timerRunning) {
-      setTimerRunning(false);
-    } else {
-      if (secondsLeft <= 0) {
-        setSecondsLeft(timerPreset);
-      }
-      setTimerRunning(true);
-    }
-  };
-
-  const handleResetTimer = (presetSec: number = timerPreset) => {
-    setTimerRunning(false);
-    setTimerPreset(presetSec);
-    setSecondsLeft(presetSec);
-  };
-
-  const handleRateCard = (cardId: number, quality: ReviewQuality) => {
+  const handleRateCard = (cardId: number, quality: ReviewQuality, elapsedMs = 0) => {
     const targetCard = cards.find((c) => c.id === cardId);
     if (!targetCard) return;
     const xpDelta = quality === "again" ? 5 : 25;
-    setSrsUndoStack((prev) => [...prev.slice(-24), { card: { ...targetCard }, xpDelta }]);
-    const result = calculateSm2(quality, targetCard, todayStr);
+    const logEntryId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const logEntry: ReviewLogEntry = {
+      id: logEntryId,
+      cardKey: `${targetCard.program}:${targetCard.character}`,
+      program: targetCard.program,
+      level: targetCard.level,
+      quality,
+      elapsedMs: Math.max(0, Math.round(elapsedMs)),
+      date: todayStr,
+    };
+    setSrsUndoStack((prev) => [
+      ...prev.slice(-24),
+      { card: { ...targetCard }, xpDelta, logEntryId },
+    ]);
+    setReviewLog((prev) => [...prev.slice(-1999), logEntry]);
+    let easeFactor: number;
+    let intervalDays: number;
+    let repetitions: number;
+    let nextReview: string;
+    let fsrsUpdate: Partial<Pick<Flashcard, "stability" | "difficulty" | "lapses">> = {};
+    if (scheduler === "fsrs") {
+      const fsrsRes = calculateFsrs(quality, targetCard, todayStr);
+      easeFactor = fsrsRes.easeFactor;
+      intervalDays = fsrsRes.intervalDays;
+      repetitions = fsrsRes.repetitions;
+      nextReview = fsrsRes.nextReview;
+      fsrsUpdate = {
+        stability: fsrsRes.stability,
+        difficulty: fsrsRes.difficulty,
+        lapses: fsrsRes.lapses,
+      };
+    } else {
+      const sm2Res = calculateSm2(quality, targetCard, todayStr);
+      easeFactor = sm2Res.easeFactor;
+      intervalDays = sm2Res.intervalDays;
+      repetitions = sm2Res.repetitions;
+      nextReview = sm2Res.nextReview;
+    }
     setCards((prev) =>
       prev.map((c) =>
         c.id === cardId
           ? {
               ...c,
-              easeFactor: result.easeFactor,
-              intervalDays: result.intervalDays,
-              repetitions: result.repetitions,
-              nextReview: result.nextReview,
+              easeFactor,
+              intervalDays,
+              repetitions,
+              nextReview,
+              ...fsrsUpdate,
             }
           : c
       )
@@ -765,10 +721,10 @@ export default function App() {
     invoke("update_flashcard_sm2", {
       program: targetCard.program,
       character: targetCard.character,
-      easeFactor: result.easeFactor,
-      intervalDays: result.intervalDays,
-      repetitions: result.repetitions,
-      nextReview: result.nextReview,
+      easeFactor,
+      intervalDays,
+      repetitions,
+      nextReview,
     }).catch(() => {});
     awardXp(xpDelta);
   };
@@ -777,6 +733,9 @@ export default function App() {
     const lastEntry = srsUndoStack[srsUndoStack.length - 1];
     if (!lastEntry) return;
     setSrsUndoStack((prev) => prev.slice(0, -1));
+    if (lastEntry.logEntryId) {
+      setReviewLog((prev) => prev.filter((e) => e.id !== lastEntry.logEntryId));
+    }
     setCards((prev) =>
       prev.map((c) => (c.id === lastEntry.card.id ? { ...lastEntry.card } : c))
     );
@@ -862,56 +821,20 @@ export default function App() {
     setCards(createInitialFlashcards(todayStr));
   };
 
-  const speakText = useCallback(
-    (text: string, prog: ProgramType, trackId?: string, rateOverride?: number) => {
-      if (trackId && playingAudioId === trackId) {
-        stopAllSpeech();
-        setPlayingAudioId(null);
-        return;
-      }
-      void speakWithFallback({
-        text,
-        program: prog,
-        rate: rateOverride ?? speechRate,
-        goServiceOnline: goServiceStatus === "online",
-        onStart: trackId ? () => setPlayingAudioId(trackId) : undefined,
-        onEnd: trackId ? () => setPlayingAudioId(null) : undefined,
-        onError: trackId ? () => setPlayingAudioId(null) : undefined,
-      });
-    },
-    [playingAudioId, speechRate, goServiceStatus]
-  );
-
   const handleTogglePlayTrack = (track: VocabularyItem) => {
     speakText(track.audioText, track.program, track.id);
   };
 
-  const handleCheckGoService = useCallback(async () => {
-    try {
-      const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), 1500);
-      const res = await fetch("http://localhost:8080/health", { signal: controller.signal });
-      window.clearTimeout(timeout);
-      setGoServiceStatus(res.ok ? "online" : "offline");
-    } catch {
-      setGoServiceStatus("offline");
-    }
-  }, []);
-
-  // Quietly detect Go audio service once on startup
-  useEffect(() => {
-    void handleCheckGoService();
-  }, [handleCheckGoService]);
-
   const handleResetAll = () => {
     revokeAllSpeechCache();
     resetAllLocalProgress(todayStr);
+    clearReviewLog();
     invoke("reset_database").catch(() => {});
     setChecked(Array(DAILY_BLOCKS.length).fill(false));
     setSessionsDone(0);
     setHistory({});
     setXp(0);
-    setPointsState(createDefaultPointsState(todayStr));
+    setReviewLog([]);
     setCompletedModuleIds([]);
     setStudyNotes("");
     setCardNotes({});
@@ -981,81 +904,6 @@ export default function App() {
   const handleClearAllMistakes = useCallback(() => {
     setMistakes((prev) => prev.filter((m) => m.program !== program));
   }, [program]);
-
-  const handleClaimQuest = (questId: string, reward: number, label: string) => {
-    setPointsState((prev) => {
-      if (prev.claimedQuests.includes(questId)) return prev;
-      return {
-        ...prev,
-        points: prev.points + reward,
-        claimedQuestsDate: todayStr,
-        claimedQuests: [...prev.claimedQuests, questId],
-        pointLog: [
-          { id: `${Date.now()}`, label, delta: reward, timestamp: todayStr },
-          ...prev.pointLog,
-        ].slice(0, 30),
-      };
-    });
-    triggerCelebrate();
-  };
-
-  const handleBuyOrToggleItem = (itemId: string) => {
-    const item = MASCOT_SHOP_ITEMS.find((x) => x.id === itemId);
-    if (!item) return;
-
-    setPointsState((prev) => {
-      const alreadyUnlocked = prev.unlockedItems.includes(itemId);
-      if (alreadyUnlocked) {
-        const isEquipped = prev.equippedItems.includes(itemId);
-        return {
-          ...prev,
-          equippedItems: isEquipped
-            ? prev.equippedItems.filter((id) => id !== itemId)
-            : [...prev.equippedItems, itemId],
-        };
-      }
-      if (prev.points < item.cost) return prev;
-      return {
-        ...prev,
-        points: prev.points - item.cost,
-        unlockedItems: [...prev.unlockedItems, itemId],
-        equippedItems: [...prev.equippedItems, itemId],
-        pointLog: [
-          {
-            id: `${Date.now()}`,
-            label: `Beli: ${item.name}`,
-            delta: -item.cost,
-            timestamp: todayStr,
-          },
-          ...prev.pointLog,
-        ].slice(0, 30),
-      };
-    });
-    triggerCelebrate();
-  };
-
-  const handleSpinFortune = (): FortuneQuote | null => {
-    if (pointsState.points < 50) return null;
-    const picked = FORTUNE_GACHA_POOL[Math.floor(Math.random() * FORTUNE_GACHA_POOL.length)];
-    setPointsState((prev) => {
-      if (prev.points < 50) return prev;
-      return {
-        ...prev,
-        points: prev.points - 50,
-        pointLog: [
-          {
-            id: `${Date.now()}`,
-            label: `Gacha Omikuji (${picked.japaneseOrChinese})`,
-            delta: -50,
-            timestamp: todayStr,
-          },
-          ...prev.pointLog,
-        ].slice(0, 30),
-      };
-    });
-    triggerCelebrate();
-    return picked;
-  };
 
   const handleCompleteModule = useCallback((moduleId: string, xpReward: number) => {
     setCompletedModuleIds((prev) => {
@@ -1144,14 +992,14 @@ export default function App() {
       setCards(restored.cards);
       setCompletedModuleIds(restored.completedModules);
       setStudyNotes(restored.studyNotes ?? "");
-      if (restored.pointsState) {
-        setPointsState(restored.pointsState);
-      }
       if (restored.mistakes) {
         setMistakes(restored.mistakes);
       }
       if (restored.passedExams) {
         setPassedExams(restored.passedExams);
+      }
+      if (restored.reviewLog) {
+        setReviewLog(restored.reviewLog);
       }
       if (restored.dailyState.date === todayStr) {
         setChecked(restored.dailyState.checked);
@@ -1165,11 +1013,22 @@ export default function App() {
     }
   };
 
-  const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
-  const secs = String(secondsLeft % 60).padStart(2, "0");
   const sessionClockStr = `${String(Math.floor(elapsedSeconds / 60)).padStart(2, "0")}:${String(
     elapsedSeconds % 60
   ).padStart(2, "0")}`;
+
+  const retention7d = useMemo(
+    () => computeTrueRetention(reviewLog, program, 7, todayStr),
+    [reviewLog, program, todayStr]
+  );
+  const retention30d = useMemo(
+    () => computeTrueRetention(reviewLog, program, 30, todayStr),
+    [reviewLog, program, todayStr]
+  );
+  const leechKeys = useMemo(
+    () => detectLeechKeys(reviewLog, program, 4, 14, todayStr),
+    [reviewLog, program, todayStr]
+  );
 
   const programCardsSummary = useMemo(() => {
     const scoped = cards.filter((c) => c.program === program);
@@ -1182,11 +1041,6 @@ export default function App() {
   const accentBg = program === "JLPT" ? "bg-emerald-500" : "bg-amber-500";
   const accentText = program === "JLPT" ? "text-emerald-400" : "text-amber-400";
   const accentBorder = program === "JLPT" ? "border-emerald-500/40" : "border-amber-500/40";
-  const mascotMood: MascotMood = mascotCelebrate
-    ? "celebrate"
-    : timerRunning
-    ? "focused"
-    : "idle";
 
   const TAB_ITEMS = useMemo(
     () => [
@@ -1201,8 +1055,7 @@ export default function App() {
       },
       { id: "listening", label: t("tabListening"), icon: Radio, badge: 0 },
       { id: "mocktest", label: t("tabMocktest"), icon: FileText, badge: 0 },
-      { id: "battle", label: t("tabBattle"), icon: Swords, badge: 0 },
-      { id: "rewards", label: t("tabRewards"), icon: Coins, badge: 0 },
+      { id: "battle", label: t("tabBattle"), icon: Zap, badge: 0 },
       { id: "timer", label: t("tabTimer"), icon: Clock, badge: 0 },
       { id: "analytics", label: t("tabAnalytics"), icon: BarChart3, badge: 0 },
     ],
@@ -1212,7 +1065,6 @@ export default function App() {
   return (
     <I18nProvider lang={lang} onChangeLang={setLang}>
       <div className="h-[100dvh] w-full flex flex-col bg-canvas ink overflow-hidden">
-        <SparkleBurst burstKey={burstKey} />
         <CommandPaletteModal
           open={cmdOpen}
           lang={lang}
@@ -1223,11 +1075,7 @@ export default function App() {
             setActiveTab(tab as TabType);
             setRailOpen(false);
           }}
-          onToggleTheme={() =>
-            setTheme((prev) =>
-              prev === "dark" ? "doraemon" : prev === "doraemon" ? "light" : "dark"
-            )
-          }
+          onToggleTheme={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
           onSpeak={(txt, prog) => speakText(txt, prog)}
         />
         <ShortcutsModal
@@ -1235,46 +1083,29 @@ export default function App() {
           lang={lang}
           onClose={() => setShortcutsOpen(false)}
         />
-        {xpToast && (
-          <div
-            key={xpToast.id}
-            className="fixed bottom-4 right-4 z-50 px-4 py-2 rounded-xl border b-strong bg-panel text-amber-400 font-mono text-xs font-semibold flex items-center gap-2 animate-scalePop tnum"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" /> +{xpToast.amount} XP · +{xpToast.amount}{" "}
-            {t("xpToastSuffix")}
-          </div>
-        )}
 
-        {/* Signature Doraemon / Studio Accent Hairline */}
-        {theme === "doraemon" && (
-          <div className="h-[3px] w-full shrink-0 doraemon-top-stripe z-40" aria-hidden="true" />
-        )}
-
-        {/* COMFORTABLE 48px TOP UTILITY BAR */}
-        <header className="h-[48px] shrink-0 bg-panel border-b b-hairline px-3.5 flex items-center justify-between gap-2.5 z-30">
+        {/* 44px TOP UTILITY BAR */}
+        <header className="h-[44px] shrink-0 bg-panel border-b b-hairline px-3.5 flex items-center justify-between gap-2.5 z-30">
           {/* Left: Mobile Drawer Trigger + Brand + Track Switcher */}
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setRailOpen((o) => !o)}
-              className="lg:hidden p-1.5 rounded-lg border border-transparent hover-surface ink"
+              className="lg:hidden p-1.5 rounded-md border border-transparent hover-surface ink"
               aria-label={lang === "en" ? "Toggle navigation rail" : "Buka panel navigasi"}
             >
               {railOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
 
             <div className="flex items-center gap-2 pr-2.5 border-r b-hairline shrink-0">
-              <AppIcon program={program} size={24} />
+              <AppIcon program={program} size={22} />
               <h1 className="font-semibold text-[13px] tracking-tight ink hidden sm:inline">
                 {t("appTitle")}
               </h1>
-              <span className="font-mono text-[10px] px-1.5 py-0.5 rounded-full border b-hairline bg-surface ink-2 hidden md:inline">
-                PRO
-              </span>
             </div>
 
             <div
-              className="flex items-center gap-0.5 p-0.5 rounded-full border b-hairline bg-canvas"
+              className="flex items-center gap-0.5 p-0.5 rounded-md border b-hairline bg-canvas"
               role="group"
               aria-label="Track switcher"
             >
@@ -1284,9 +1115,9 @@ export default function App() {
                   setProgram("JLPT");
                   setMonth(1);
                 }}
-                className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-colors flex items-center gap-1 ${
+                className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors flex items-center gap-1.5 ${
                   program === "JLPT"
-                    ? "bg-surface ink border b-strong shadow-sm"
+                    ? "bg-surface ink border b-strong"
                     : "ink-2 hover:ink"
                 }`}
               >
@@ -1299,9 +1130,9 @@ export default function App() {
                   setProgram("HSK");
                   setMonth(1);
                 }}
-                className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-colors flex items-center gap-1 ${
+                className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors flex items-center gap-1.5 ${
                   program === "HSK"
-                    ? "bg-surface ink border b-strong shadow-sm"
+                    ? "bg-surface ink border b-strong"
                     : "ink-2 hover:ink"
                 }`}
               >
@@ -1315,7 +1146,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setCmdOpen(true)}
-            className="hidden md:flex items-center justify-between w-56 lg:w-72 px-3 py-1.5 rounded-xl border b-hairline bg-canvas hover-surface text-xs ink-3 transition-colors"
+            className="hidden md:flex items-center justify-between w-56 lg:w-72 px-2.5 py-1 rounded-md border b-hairline bg-canvas hover-surface text-xs ink-3 transition-colors"
             title={lang === "en" ? "Command Palette (Ctrl+K or /)" : "Palet Perintah (Ctrl+K atau /)"}
           >
             <span className="flex items-center gap-2 truncate">
@@ -1327,9 +1158,9 @@ export default function App() {
             <span className="kbd shrink-0">⌘K</span>
           </button>
 
-          {/* Right: Telemetry, Theme Switcher (Sky / Night / Washi), Shortcuts, Language */}
+          {/* Right: Telemetry, Theme (Dark / Paper), Shortcuts, Language */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <div className="hidden sm:flex items-center gap-2.5 px-2.5 py-1 rounded-xl border b-hairline bg-canvas font-mono text-[11px] tnum">
+            <div className="hidden sm:flex items-center gap-2.5 px-2.5 py-1 rounded-md border b-hairline bg-canvas font-mono text-[11px] tnum">
               <span
                 className="hidden xl:flex items-center gap-1 ink-2"
                 title={lang === "en" ? "Active session duration" : "Durasi sesi aktif"}
@@ -1338,83 +1169,53 @@ export default function App() {
                 <span>{sessionClockStr}</span>
               </span>
               <span className="hidden xl:inline w-px h-3 bg-[var(--border)]" />
-              <span className="flex items-center gap-1 text-orange-400 font-semibold">
-                <Flame className="w-3 h-3" /> {streak}
+              <span className="flex items-center gap-1 ink-2 font-medium" title={lang === "en" ? "Active study streak" : "Rentetan hari belajar"}>
+                <Flame className="w-3 h-3 c-jp" /> {streak}
                 {t("streakSuffix")}
               </span>
               <span className="w-px h-3 bg-[var(--border)]" />
-              <span className="flex items-center gap-1 text-yellow-400 font-semibold">
-                <Trophy className="w-3 h-3" /> {xp}
-              </span>
-              <span className="w-px h-3 bg-[var(--border)]" />
-              <button
-                type="button"
-                onClick={() => setActiveTab("rewards")}
-                className="flex items-center gap-1 text-amber-300 font-semibold transition hover:opacity-80"
-                title={t("openShopTooltip")}
+              <span
+                className="ink-2 font-medium"
+                title={lang === "en" ? "Due flashcards today" : "Kartu jatuh tempo hari ini"}
               >
-                <Coins className="w-3 h-3 text-amber-400" /> {pointsState.points}
-              </button>
+                {lang === "en" ? "Due" : "Tempo"} <strong className="ink">{programCardsSummary.due}</strong>
+              </span>
+              <span className="hidden lg:inline w-px h-3 bg-[var(--border)]" />
+              <span
+                className="hidden lg:inline ink-2 font-medium"
+                title={lang === "en" ? "True 30-day SRS retention rate" : "Retensi nyata SRS 30 hari"}
+              >
+                Ret{" "}
+                <strong className="ink">
+                  {retention30d.retentionPct !== null ? `${retention30d.retentionPct}%` : "—"}
+                </strong>
+              </span>
             </div>
 
             <button
               type="button"
               onClick={() => setCmdOpen(true)}
-              className="md:hidden p-1.5 rounded-lg border b-hairline bg-canvas hover-surface ink-2"
+              className="md:hidden p-1.5 rounded-md border b-hairline bg-canvas hover-surface ink-2"
               title={lang === "en" ? "Command Palette (/)" : "Palet Perintah (/)"}
               aria-label="Open command palette"
             >
               <Search className="w-3.5 h-3.5" />
             </button>
 
-            {/* 3-Theme Studio Switcher: Doraemon Sky / Midnight Night / Washi Paper */}
-            <div
-              className="flex items-center bg-canvas p-0.5 rounded-xl border b-hairline"
-              role="group"
-              aria-label="Color theme switcher"
-              title={lang === "en" ? "Switch Theme (Shortcut: T)" : "Ganti Tema (Pintasan: T)"}
+            <button
+              type="button"
+              onClick={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
+              className="p-1.5 rounded-md border b-hairline bg-canvas hover-surface ink-2 hover:ink transition-colors"
+              title={lang === "en" ? "Toggle Dark / Paper Theme (T)" : "Ganti Tema Gelap / Kertas (T)"}
+              aria-label="Toggle color theme"
             >
-              <button
-                type="button"
-                onClick={() => setTheme("doraemon")}
-                className={`px-2 py-0.5 rounded-lg text-[10px] font-mono font-semibold inline-flex items-center gap-1 transition ${
-                  theme === "doraemon"
-                    ? "bg-[#0093DD] text-white"
-                    : "ink-3 hover:ink"
-                }`}
-                title="Doraemon Sky"
-              >
-                <span className={`w-1.5 h-1.5 rounded-full ${theme === "doraemon" ? "bg-[#F5B800]" : "bg-[#0093DD]"}`} />
-                <span className="hidden xl:inline">Sky</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setTheme("dark")}
-                className={`p-1 rounded-lg transition inline-flex items-center gap-1 text-[10px] font-mono ${
-                  theme === "dark" ? "bg-surface ink border b-strong" : "ink-3 hover:ink"
-                }`}
-                title={lang === "en" ? "Midnight Dark" : "Gelap Malam"}
-                aria-label="Midnight dark theme"
-              >
-                <Moon className="w-3 h-3" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setTheme("light")}
-                className={`p-1 rounded-lg transition inline-flex items-center gap-1 text-[10px] font-mono ${
-                  theme === "light" ? "bg-surface ink border b-strong" : "ink-3 hover:ink"
-                }`}
-                title={lang === "en" ? "Light Washi" : "Terang Washi"}
-                aria-label="Light washi theme"
-              >
-                <Sun className="w-3 h-3" />
-              </button>
-            </div>
+              {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            </button>
 
             <button
               type="button"
               onClick={() => setShortcutsOpen(true)}
-              className="p-1.5 rounded-lg border b-hairline bg-canvas hover-surface ink-2 hover:ink transition-colors"
+              className="p-1.5 rounded-md border b-hairline bg-canvas hover-surface ink-2 hover:ink transition-colors"
               title={lang === "en" ? "Keyboard Shortcuts (?)" : "Pintasan Keyboard (?)"}
               aria-label="Keyboard shortcuts"
             >
@@ -1422,7 +1223,7 @@ export default function App() {
             </button>
 
             <div
-              className="flex bg-canvas p-0.5 rounded-xl border b-hairline"
+              className="flex bg-canvas p-0.5 rounded-md border b-hairline"
               role="group"
               aria-label="Language switcher"
             >
@@ -1504,24 +1305,16 @@ export default function App() {
                             setActiveTab(TAB_ITEMS[TAB_ITEMS.length - 1].id as TabType);
                           }
                         }}
-                        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-[12.5px] font-medium transition-all duration-150 ${
+                        className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-[12.5px] font-medium transition-colors ${
                           active
-                            ? theme === "doraemon"
-                              ? "bg-[#0093DD]/12 ink border border-[#0093DD]/35"
-                              : "bg-surface ink border b-strong"
+                            ? "bg-surface ink border b-strong"
                             : "border border-transparent ink-2 hover:ink hover-surface"
                         }`}
                       >
-                        <span className="flex items-center gap-2.5 min-w-0 truncate">
+                        <span className="flex items-center gap-2 min-w-0 truncate">
                           <Icon
-                            className={`w-4 h-4 shrink-0 transition-transform ${
-                              active
-                                ? theme === "doraemon"
-                                  ? "text-[#0093DD]"
-                                  : program === "JLPT"
-                                  ? "c-jp"
-                                  : "c-zh"
-                                : ""
+                            className={`w-3.5 h-3.5 shrink-0 ${
+                              active ? (program === "JLPT" ? "c-jp" : "c-zh") : ""
                             }`}
                           />
                           <span className="truncate">{tab.label}</span>
@@ -1543,10 +1336,10 @@ export default function App() {
                 </nav>
               </div>
 
-              {/* Live SM-2 Engine Telemetry */}
+              {/* Live SRS Engine Telemetry */}
               <div className="pt-3 border-t b-hairline px-2 space-y-1.5">
                 <div className="font-mono text-[10px] uppercase tracking-wider ink-3">
-                  {lang === "en" ? "SM-2 Engine" : "Status Mesin SM-2"} ({program})
+                  {scheduler.toUpperCase()} {lang === "en" ? "Engine" : "Mesin"} ({program})
                 </div>
                 <div className="flex items-center justify-between text-xs tnum">
                   <span className="ink-2">{lang === "en" ? "Total Cards" : "Total Kartu"}</span>
@@ -1612,7 +1405,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => window.location.reload()}
-                  className="w-full py-1 rounded bg-emerald-500 text-zinc-950 font-bold flex items-center justify-center gap-1"
+                  className="w-full py-1 rounded bg-emerald-500 text-[#0C0D10] font-bold flex items-center justify-center gap-1"
                 >
                   <RefreshCw className="w-3 h-3" />
                   {lang === "en" ? "Update Ready" : "Pembaruan"}
@@ -1646,7 +1439,7 @@ export default function App() {
                           setMonth(2);
                           setN5BannerVisible(false);
                         }}
-                        className="px-3.5 py-1.5 rounded bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-bold transition"
+                        className="px-3.5 py-1.5 rounded bg-emerald-500 hover:bg-emerald-400 text-[#0C0D10] text-xs font-bold transition"
                       >
                         {lang === "en" ? "Start N4 (Month 2) →" : "Lanjut N4 (Bulan 2) →"}
                       </button>
@@ -1679,9 +1472,6 @@ export default function App() {
                   hsk1Status={hsk1Status}
                   unlockedJlptTiers={unlockedJlptTiers}
                   unlockedHskTiers={unlockedHskTiers}
-                  mascotMood={mascotMood}
-                  equippedItems={pointsState.equippedItems}
-                  points={pointsState.points}
                   sessionsDone={sessionsDone}
                   timerRunning={timerRunning}
                   mins={mins}
@@ -1695,6 +1485,8 @@ export default function App() {
                   todayLoggedHours={todayLoggedHours}
                   streak={streak}
                   passedExams={passedExams}
+                  retention30d={retention30d}
+                  leechCount={leechKeys.size}
                   todayStr={todayStr}
                   onNavigateSrsLevel={(lvl) => {
                     setSrsInitialLevel(lvl);
@@ -1706,13 +1498,12 @@ export default function App() {
                   onResetTimer={() => handleResetTimer(timerPreset)}
                   onChangeNotes={setStudyNotes}
                   onNavigateTab={(tab) => setActiveTab(tab)}
-                  onSpeak={(txt, prog) => speakText(txt, prog)}
                 />
               )}
 
         <Suspense
           fallback={
-            <div className="bg-zinc-900/70 border border-zinc-800 rounded-2xl p-10 text-center text-sm font-mono text-zinc-400 animate-pulse">
+            <div className="bg-panel border b-hairline rounded-md p-10 text-center text-sm font-mono ink-2 animate-pulse">
               {t("loadingModule")}
             </div>
           }
@@ -1775,6 +1566,10 @@ export default function App() {
               initialNewCap={srsNewCapPref}
               onChangeDueOnlyPref={setSrsDueOnlyPref}
               onChangeNewCapPref={setSrsNewCapPref}
+              scheduler={scheduler}
+              onChangeScheduler={setScheduler}
+              leechKeys={leechKeys}
+              retention30d={retention30d}
               accentBg={accentBg}
               accentBorder={accentBorder}
               accentText={accentText}
@@ -1829,7 +1624,7 @@ export default function App() {
           )}
 
           {activeTab === "battle" && (
-            <BattleDrillRPG
+            <SpeedRecallDrill
               key={`battle-${program}`}
               program={program}
               unlockedJlptTiers={unlockedJlptTiers}
@@ -1842,23 +1637,6 @@ export default function App() {
               accentText={accentText}
               onAwardXp={awardXp}
               onRecordMistakes={handleRecordMistakes}
-              onSpeak={(txt, prog) => speakText(txt, prog)}
-            />
-          )}
-
-          {activeTab === "rewards" && (
-            <PointsQuestsShopTab
-              program={program}
-              pointsState={pointsState}
-              blocksDoneToday={checked.filter(Boolean).length}
-              sessionsDoneToday={sessionsDone}
-              completedModulesCount={completedModuleIds.length}
-              accentBg={accentBg}
-              accentBorder={accentBorder}
-              accentText={accentText}
-              onClaimQuest={handleClaimQuest}
-              onBuyOrToggleItem={handleBuyOrToggleItem}
-              onSpinFortune={handleSpinFortune}
               onSpeak={(txt, prog) => speakText(txt, prog)}
             />
           )}
@@ -1889,6 +1667,9 @@ export default function App() {
               heatmap14={heatmap14}
               passedExams={passedExams}
               mockHistory={mockHistory}
+              retention7d={retention7d}
+              retention30d={retention30d}
+              leechCount={leechKeys.size}
               lastBackupAt={lastBackupAt}
               isTauri={isTauri}
               goServiceStatus={goServiceStatus}

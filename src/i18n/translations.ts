@@ -6,11 +6,8 @@ export const TRANSLATIONS = {
     webMode: "Web Mode",
     tauriSqlite: "Tauri SQLite",
     streakSuffix: "h",
-    pointsUnit: "Poin",
-    openShopTooltip: "Buka Toko Poin & Misi Harian",
     jlptBtn: "JLPT (5 Bln)",
     hskBtn: "HSK (6 Bln)",
-    xpToastSuffix: "Poin!",
     loadingModule: "Memuat modul...",
 
     // Navigation Tabs
@@ -20,8 +17,7 @@ export const TRANSLATIONS = {
     tabSrs: "Kartu Kata",
     tabListening: "Dengar & Bicara",
     tabMocktest: "Ujian",
-    tabBattle: "Kuis Cepat",
-    tabRewards: "Hadiah",
+    tabBattle: "Latihan Cepat",
     tabTimer: "Timer Belajar",
     tabAnalytics: "Statistik",
 
@@ -35,20 +31,19 @@ export const TRANSLATIONS = {
     hoursDoneLabel: "Jam Selesai",
     hourUnit: "Jam",
     dailyProgress: "Progres Harian",
-    targetReachedMsg: "Target 10 jam hari ini tercapai! Luar biasa.",
     remainingHoursPrefix: "Sisa",
     remainingHoursSuffix: "jam lagi untuk menyelesaikan target hari ini.",
-    nextRankLabel: "Target berikut",
-    quickFocus: "Quick Focus",
+    nextRankLabel: "Tahap berikut",
+    quickFocus: "Fokus Cepat",
     sessionsLabel: "Sesi",
     pause: "Jeda",
     start: "Mulai",
     resetTimerTooltip: "Reset Timer",
-    quickTeacherDesc: "Panduan belajar, tata bahasa, dan koreksi salah",
+    quickTeacherDesc: "Ringkasan belajar, tata bahasa, dan koreksi salah",
     quickModulesTitle: "Materi & Latihan",
     quickModulesDesc: "Kana/Kanji, 4 Nada, Tata Bahasa, Bacaan & Referensi",
-    quickBattleTitle: "Kuis Kosakata Cepat",
-    quickBattleDesc: "Tebak cepat kanji & hanzi dengan skor combo",
+    quickBattleTitle: "Latihan Recall Cepat",
+    quickBattleDesc: "Uji akurasi & kecepatan arti kanji/hanzi",
     studyNotesTitle: "Catatan Belajar & Kesalahan",
     autoSave: "Simpan otomatis",
     studyNotesPlaceholder: "Catat kanji sulit, kesalahan grammar, atau target mingguan Anda di sini...",
@@ -103,16 +98,16 @@ export const TRANSLATIONS = {
     mockAnswerAllFirst: "Jawab Semua Soal Terlebih Dahulu",
     mockRetry: "Ulangi Ujian",
 
-    // Battle Drill RPG
-    battleSubtitle: "Tebak cepat arti Kanji & Hanzi • Tombol 1–3 jawab, Spasi/A audio",
-    battleWave: "Ronde",
+    // Speed Recall Drill
+    battleSubtitle: "Latihan recall arti Kanji & Hanzi • Tombol 1–3 jawab, Spasi/A audio",
+    battleWave: "Set",
     battleScore: "Skor",
     battleBestScore: "Rekor",
-    battleNextWave: "Ronde Berikutnya",
-    battleRestart: "Main Lagi",
-    battleInitLog: "Tantangan dimulai! Pilih arti karakter yang benar untuk menyerang.",
-    battleNextWaveLog: "Ronde baru dimulai! Tantangan lebih seru menanti.",
-    battleNewGameLog: "Permainan baru dimulai! Fokus dan selesaikan semua ronde.",
+    battleNextWave: "Set Berikutnya",
+    battleRestart: "Ulangi Sesi",
+    battleInitLog: "Sesi siap. Pilih arti karakter yang tepat.",
+    battleNextWaveLog: "Set baru dimulai.",
+    battleNewGameLog: "Sesi baru dimulai.",
 
     // SRS Flashcard Tab
     srsTitle: "Kartu Kata (Flashcards)",
@@ -168,13 +163,6 @@ export const TRANSLATIONS = {
     teacherTabClinicSuffix: "& Tanya",
     teacherPhaseTarget: "Target Level",
 
-    // Points & Quests Header
-    rewardsTitle: "Poin, Misi Harian & Hadiah",
-    rewardsSubtitle: "Kumpulkan poin dari latihanmu, selesaikan misi harian, dan hias maskotmu",
-
-    // Mascot Buddy
-    mascotPtsLabel: "Poin",
-
     // Error Boundary
     errTitle: "Terjadi kesalahan tampilan",
     errDesc: "Aplikasi menangkap error tak terduga agar data belajar Anda tetap aman.",
@@ -187,11 +175,8 @@ export const TRANSLATIONS = {
     webMode: "Web Mode",
     tauriSqlite: "Tauri SQLite",
     streakSuffix: "d",
-    pointsUnit: "Pts",
-    openShopTooltip: "Open Points Shop & Daily Quests",
     jlptBtn: "JLPT (5 Mo)",
     hskBtn: "HSK (6 Mo)",
-    xpToastSuffix: "Pts!",
     loadingModule: "Loading module...",
 
     // Navigation Tabs
@@ -201,8 +186,7 @@ export const TRANSLATIONS = {
     tabSrs: "Flashcards",
     tabListening: "Listening",
     tabMocktest: "Exams",
-    tabBattle: "Quick Quiz",
-    tabRewards: "Rewards",
+    tabBattle: "Recall Drill",
     tabTimer: "Study Timer",
     tabAnalytics: "Stats",
 
@@ -216,10 +200,9 @@ export const TRANSLATIONS = {
     hoursDoneLabel: "Hours Done",
     hourUnit: "Hrs",
     dailyProgress: "Daily Progress",
-    targetReachedMsg: "10-hour daily target achieved! Outstanding.",
     remainingHoursPrefix: "",
     remainingHoursSuffix: "hours left to complete today's goal.",
-    nextRankLabel: "Next rank",
+    nextRankLabel: "Next milestone",
     quickFocus: "Quick Focus",
     sessionsLabel: "Sessions",
     pause: "Pause",
@@ -228,8 +211,8 @@ export const TRANSLATIONS = {
     quickTeacherDesc: "Study summary, guided lessons, verb/tone tools & mistake review",
     quickModulesTitle: "Lessons & Practice",
     quickModulesDesc: "Basics, Textbooks, Grammar, Reading & References",
-    quickBattleTitle: "Quick Vocab Quiz",
-    quickBattleDesc: "Test kanji & hanzi speed with combo streaks",
+    quickBattleTitle: "Speed Recall Drill",
+    quickBattleDesc: "Measure kanji & hanzi meaning accuracy and response time",
     studyNotesTitle: "Study Notes & Mistake Log",
     autoSave: "Auto-save",
     studyNotesPlaceholder: "Jot down tricky kanji, grammar traps, or weekly targets here...",
@@ -284,16 +267,16 @@ export const TRANSLATIONS = {
     mockAnswerAllFirst: "Answer All Questions First",
     mockRetry: "Retry Exam",
 
-    // Battle Drill RPG
-    battleSubtitle: "Fast-paced Kanji & Hanzi quiz challenge • Keys 1–3 answer, Space/A audio",
-    battleWave: "Round",
+    // Speed Recall Drill
+    battleSubtitle: "Rapid Kanji & Hanzi recall drill • Keys 1–3 answer, Space/A audio",
+    battleWave: "Set",
     battleScore: "Score",
     battleBestScore: "Best",
-    battleNextWave: "Next Round",
-    battleRestart: "Play Again",
-    battleInitLog: "Challenge started! Pick the right meaning to strike.",
-    battleNextWaveLog: "New round started! Stay focused for bonus XP.",
-    battleNewGameLog: "New challenge started! Clear every round cleanly.",
+    battleNextWave: "Next Set",
+    battleRestart: "Restart",
+    battleInitLog: "Session ready. Select the matching meaning.",
+    battleNextWaveLog: "New set started.",
+    battleNewGameLog: "New session started.",
 
     // SRS Flashcard Tab
     srsTitle: "Flashcard Review",
@@ -348,13 +331,6 @@ export const TRANSLATIONS = {
     teacherTabClinic: "4. Mistake Review",
     teacherTabClinicSuffix: "& Q&A",
     teacherPhaseTarget: "Level Target",
-
-    // Points & Quests Header
-    rewardsTitle: "Points, Quests & Rewards",
-    rewardsSubtitle: "Earn points from real study sessions, claim quests, and customize your mascot",
-
-    // Mascot Buddy
-    mascotPtsLabel: "Pts",
 
     // Error Boundary
     errTitle: "Display error encountered",

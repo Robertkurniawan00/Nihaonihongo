@@ -281,7 +281,7 @@ export default function ListeningTab({
             {t("listeningTitle")} ({program})
           </h2>
           <div className="flex flex-wrap items-center gap-2 mt-0.5">
-            <p className="text-xs text-zinc-400">{t("listeningSubtitle")}</p>
+            <p className="text-xs ink-2">{t("listeningSubtitle")}</p>
             <span
               className={`text-[11px] font-mono px-2 py-0.5 rounded-full border ${
                 goServiceStatus === "online" || voiceStatus === "available"
@@ -305,8 +305,8 @@ export default function ListeningTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 bg-zinc-900 border border-zinc-800 px-3 py-1.5 rounded-xl">
-            <span className="text-xs text-zinc-400 font-mono">{t("listeningSpeedLabel")}</span>
+          <div className="flex items-center gap-1.5 bg-panel border b-hairline px-3 py-1.5 rounded-xl">
+            <span className="text-xs ink-2 font-mono">{t("listeningSpeedLabel")}</span>
             {[0.65, 0.75, 1.0, 1.25].map((rate) => (
               <button
                 key={rate}
@@ -315,8 +315,8 @@ export default function ListeningTab({
                 title={rate === 0.65 ? (lang === "en" ? "Slow Clear Articulation" : "Pelafalan Lambat Jelas") : undefined}
                 className={`px-2 py-1 rounded text-xs font-mono ${
                   speechRate === rate
-                    ? `${accentBg} text-zinc-950 font-bold`
-                    : "text-zinc-400 hover:text-zinc-200"
+                    ? `${accentBg} text-[#0C0D10] font-bold`
+                    : "ink-2 hover:ink"
                 }`}
               >
                 {rate}x
@@ -333,7 +333,7 @@ export default function ListeningTab({
             className={`px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition ${
               blindMode
                 ? "bg-amber-950/60 border-amber-700/60 text-amber-300"
-                : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
+                : "bg-panel b-hairline ink-2 hover:b-strong"
             }`}
           >
             {blindMode ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
@@ -345,12 +345,12 @@ export default function ListeningTab({
       {/* Shadowing Recorder & Dictation Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Voice Recorder */}
-        <div className={`bg-zinc-900 border ${accentBorder} rounded-2xl p-5 space-y-3`}>
+        <div className={`bg-panel border ${accentBorder} rounded-md p-5 space-y-3`}>
           <h3 className="text-sm font-bold flex items-center gap-2">
             <Mic className="w-4 h-4 text-rose-400" />{" "}
             {lang === "en" ? "Self Shadowing Voice Recorder" : "Perekam Shadowing Mandiri"}
           </h3>
-          <p className="text-xs text-zinc-400">
+          <p className="text-xs ink-2">
             {lang === "en"
               ? "Record your voice repeating the native audio, then play it back to verify pitch and tones."
               : "Rekam suara Anda saat menirukan audio, lalu putar kembali untuk mengecek intonasi/nada."}
@@ -362,7 +362,7 @@ export default function ListeningTab({
               className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
                 isRecording
                   ? "bg-rose-600 text-white animate-pulse"
-                  : `${accentBg} text-zinc-950 hover:opacity-90`
+                  : `${accentBg} text-[#0C0D10] hover:opacity-90`
               }`}
             >
               {isRecording ? <Square className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
@@ -379,7 +379,7 @@ export default function ListeningTab({
                 <a
                   href={recordedUrl}
                   download={`nihaonihongo_shadowing_${program.toLowerCase()}.webm`}
-                  className="p-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition"
+                  className="p-2 rounded-xl bg-surface hover-surface ink transition"
                   title={lang === "en" ? "Download voice recording (.webm)" : "Unduh rekaman suara (.webm)"}
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -389,14 +389,14 @@ export default function ListeningTab({
           </div>
           {micError && <p className="text-[11px] text-rose-400">{micError}</p>}
           {onChangePreferredVoiceUri && availableVoices.length > 0 && (
-            <div className="pt-2 border-t border-zinc-800/80 flex items-center justify-between gap-2">
-              <span className="text-[11px] font-mono text-zinc-400">
+            <div className="pt-2 border-t b-hairline flex items-center justify-between gap-2">
+              <span className="text-[11px] font-mono ink-2">
                 {lang === "en" ? "TTS Voice:" : "Suara TTS:"}
               </span>
               <select
                 value={preferredVoiceUri}
                 onChange={(e) => onChangePreferredVoiceUri(e.target.value)}
-                className="flex-1 min-w-0 bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1 text-[11px] text-zinc-200 focus:outline-none focus:border-zinc-500"
+                className="flex-1 min-w-0 bg-canvas border b-hairline rounded-lg px-2 py-1 text-[11px] ink focus:outline-none focus:b-strong"
               >
                 <option value="">{lang === "en" ? "Auto Default" : "Otomatis Default"}</option>
                 {availableVoices.map((v) => (
@@ -411,7 +411,7 @@ export default function ListeningTab({
 
         {/* Dictation Quiz */}
         {dictationTrack && (
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-3">
+          <div className="bg-panel border b-hairline rounded-md p-5 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold flex items-center gap-2">
                 <Headphones className="w-4 h-4 text-amber-400" />{" "}
@@ -425,7 +425,7 @@ export default function ListeningTab({
                   setDictationResult("idle");
                   setSpeechCheckResult(null);
                 }}
-                className="text-[11px] text-zinc-400 hover:text-zinc-200 underline"
+                className="text-[11px] ink-2 hover:ink underline"
               >
                 {lang === "en" ? "Next Prompt" : "Ganti Soal"}
               </button>
@@ -436,7 +436,7 @@ export default function ListeningTab({
                 <button
                   type="button"
                   onClick={() => onTogglePlay({ ...dictationTrack, audioText: dictationTrack.character })}
-                  className="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold flex items-center gap-1.5 shrink-0"
+                  className="px-3 py-2 rounded-xl bg-surface hover-surface text-xs font-semibold flex items-center gap-1.5 shrink-0"
                 >
                   <Play className="w-3.5 h-3.5" /> {lang === "en" ? "Play" : "Putar Kata"}
                 </button>
@@ -456,11 +456,11 @@ export default function ListeningTab({
                       ? "Type pinyin or hanzi..."
                       : "Ketik pinyin / hanzi..."
                   }
-                  className="flex-1 min-w-0 bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-1.5 text-xs focus:outline-none focus:border-zinc-500"
+                  className="flex-1 min-w-0 bg-canvas border b-hairline rounded-xl px-3 py-1.5 text-xs focus:outline-none focus:b-strong"
                 />
                 <button
                   type="submit"
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold ${accentBg} text-zinc-950`}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold ${accentBg} text-[#0C0D10]`}
                 >
                   {lang === "en" ? "Check" : "Cek"}
                 </button>
@@ -479,7 +479,7 @@ export default function ListeningTab({
               )}
             </form>
 
-            <div className="pt-2 border-t border-zinc-800/80 space-y-2">
+            <div className="pt-2 border-t b-hairline space-y-2">
               <button
                 type="button"
                 disabled={speechCheckBusy}
@@ -493,7 +493,7 @@ export default function ListeningTab({
                     onAwardXp(15);
                   }
                 }}
-                className="w-full py-1.5 px-3 rounded-xl bg-zinc-950 border border-zinc-700 hover:border-zinc-500 text-xs font-semibold text-zinc-200 flex items-center justify-center gap-1.5 transition"
+                className="w-full py-1.5 px-3 rounded-xl bg-canvas border b-strong hover:b-strong text-xs font-semibold ink flex items-center justify-center gap-1.5 transition"
               >
                 <Mic className="w-3.5 h-3.5 text-emerald-400" />
                 {speechCheckBusy
@@ -509,7 +509,7 @@ export default function ListeningTab({
                   className={`text-[11px] px-2.5 py-1.5 rounded-lg border ${
                     speechCheckResult.score >= 80
                       ? "bg-emerald-950/40 border-emerald-700/50 text-emerald-300"
-                      : "bg-zinc-950 border-zinc-800 text-zinc-300"
+                      : "bg-canvas b-hairline ink-2"
                   }`}
                 >
                   {speechCheckResult.feedback}
@@ -522,7 +522,7 @@ export default function ListeningTab({
 
       {/* Pitch Accent (JLPT) / Tone Contrast (HSK) Minimal Pair Trainer */}
       {activePair && (
-        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-3">
+        <div className="bg-panel border b-hairline rounded-md p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <span className="text-[11px] font-mono uppercase tracking-wider text-amber-400">
@@ -553,7 +553,7 @@ export default function ListeningTab({
                     audioText: activePair.targetText,
                   })
                 }
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${accentBg} text-zinc-950 hover:opacity-90`}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${accentBg} text-[#0C0D10] hover:opacity-90`}
               >
                 <Volume2 className="w-3.5 h-3.5" />
                 {lang === "en" ? "Play Target" : "Putar Target"}
@@ -564,7 +564,7 @@ export default function ListeningTab({
                   setMpIdx((i) => (i + 1) % minimalPairs.length);
                   setMpChosen(null);
                 }}
-                className="text-[11px] text-zinc-400 hover:text-zinc-200 underline"
+                className="text-[11px] ink-2 hover:ink underline"
               >
                 {lang === "en" ? "Next Pair" : "Soal Lain"}
               </button>
@@ -575,11 +575,11 @@ export default function ListeningTab({
             {activePair.options.map((opt, idx) => {
               const selected = mpChosen === idx;
               const isCorrect = idx === activePair.correctIndex;
-              let cls = "bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-zinc-600";
+              let cls = "bg-canvas b-hairline ink-2 hover:b-strong";
               if (mpChosen !== null) {
                 if (isCorrect) cls = "bg-emerald-950/40 border-emerald-500/60 text-emerald-200";
                 else if (selected) cls = "bg-rose-950/40 border-rose-500/60 text-rose-200";
-                else cls = "bg-zinc-950/50 border-zinc-800 text-zinc-500";
+                else cls = "bg-canvas b-hairline ink-3";
               }
               return (
                 <button
@@ -599,7 +599,7 @@ export default function ListeningTab({
                 >
                   <div className="font-bold text-sm">{opt.text}</div>
                   <div className="text-[11px] font-mono text-amber-400 mt-0.5">{opt.reading}</div>
-                  <div className="text-xs text-zinc-400 mt-0.5">
+                  <div className="text-xs ink-2 mt-0.5">
                     {lang === "en" ? opt.labelEn : opt.labelId}
                   </div>
                 </button>
@@ -608,7 +608,7 @@ export default function ListeningTab({
           </div>
 
           {mpChosen !== null && (
-            <p className="text-xs text-zinc-300 bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2.5">
+            <p className="text-xs ink-2 bg-canvas border b-hairline rounded-xl px-3.5 py-2.5">
               {lang === "en" ? activePair.noteEn : activePair.noteId}
             </p>
           )}
@@ -616,15 +616,15 @@ export default function ListeningTab({
       )}
 
       {/* Filter & Go Audio Service Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-zinc-900/70 border border-zinc-800 rounded-2xl px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-panel border b-hairline rounded-md px-4 py-2.5">
         <div className="flex items-center gap-1.5 flex-wrap">
           <button
             type="button"
             onClick={() => setLevelFilter("ALL")}
             className={`px-2.5 py-1 rounded-lg text-xs font-mono ${
               levelFilter === "ALL"
-                ? `${accentBg} text-zinc-950 font-bold`
-                : "text-zinc-400 hover:text-zinc-200"
+                ? `${accentBg} text-[#0C0D10] font-bold`
+                : "ink-2 hover:ink"
             }`}
           >
             {t("listeningAll")}
@@ -636,8 +636,8 @@ export default function ListeningTab({
               onClick={() => setLevelFilter(lvl)}
               className={`px-2.5 py-1 rounded-lg text-xs font-mono ${
                 levelFilter === lvl
-                  ? `${accentBg} text-zinc-950 font-bold`
-                  : "text-zinc-400 hover:text-zinc-200"
+                  ? `${accentBg} text-[#0C0D10] font-bold`
+                  : "ink-2 hover:ink"
               }`}
             >
               {lvl}
@@ -648,7 +648,7 @@ export default function ListeningTab({
         <button
           type="button"
           onClick={onCheckGoService}
-          className="text-xs font-mono px-2.5 py-1 rounded-lg bg-zinc-950 border border-zinc-800 hover:border-zinc-600 text-zinc-300 flex items-center gap-1.5"
+          className="text-xs font-mono px-2.5 py-1 rounded-lg bg-canvas border b-hairline hover:b-strong ink-2 flex items-center gap-1.5"
         >
           <RefreshCw className="w-3 h-3" />
           Go Service:{" "}
@@ -657,7 +657,7 @@ export default function ListeningTab({
               goServiceStatus === "online"
                 ? "text-emerald-400"
                 : goServiceStatus === "offline"
-                ? "text-zinc-500"
+                ? "ink-3"
                 : "text-amber-400"
             }
           >
@@ -678,11 +678,11 @@ export default function ListeningTab({
           return (
             <div
               key={track.id}
-              className="bg-zinc-900 border border-zinc-800 hover:border-zinc-700 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 transition animate-slideUp"
+              className="bg-panel border b-hairline hover:b-strong rounded-md p-5 flex flex-wrap items-center justify-between gap-4 transition animate-slideUp"
             >
               <div className="space-y-1 flex-1 min-w-[220px]">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-300">
+                  <span className="text-xs font-mono px-2 py-0.5 rounded bg-surface ink-2">
                     {track.level}
                   </span>
                   <span className="text-sm font-bold">
@@ -693,8 +693,8 @@ export default function ListeningTab({
                 {!isHidden ? (
                   <>
                     <p className="text-xs font-mono text-amber-400">{track.reading}</p>
-                    <p className="text-xs text-zinc-300">{track.audioText}</p>
-                    <p className="text-xs text-zinc-400">
+                    <p className="text-xs ink-2">{track.audioText}</p>
+                    <p className="text-xs ink-2">
                       {t("listeningMeaningLabel")}:{" "}
                       {lang === "en" && track.meaningEn ? track.meaningEn : track.meaning}
                     </p>
@@ -721,7 +721,7 @@ export default function ListeningTab({
                 className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-xs transition ${
                   isPlaying
                     ? "bg-rose-600 text-white animate-pulse"
-                    : `${accentBg} text-zinc-950 hover:opacity-90`
+                    : `${accentBg} text-[#0C0D10] hover:opacity-90`
                 }`}
               >
                 {isPlaying ? <Square className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}

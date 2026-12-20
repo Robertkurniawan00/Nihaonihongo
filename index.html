@@ -3,16 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#09090B" />
+    <meta name="theme-color" content="#0C0D10" />
     <meta
       name="description"
-      content="NihaoNihongo — Local-first JLPT N5–N1 & HSK 1–6 study suite with SM-2 SRS, pitch/tone prosody, interactive reader, writing canvas, and mock exams."
+      content="NihaoNihongo — Local-first JLPT N5–N1 & HSK 1–6 study workspace with SM-2 SRS, pitch/tone prosody, tokenized reading, writing canvas, and mock exams."
     />
     <link rel="icon" type="image/svg+xml" href="/app-icon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.json" />
-    <title>NihaoNihongo — JLPT &amp; HSK Learning Suite (PRO)</title>
+    <title>NihaoNihongo — JLPT &amp; HSK Study Workspace</title>
     <script>
       try {
         var raw = localStorage.getItem("nihaonihongo_prefs_v1");
@@ -20,9 +20,6 @@
           var p = JSON.parse(raw);
           if (p && p.theme === "light") {
             document.documentElement.classList.remove("dark");
-          } else if (p && p.theme === "doraemon") {
-            document.documentElement.classList.remove("dark");
-            document.documentElement.classList.add("theme-doraemon");
           }
         }
       } catch (e) {}

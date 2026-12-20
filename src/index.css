@@ -3,133 +3,80 @@
 @tailwind utilities;
 
 /* =====================================================================
-   MULTI-THEME STUDIO DESIGN TOKENS
-   Light Washi Paper (:root) · Doraemon Mirai Sky (html.theme-doraemon) · Midnight Night (html.dark)
+   DESIGN TOKENS — Paper (:root) & Dark Slate (html.dark)
+   Calm, high-contrast, typographic study environment.
    ===================================================================== */
 :root {
-  --bg-canvas: #f6f4ed;
+  --bg-canvas: #f6f5f1;
   --bg-panel: #ffffff;
-  --bg-surface: #efece3;
-  --bg-hover: #e6e2d6;
-  --border: #ddd9cd;
-  --border-strong: #c4bfaf;
-  --ink: #161513;
-  --ink-2: #58554d;
-  --ink-3: #858177;
-  --jp: #d94126;
-  --zh: #1f8a70;
+  --bg-surface: #efede7;
+  --bg-hover: #e7e4dc;
+  --border: #dddad0;
+  --border-strong: #c2beb1;
+  --ink: #161614;
+  --ink-2: #52504a;
+  --ink-3: #7d7a72;
+  --jp: #c83e26;
+  --zh: #177964;
   --again: #dc2626;
-  --hard: #d97706;
-  --good: #16a34a;
-  --easy: #2563eb;
-  --btn-bg: #161513;
-  --btn-ink: #f6f5f0;
-  --btn-hover: #2d2c28;
-  --shadow-panel: 0 2px 14px -2px rgba(20, 20, 19, 0.05), 0 1px 3px rgba(20, 20, 19, 0.04);
-  --radius-panel: 12px;
+  --hard: #b45309;
+  --good: #15803d;
+  --easy: #1d4ed8;
+  --btn-bg: #161614;
+  --btn-ink: #f6f5f1;
+  --btn-hover: #2c2b27;
   --hm-0: #eae7de;
-  --hm-1: #d5d1c4;
-  --hm-2: #a6a295;
-  --hm-3: #5a5852;
-  --hm-4: #141413;
+  --hm-1: #d4d0c3;
+  --hm-2: #a5a194;
+  --hm-3: #57544d;
+  --hm-4: #161614;
   --tone-1: #c82829;
-  --tone-2: #b86b00;
+  --tone-2: #b45309;
   --tone-3: #15803d;
   --tone-4: #1d4ed8;
   --tone-5: #71717a;
   --canvas-grid: #d2cec2;
-  --canvas-ink: #141413;
-}
-
-html.theme-doraemon {
-  --bg-canvas: #eaf4fc;
-  --bg-panel: #ffffff;
-  --bg-surface: #f1f8fe;
-  --bg-hover: #dfeffc;
-  --border: #c3dff4;
-  --border-strong: #7dc0ee;
-  --ink: #0b243c;
-  --ink-2: #31597b;
-  --ink-3: #5f83a2;
-  --jp: #e60026;
-  --zh: #0093dd;
-  --again: #e60026;
-  --hard: #e09100;
-  --good: #0e9f8b;
-  --easy: #0093dd;
-  --btn-bg: #0093dd;
-  --btn-ink: #ffffff;
-  --btn-hover: #007ec0;
-  --shadow-panel: 0 6px 22px -6px rgba(0, 147, 221, 0.14), 0 2px 6px rgba(11, 36, 60, 0.04);
-  --radius-panel: 14px;
-  --hm-0: #e0effa;
-  --hm-1: #b5dcf7;
-  --hm-2: #6ebff3;
-  --hm-3: #1fa3e8;
-  --hm-4: #0077b8;
-  --tone-1: #d91e36;
-  --tone-2: #c97a00;
-  --tone-3: #0b8a6b;
-  --tone-4: #0077c8;
-  --tone-5: #6487a5;
-  --canvas-grid: #c3dff4;
-  --canvas-ink: #0b243c;
+  --canvas-ink: #161614;
 }
 
 html.dark {
-  --bg-canvas: #0b1220;
-  --bg-panel: #111b2e;
-  --bg-surface: #16233b;
-  --bg-hover: #1d2d4a;
-  --border: #233352;
-  --border-strong: #354d78;
-  --ink: #f1f5f9;
-  --ink-2: #9db0cb;
-  --ink-3: #6c82a3;
-  --jp: #f43f5e;
-  --zh: #2dd4bf;
+  --bg-canvas: #0c0d10;
+  --bg-panel: #13151a;
+  --bg-surface: #1a1d24;
+  --bg-hover: #22262f;
+  --border: #262a33;
+  --border-strong: #3a404d;
+  --ink: #eceef2;
+  --ink-2: #9ba3b2;
+  --ink-3: #6c7484;
+  --jp: #e05a42;
+  --zh: #2fa68a;
   --again: #ef4444;
-  --hard: #f59e0b;
-  --good: #10b981;
-  --easy: #38bdf8;
-  --btn-bg: #0093dd;
-  --btn-ink: #ffffff;
-  --btn-hover: #1ba5ea;
-  --shadow-panel: 0 8px 26px -6px rgba(2, 6, 23, 0.55), 0 1px 4px rgba(0, 147, 221, 0.08);
-  --radius-panel: 12px;
-  --hm-0: #16233b;
-  --hm-1: #1f3458;
-  --hm-2: #284b82;
-  --hm-3: #2a78b8;
-  --hm-4: #38bdf8;
+  --hard: #d97706;
+  --good: #22c55e;
+  --easy: #3b82f6;
+  --btn-bg: #eceef2;
+  --btn-ink: #0c0d10;
+  --btn-hover: #d8dce3;
+  --hm-0: #1a1d24;
+  --hm-1: #272c36;
+  --hm-2: #3d4554;
+  --hm-3: #6d778a;
+  --hm-4: #d8dce3;
   --tone-1: #f87171;
   --tone-2: #fbbf24;
   --tone-3: #4ade80;
   --tone-4: #60a5fa;
   --tone-5: #94a3b8;
-  --canvas-grid: #27395b;
-  --canvas-ink: #f1f5f9;
+  --canvas-grid: #2a2f3a;
+  --canvas-ink: #eceef2;
 }
 
 @layer base {
   body {
     background-color: var(--bg-canvas);
     color: var(--ink);
-    @apply antialiased selection:bg-sky-500/30;
-  }
-
-  html.theme-doraemon body {
-    background-image:
-      radial-gradient(circle at 12% 10%, rgba(0, 147, 221, 0.09), transparent 36%),
-      radial-gradient(circle at 88% 85%, rgba(245, 184, 0, 0.08), transparent 34%),
-      radial-gradient(rgba(0, 147, 221, 0.07) 1px, transparent 1px);
-    background-size: 100% 100%, 100% 100%, 24px 24px;
-  }
-
-  html.dark body {
-    background-image:
-      radial-gradient(circle at 16% 12%, rgba(0, 147, 221, 0.09), transparent 42%),
-      radial-gradient(circle at 85% 88%, rgba(45, 212, 191, 0.06), transparent 40%);
+    @apply antialiased selection:bg-zinc-500/30;
   }
 
   button:focus-visible,
@@ -137,72 +84,65 @@ html.dark {
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid var(--btn-bg);
+    outline: 2px solid var(--ink);
     outline-offset: 2px;
   }
 }
 
-/* Studio Surface Utilities */
-.tnum {
-  font-variant-numeric: tabular-nums;
-}
-.bg-canvas {
-  background-color: var(--bg-canvas);
-}
-.bg-panel {
-  background-color: var(--bg-panel);
-  box-shadow: var(--shadow-panel);
-  border-radius: var(--radius-panel);
-  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
-}
-header.bg-panel,
-aside#left-rail.bg-panel {
-  border-radius: 0;
-}
-.bg-surface {
-  background-color: var(--bg-surface);
-}
-.hover-surface:hover {
-  background-color: var(--bg-hover);
-}
-.b-hairline {
-  border-color: var(--border);
-}
-.b-strong {
-  border-color: var(--border-strong);
-}
-.ink {
-  color: var(--ink);
-}
-.ink-2 {
-  color: var(--ink-2);
-}
-.ink-3 {
-  color: var(--ink-3);
-}
-.c-jp {
-  color: var(--jp);
-}
-.bg-jp {
-  background-color: var(--jp);
-}
-.c-zh {
-  color: var(--zh);
-}
-.bg-zh {
-  background-color: var(--zh);
+/* Surface Utilities (in @layer utilities so Tailwind hover:/focus: variants work) */
+@layer utilities {
+  .tnum {
+    font-variant-numeric: tabular-nums;
+  }
+  .bg-canvas {
+    background-color: var(--bg-canvas);
+  }
+  .bg-panel {
+    background-color: var(--bg-panel);
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+  .bg-surface {
+    background-color: var(--bg-surface);
+  }
+  .hover-surface:hover {
+    background-color: var(--bg-hover);
+  }
+  .b-hairline {
+    border-color: var(--border);
+  }
+  .b-strong {
+    border-color: var(--border-strong);
+  }
+  .ink {
+    color: var(--ink);
+  }
+  .ink-2 {
+    color: var(--ink-2);
+  }
+  .ink-3 {
+    color: var(--ink-3);
+  }
+  .c-jp {
+    color: var(--jp);
+  }
+  .bg-jp {
+    background-color: var(--jp);
+  }
+  .c-zh {
+    color: var(--zh);
+  }
+  .bg-zh {
+    background-color: var(--zh);
+  }
 }
 .btn-solid {
   background-color: var(--btn-bg);
   color: var(--btn-ink);
-  border-radius: 10px;
-  transition: background-color 0.18s ease, transform 0.15s ease;
+  border-radius: 6px;
+  transition: background-color 0.12s ease;
 }
 .btn-solid:hover {
   background-color: var(--btn-hover);
-}
-html.theme-doraemon .doraemon-top-stripe {
-  background: linear-gradient(90deg, #0093dd 0%, #0093dd 72%, #e60026 72%, #e60026 88%, #f5b800 88%, #f5b800 100%);
 }
 
 .kbd {
@@ -252,35 +192,6 @@ rt {
   border-left-color: var(--ink) !important;
 }
 
-/* Cel-Shaded Mascot Idle Breathing & Natural Anime Eye Blink */
-@keyframes mascotBreathe {
-  0%, 100% {
-    transform: translateY(0px) scale(1);
-  }
-  50% {
-    transform: translateY(-2px) scale(1.012);
-  }
-}
-
-@keyframes animeBlink {
-  0%, 92%, 100% {
-    transform: scaleY(1);
-  }
-  96% {
-    transform: scaleY(0.08);
-  }
-}
-
-.animate-mascot-breathe {
-  animation: mascotBreathe 3.4s ease-in-out infinite;
-}
-
-.animate-anime-blink {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: animeBlink 4.6s ease-in-out infinite;
-}
-
 /* Mandarin Tone Colors */
 .tone-1 {
   color: var(--tone-1);
@@ -298,53 +209,28 @@ rt {
   color: var(--tone-5);
 }
 
-/* Light Washi Mode Harmonic Adapters for Zinc Dark Surfaces */
-html:not(.dark) .bg-zinc-950,
-html:not(.dark) .bg-zinc-950\/70,
-html:not(.dark) .bg-zinc-950\/60,
-html:not(.dark) .bg-zinc-950\/40 {
-  background-color: var(--bg-surface);
-}
-html:not(.dark) .bg-zinc-900,
-html:not(.dark) .bg-zinc-900\/95,
-html:not(.dark) .bg-zinc-900\/90,
-html:not(.dark) .bg-zinc-900\/80,
-html:not(.dark) .bg-zinc-900\/70,
-html:not(.dark) .bg-zinc-900\/60,
-html:not(.dark) .bg-zinc-900\/40 {
-  background-color: var(--bg-panel);
-}
-html:not(.dark) .bg-zinc-800,
-html:not(.dark) .bg-zinc-800\/70,
-html:not(.dark) .bg-zinc-800\/50 {
-  background-color: var(--bg-hover);
-}
-html:not(.dark) .border-zinc-800,
-html:not(.dark) .border-zinc-800\/80,
-html:not(.dark) .border-zinc-800\/70,
-html:not(.dark) .border-zinc-700,
-html:not(.dark) .border-zinc-700\/50 {
-  border-color: var(--border);
-}
+/* Light Paper Mode Tonal Status Adapters (zinc dark hacks removed — all surfaces use tokens) */
 html:not(.dark) .bg-emerald-950\/50,
 html:not(.dark) .bg-emerald-950\/40,
 html:not(.dark) .bg-emerald-950\/60,
-html:not(.dark) .bg-emerald-950\/30 {
-  background-color: rgba(22, 163, 74, 0.1);
+html:not(.dark) .bg-emerald-950\/30,
+html:not(.dark) .bg-emerald-950\/20 {
+  background-color: rgba(21, 128, 61, 0.08);
 }
 html:not(.dark) .bg-amber-950\/50,
 html:not(.dark) .bg-amber-950\/40,
-html:not(.dark) .bg-amber-950\/60 {
-  background-color: rgba(217, 119, 6, 0.1);
+html:not(.dark) .bg-amber-950\/60,
+html:not(.dark) .bg-amber-950\/30 {
+  background-color: rgba(180, 83, 9, 0.08);
 }
 html:not(.dark) .bg-rose-950\/60,
 html:not(.dark) .bg-rose-950\/70,
 html:not(.dark) .bg-rose-950\/90,
 html:not(.dark) .bg-rose-950\/40 {
-  background-color: rgba(220, 38, 38, 0.1);
+  background-color: rgba(220, 38, 38, 0.08);
 }
 html:not(.dark) .bg-sky-950\/60 {
-  background-color: rgba(37, 99, 235, 0.1);
+  background-color: rgba(29, 78, 216, 0.08);
 }
 html:not(.dark) .text-emerald-200 {
   color: #065f46;
@@ -357,17 +243,6 @@ html:not(.dark) .text-rose-200 {
 }
 html:not(.dark) .text-sky-300 {
   color: #1d4ed8;
-}
-html:not(.dark) .text-zinc-100,
-html:not(.dark) .text-zinc-200 {
-  color: var(--ink);
-}
-html:not(.dark) .text-zinc-300,
-html:not(.dark) .text-zinc-400 {
-  color: var(--ink-2);
-}
-html:not(.dark) .text-zinc-500 {
-  color: var(--ink-3);
 }
 html:not(.dark) .text-emerald-300 {
   color: #047857;
@@ -386,7 +261,6 @@ html:not(.dark) .text-rose-300,
 html:not(.dark) .text-rose-400 {
   color: #be123c;
 }
-html:not(.dark) .hover\:text-zinc-200:hover,
 html:not(.dark) .hover\:text-white:hover {
   color: var(--ink);
 }
@@ -418,7 +292,7 @@ html:not(.dark) .hover\:text-white:hover {
   }
 }
 
-/* Slim Precision Scrollbars */
+/* Slim Scrollbars */
 ::-webkit-scrollbar {
   width: 5px;
   height: 5px;

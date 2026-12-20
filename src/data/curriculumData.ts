@@ -33,6 +33,10 @@ export interface Flashcard {
   repetitions: number;
   nextReview: string;
   isCustom?: boolean;
+  /** Optional FSRS-4.5 memory state (hydrated on demand from ease/interval when absent). */
+  stability?: number;
+  difficulty?: number;
+  lapses?: number;
 }
 
 export interface MockQuestion {

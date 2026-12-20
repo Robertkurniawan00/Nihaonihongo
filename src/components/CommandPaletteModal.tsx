@@ -107,8 +107,8 @@ export default function CommandPaletteModal({
         id: "sys-theme",
         category: isEn ? "Theme" : "Tema",
         title: isEn
-          ? "Cycle Studio Theme (Doraemon Sky / Midnight / Washi)"
-          : "Ganti Tema Studio (Doraemon Sky / Malam / Washi)",
+          ? "Toggle Theme (Dark / Paper)"
+          : "Ganti Tema (Gelap / Kertas)",
         subtitle: "T",
         action: () => onToggleTheme(),
       },

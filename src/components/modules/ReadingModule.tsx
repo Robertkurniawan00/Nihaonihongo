@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Volume2, Eye, EyeOff, Check, X, CheckCircle2, Lock, Plus, PenTool } from "lucide-react";
 import { Flashcard, ProgramType } from "../../data/curriculumData";
 import {
@@ -7,6 +7,8 @@ import {
   JLPT_N5_KANJI_CORE,
   READING_PASSAGES,
 } from "../../data/authenticModules";
+import type { VocabBankItem } from "../../data/extendedKanaData";
+import type { HskVocabBankItem } from "../../data/hskExtendedData";
 import { useI18n } from "../../i18n/I18nContext";
 import {
   isProgramLevelLocked,
@@ -15,57 +17,11 @@ import {
 } from "../../utils/progression";
 import type { MistakeEntry } from "../../utils/storage";
 import { parsePinyinSyllablesWithTones } from "../../utils/prosody";
+import {
+  tokenizeTextByLexicon,
+  type TokenLexiconEntry,
+} from "../../utils/tokenizer";
 import ProsodyDisplay from "../ProsodyDisplay";
-
-interface LexiconEntry {
-  word: string;
-  reading: string;
-  meaning: string;
-  level: string;
-}
-
-interface ReadingSegment {
-  text: string;
-  entry?: LexiconEntry;
-}
-
-function tokenizeTextByLexicon(
-  text: string,
-  orderedKeys: string[],
-  lexMap: Map<string, LexiconEntry>
-): ReadingSegment[] {
-  const segments: ReadingSegment[] = [];
-  let cursor = 0;
-  let plainBuf = "";
-
-  const flushPlain = () => {
-    if (plainBuf) {
-      segments.push({ text: plainBuf });
-      plainBuf = "";
-    }
-  };
-
-  while (cursor < text.length) {
-    let matchedWord: string | null = null;
-    for (let i = 0; i < orderedKeys.length; i++) {
-      const k = orderedKeys[i];
-      if (text.startsWith(k, cursor)) {
-        matchedWord = k;
-        break;
-      }
-    }
-    if (matchedWord) {
-      flushPlain();
-      segments.push({ text: matchedWord, entry: lexMap.get(matchedWord) });
-      cursor += matchedWord.length;
-    } else {
-      plainBuf += text[cursor];
-      cursor += 1;
-    }
-  }
-  flushPlain();
-  return segments;
-}
 
 interface ReadingModuleProps {
   program: ProgramType;
@@ -122,16 +78,38 @@ export default function ReadingModule({
   const [fontSize, setFontSize] = useState<"sm" | "md" | "lg">("md");
   const [useSerif, setUseSerif] = useState<boolean>(true);
   const [activeSentenceIdx, setActiveSentenceIdx] = useState<number | null>(null);
-  const [selectedToken, setSelectedToken] = useState<LexiconEntry | null>(null);
+  const [selectedToken, setSelectedToken] = useState<TokenLexiconEntry | null>(null);
   const [inspectorTab, setInspectorTab] = useState<"lexical" | "grammar">("lexical");
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [checkedPassageIds, setCheckedPassageIds] = useState<Record<string, boolean>>({});
+  const [extJlptVocab, setExtJlptVocab] = useState<VocabBankItem[]>([]);
+  const [extHskVocab, setExtHskVocab] = useState<HskVocabBankItem[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (program === "JLPT") {
+      import("../../data/extendedKanaData")
+        .then((m) => {
+          if (!cancelled) setExtJlptVocab(m.VOCAB_EXTENDED_BANK);
+        })
+        .catch(() => {});
+    } else {
+      import("../../data/hskExtendedData")
+        .then((m) => {
+          if (!cancelled) setExtHskVocab(m.HSK_VOCAB_BANK);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [program]);
 
   const activePassage =
     passages.find((p) => p.id === selectedId) ?? passages[0];
 
   const { lexMap, orderedKeys } = useMemo(() => {
-    const map = new Map<string, LexiconEntry>();
+    const map = new Map<string, TokenLexiconEntry>();
     if (program === "JLPT") {
       JLPT_N5_KANJI_CORE.forEach((k) => {
         if (!map.has(k.kanji)) {
@@ -143,6 +121,16 @@ export default function ReadingModule({
           });
         }
       });
+      extJlptVocab.forEach((v) => {
+        if (!map.has(v.word)) {
+          map.set(v.word, {
+            word: v.word,
+            reading: v.reading,
+            meaning: isEn ? v.meaningEn : v.meaningId,
+            level: v.jlpt,
+          });
+        }
+      });
     } else {
       HSK1_CORE_WORDS.forEach((w) => {
         if (!map.has(w.hanzi)) {
@@ -151,6 +139,16 @@ export default function ReadingModule({
             reading: w.pinyin,
             meaning: w.meaning,
             level: "HSK1",
+          });
+        }
+      });
+      extHskVocab.forEach((v) => {
+        if (!map.has(v.hanzi)) {
+          map.set(v.hanzi, {
+            word: v.hanzi,
+            reading: v.pinyin,
+            meaning: isEn ? v.meaningEn : v.meaningId,
+            level: v.level,
           });
         }
       });
@@ -169,7 +167,7 @@ export default function ReadingModule({
       .filter((k) => k.trim().length > 0)
       .sort((a, b) => b.length - a.length);
     return { lexMap: map, orderedKeys: keys };
-  }, [program, cards, isEn]);
+  }, [program, cards, isEn, extJlptVocab, extHskVocab]);
 
   const passageSentences = useMemo(() => {
     if (!activePassage) return [];
@@ -179,9 +177,9 @@ export default function ReadingModule({
       .filter(Boolean);
     return raw.map((sentence) => ({
       text: sentence,
-      segments: tokenizeTextByLexicon(sentence, orderedKeys, lexMap),
+      segments: tokenizeTextByLexicon(sentence, orderedKeys, lexMap, program === "JLPT"),
     }));
-  }, [activePassage, orderedKeys, lexMap]);
+  }, [activePassage, orderedKeys, lexMap, program]);
 
   const relatedGrammar = useMemo(() => {
     if (!activePassage) return [];
@@ -195,7 +193,7 @@ export default function ReadingModule({
 
   if (!activePassage) {
     return (
-      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-8 text-center text-sm text-zinc-400">
+      <div className="bg-panel border b-hairline rounded-md p-8 text-center text-sm ink-2">
         {isEn ? "No reading passages available for this program yet." : "Belum ada bacaan untuk program ini."}
       </div>
     );
@@ -241,14 +239,14 @@ export default function ReadingModule({
   return (
     <div className="space-y-5">
       {/* Passage Selector */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-zinc-900/70 border border-zinc-800 rounded-2xl px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-panel border b-hairline rounded-md px-4 py-3">
         <div>
           <h3 className="font-bold text-base">
             {isEn
               ? `Authentic Reading Comprehension (${program === "JLPT" ? "Dokkai" : "Yuedu"})`
               : `Latihan Membaca Otentik (${program === "JLPT" ? "Dokkai" : "Yuedu"})`}
           </h3>
-          <p className="text-xs text-zinc-400">
+          <p className="text-xs ink-2">
             {isEn
               ? "Read the passage without translation first, listen to audio narration, then answer comprehension questions"
               : "Baca teks tanpa terjemahan dulu, dengarkan audio narasi, lalu jawab soal pemahaman"}
@@ -279,10 +277,10 @@ export default function ReadingModule({
                 }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${
                   locked
-                    ? "bg-zinc-950 border border-zinc-800/60 text-zinc-600 cursor-not-allowed"
+                    ? "bg-canvas border b-hairline ink-3 cursor-not-allowed"
                     : active
-                    ? `${accentBg} text-zinc-950`
-                    : "bg-zinc-950 border border-zinc-800 text-zinc-300 hover:border-zinc-600"
+                    ? `${accentBg} text-[#0C0D10]`
+                    : "bg-canvas border b-hairline ink-2 hover:b-strong"
                 }`}
               >
                 {locked && <Lock className="w-3 h-3" />}
@@ -296,10 +294,10 @@ export default function ReadingModule({
 
       {/* Passage Studio Split View (Interactive Sentences + Lexical/Grammar Inspector) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className={`lg:col-span-8 bg-zinc-900 border ${accentBorder} rounded-2xl p-5 sm:p-6 space-y-4`}>
+        <div className={`lg:col-span-8 bg-panel border ${accentBorder} rounded-md p-5 sm:p-6 space-y-4`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-mono px-2.5 py-0.5 rounded-full bg-zinc-800 text-zinc-200">
+              <span className="text-xs font-mono px-2.5 py-0.5 rounded-full bg-surface ink">
                 {activePassage.level}
               </span>
               <h4 className="font-bold text-base">{activePassage.title}</h4>
@@ -312,7 +310,7 @@ export default function ReadingModule({
               <button
                 type="button"
                 onClick={() => onSpeak(activePassage.passage, program)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 ${accentBg} text-zinc-950 hover:opacity-90`}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 ${accentBg} text-[#0C0D10] hover:opacity-90`}
               >
                 <Volume2 className="w-3.5 h-3.5" /> {isEn ? "Listen" : "Dengarkan Teks"}
               </button>
@@ -339,19 +337,19 @@ export default function ReadingModule({
               <button
                 type="button"
                 onClick={() => setShowReadingAid((v) => !v)}
-                className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-zinc-950 border border-zinc-800 hover:border-zinc-600 text-zinc-300 flex items-center gap-1.5"
+                className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-canvas border b-hairline hover:b-strong ink-2 flex items-center gap-1.5"
               >
                 {showReadingAid ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                 {program === "JLPT" ? "Romaji" : "Gloss"}
               </button>
-              <div className="flex items-center border border-zinc-800 rounded-xl overflow-hidden text-xs font-mono">
+              <div className="flex items-center border b-hairline rounded-xl overflow-hidden text-xs font-mono">
                 {(["sm", "md", "lg"] as const).map((sz) => (
                   <button
                     key={sz}
                     type="button"
                     onClick={() => setFontSize(sz)}
                     className={`px-2 py-1 uppercase ${
-                      fontSize === sz ? `${accentBg} text-zinc-950 font-bold` : "bg-zinc-950 text-zinc-400"
+                      fontSize === sz ? `${accentBg} text-[#0C0D10] font-bold` : "bg-canvas ink-2"
                     }`}
                   >
                     {sz}
@@ -361,14 +359,14 @@ export default function ReadingModule({
               <button
                 type="button"
                 onClick={() => setUseSerif((s) => !s)}
-                className="px-2.5 py-1.5 rounded-xl text-xs font-mono bg-zinc-950 border border-zinc-800 text-zinc-300"
+                className="px-2.5 py-1.5 rounded-xl text-xs font-mono bg-canvas border b-hairline ink-2"
               >
                 {useSerif ? "Serif" : "Sans"}
               </button>
               <button
                 type="button"
                 onClick={() => setShowTranslation((v) => !v)}
-                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-zinc-950 border border-zinc-800 hover:border-zinc-600 text-zinc-300"
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-canvas border b-hairline hover:b-strong ink-2"
               >
                 {showTranslation
                   ? isEn
@@ -382,7 +380,7 @@ export default function ReadingModule({
           </div>
 
           <div
-            className={`bg-zinc-950 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-2.5 select-text ${
+            className={`bg-canvas border b-hairline rounded-xl p-4 sm:p-5 space-y-2.5 select-text ${
               !showRubyTokens ? "hide-ruby" : ""
             } ${fontSize === "sm" ? "text-base" : fontSize === "lg" ? "text-2xl" : "text-lg sm:text-xl"} ${
               useSerif ? "font-serif" : "font-sans"
@@ -457,20 +455,20 @@ export default function ReadingModule({
           </div>
 
           {showReadingAid && (
-            <div className="bg-zinc-950/70 border border-amber-500/30 rounded-xl p-4 text-xs font-mono text-amber-300 leading-relaxed">
+            <div className="bg-canvas border border-amber-500/30 rounded-xl p-4 text-xs font-mono text-amber-300 leading-relaxed">
               {activePassage.readingAid}
             </div>
           )}
 
           {showTranslation && (
-            <div className="bg-zinc-950/70 border border-zinc-800 rounded-xl p-4 text-sm text-zinc-300 leading-relaxed">
+            <div className="bg-canvas border b-hairline rounded-xl p-4 text-sm ink-2 leading-relaxed">
               {activePassage.translation}
             </div>
           )}
         </div>
 
         {/* Right Lexical & Grammar Inspector */}
-        <aside className="lg:col-span-4 border b-hairline rounded-2xl bg-panel overflow-hidden flex flex-col">
+        <aside className="lg:col-span-4 border b-hairline rounded-md bg-panel overflow-hidden flex flex-col">
           <div className="flex border-b b-hairline text-xs font-medium">
             <button
               type="button"
@@ -618,7 +616,7 @@ export default function ReadingModule({
           const key = `${activePassage.id}-${qIdx}`;
           const chosen = answers[key];
           return (
-            <div key={key} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-3">
+            <div key={key} className="bg-panel border b-hairline rounded-md p-5 space-y-3">
               <h5 className="font-semibold text-sm">
                 {qIdx + 1}. {q.q}
               </h5>
@@ -627,7 +625,7 @@ export default function ReadingModule({
                   const selected = chosen === optIdx;
                   const isCorrectOpt = optIdx === q.correct;
 
-                  let cls = "border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-600";
+                  let cls = "b-hairline bg-canvas ink-2 hover:b-strong";
                   if (isChecked) {
                     if (isCorrectOpt) {
                       cls = "border-emerald-500/60 bg-emerald-950/40 text-emerald-200";
@@ -635,7 +633,7 @@ export default function ReadingModule({
                       cls = "border-rose-500/60 bg-rose-950/40 text-rose-200";
                     }
                   } else if (selected) {
-                    cls = `${accentBorder} bg-zinc-800 text-white`;
+                    cls = `${accentBorder} bg-surface text-white`;
                   }
 
                   return (
@@ -657,7 +655,7 @@ export default function ReadingModule({
               </div>
 
               {isChecked && (
-                <p className="text-xs text-zinc-300 bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2.5">
+                <p className="text-xs ink-2 bg-canvas border b-hairline rounded-xl px-3.5 py-2.5">
                   <span className="font-semibold">{isEn ? "Explanation:" : "Pembahasan:"}</span> {q.explanation}
                 </p>
               )}
@@ -672,8 +670,8 @@ export default function ReadingModule({
             onClick={handleEvaluate}
             className={`flex-1 py-3 rounded-xl font-bold text-sm transition ${
               isChecked
-                ? "bg-zinc-800 text-zinc-500 cursor-not-allowed"
-                : `${accentBg} text-zinc-950 hover:opacity-90`
+                ? "bg-surface ink-3 cursor-not-allowed"
+                : `${accentBg} text-[#0C0D10] hover:opacity-90`
             }`}
           >
             {isChecked
@@ -690,7 +688,7 @@ export default function ReadingModule({
               onClick={() => {
                 setCheckedPassageIds((prev) => ({ ...prev, [activePassage.id]: false }));
               }}
-              className="px-5 py-3 rounded-xl font-bold text-sm bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
+              className="px-5 py-3 rounded-xl font-bold text-sm bg-surface hover-surface ink"
             >
               {isEn ? "Try Again" : "Coba Lagi"}
             </button>

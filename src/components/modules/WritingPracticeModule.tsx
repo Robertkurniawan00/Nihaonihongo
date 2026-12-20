@@ -402,7 +402,7 @@ export default function WritingPracticeModule({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-fadeIn">
       {/* Left: Canvas Area */}
-      <div className={`lg:col-span-2 bg-zinc-900 border ${accentBorder} rounded-2xl p-5 space-y-4`}>
+      <div className={`lg:col-span-2 bg-panel border ${accentBorder} rounded-md p-5 space-y-4`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="font-bold text-base flex items-center gap-2">
@@ -411,7 +411,7 @@ export default function WritingPracticeModule({
                 ? `Writing Practice Canvas (${program === "JLPT" ? "Kana & Kanji" : "Hanzi"})`
                 : `Kanvas Latihan Menulis (${program === "JLPT" ? "Kana & Kanji" : "Hanzi"})`}
             </h3>
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs ink-2">
               {isEn
                 ? "Follow the guide grid (Tianzi-ge) to practice stroke proportions and check your overlap score"
                 : "Ikuti garis panduan (Tianzi-ge) untuk melatih proporsi goresan dan cek akurasi bentuk"}
@@ -548,41 +548,49 @@ export default function WritingPracticeModule({
 
         {evalResult && (
           <div
-            className={`rounded-xl px-4 py-3 border text-xs flex flex-wrap items-center justify-between gap-2 animate-fadeIn ${
+            className={`rounded-md px-4 py-3 border text-xs space-y-1.5 animate-fadeIn ${
               evalResult.score >= 60
                 ? "bg-emerald-950/40 border-emerald-700/60 text-emerald-200"
                 : "bg-amber-950/30 border-amber-700/50 text-amber-200"
             }`}
           >
-            <div>
-              <span className="font-bold">
-                {isEn ? "Glyph Overlap Score:" : "Skor Kecocokan Bentuk:"}{" "}
-                <span className="font-mono">{evalResult.score}%</span>
-              </span>
-              <span className="text-zinc-400 ml-2 font-mono">
-                ({isEn ? "Coverage" : "Cakupan"} {evalResult.coveragePct}% •{" "}
-                {isEn ? "Precision" : "Presisi"} {evalResult.precisionPct}%
-                {!customChar.trim() && activePreset?.strokes
-                  ? ` • ${isEn ? "Strokes" : "Goresan"} ${strokes.length}/${activePreset.strokes}`
-                  : ""}
-                )
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="font-bold">
+                  {isEn ? "Glyph Overlap Score:" : "Skor Kecocokan Bentuk:"}{" "}
+                  <span className="font-mono">{evalResult.score}%</span>
+                </span>
+                <span className="ink-3 ml-2 font-mono">
+                  ({isEn ? "Coverage" : "Cakupan"} {evalResult.coveragePct}% ·{" "}
+                  {isEn ? "Precision" : "Presisi"} {evalResult.precisionPct}%
+                  {!customChar.trim() && activePreset?.strokes
+                    ? ` · ${isEn ? "Strokes" : "Goresan"} ${strokes.length}/${activePreset.strokes}`
+                    : ""}
+                  )
+                </span>
+              </div>
+              <span className="font-mono text-[11px]">
+                {!customChar.trim() &&
+                activePreset?.strokes &&
+                Math.abs(strokes.length - activePreset.strokes) >= 2
+                  ? isEn
+                    ? `Expected ${activePreset.strokes} strokes (drew ${strokes.length})`
+                    : `Target ${activePreset.strokes} goresan (digambar ${strokes.length})`
+                  : evalResult.score >= 60
+                  ? isEn
+                    ? "Good proportion (+5 XP)"
+                    : "Proporsi baik (+5 XP)"
+                  : isEn
+                  ? "Trace closer to the guide outline"
+                  : "Ikuti garis panduan lebih rapat"}
               </span>
             </div>
-            <span className="font-mono text-[11px]">
-              {!customChar.trim() &&
-              activePreset?.strokes &&
-              Math.abs(strokes.length - activePreset.strokes) >= 2
-                ? isEn
-                  ? `Note: expected ${activePreset.strokes} strokes (drew ${strokes.length})`
-                  : `Catatan: target ${activePreset.strokes} goresan (digambar ${strokes.length})`
-                : evalResult.score >= 60
-                ? isEn
-                  ? "Strong proportion! (+5 Bonus XP)"
-                  : "Proporsi mantap! (+5 Bonus XP)"
-                : isEn
-                ? "Trace closer to the guide outline"
-                : "Ikuti garis panduan lebih rapat"}
-            </span>
+            {evalResult.flowChecks && evalResult.flowChecks.length > 0 && (
+              <div className="text-[11px] font-mono text-amber-300 border-t b-hairline pt-1.5">
+                {isEn ? "Direction heuristic: " : "Heuristik arah goresan: "}
+                {evalResult.flowChecks.join(" · ")}
+              </div>
+            )}
           </div>
         )}
 
@@ -608,7 +616,7 @@ export default function WritingPracticeModule({
               type="button"
               disabled={strokes.length === 0}
               onClick={handleCheckStrokes}
-              className="px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-700 hover:border-zinc-500 disabled:opacity-40 text-xs font-semibold flex items-center gap-1.5 text-zinc-200"
+              className="px-3 py-2 rounded-xl bg-canvas border b-strong hover:b-strong disabled:opacity-40 text-xs font-semibold flex items-center gap-1.5 ink"
             >
               <Target className="w-3.5 h-3.5" /> {isEn ? "Check Accuracy" : "Cek Akurasi"}
             </button>
@@ -620,8 +628,8 @@ export default function WritingPracticeModule({
             onClick={handleMarkPracticed}
             className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
               strokes.length > 0
-                ? `${accentBg} text-zinc-950 hover:opacity-90`
-                : "bg-zinc-800 text-zinc-500 cursor-not-allowed"
+                ? `${accentBg} text-[#0C0D10] hover:opacity-90`
+                : "bg-surface ink-3 cursor-not-allowed"
             }`}
           >
             <CheckCircle2 className="w-4 h-4" />{" "}
@@ -631,9 +639,9 @@ export default function WritingPracticeModule({
       </div>
 
       {/* Right: Character Selector */}
-      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4">
+      <div className="bg-panel border b-hairline rounded-md p-5 space-y-4">
         <div>
-          <span className="text-xs font-mono text-zinc-400">
+          <span className="text-xs font-mono ink-2">
             {isEn ? "Active Character" : "Karakter Aktif"}
           </span>
           <div className="flex items-baseline gap-3 mt-1">
@@ -646,14 +654,14 @@ export default function WritingPracticeModule({
                     ? ` • ${activePreset.strokes} ${isEn ? "strokes" : "goresan"}`
                     : ""}
                 </p>
-                <p className="text-xs text-zinc-300">{activePreset.meaning}</p>
+                <p className="text-xs ink-2">{activePreset.meaning}</p>
               </div>
             )}
           </div>
         </div>
 
         <div>
-          <label className="text-xs text-zinc-400 block mb-1">
+          <label className="text-xs ink-2 block mb-1">
             {isEn ? "Type Custom Character (optional):" : "Ketik Karakter Kustom (opsional):"}
           </label>
           <input
@@ -674,13 +682,13 @@ export default function WritingPracticeModule({
                 ? "e.g. 汉"
                 : "Mis. 汉"
             }
-            className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-zinc-500"
+            className="w-full bg-canvas border b-hairline rounded-xl px-3 py-2 text-sm focus:outline-none focus:b-strong"
           />
         </div>
 
         <div>
           <div className="flex items-center justify-between gap-2 mb-2">
-            <span className="text-xs font-semibold text-zinc-400">
+            <span className="text-xs font-semibold ink-2">
               {isEn ? "Select Practice Character:" : "Pilih Karakter Latihan:"} ({presets.length})
             </span>
             <button
@@ -689,7 +697,7 @@ export default function WritingPracticeModule({
                 setShowExtendedSet((s) => !s);
                 setSelectedIdx(0);
               }}
-              className="text-[11px] font-mono px-2 py-0.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition"
+              className="text-[11px] font-mono px-2 py-0.5 rounded-lg bg-surface hover-surface ink transition"
             >
               {showExtendedSet
                 ? isEn
@@ -712,8 +720,8 @@ export default function WritingPracticeModule({
                   }}
                   className={`px-2 py-0.5 rounded-lg text-[10px] font-mono border transition ${
                     jlptScriptMode === sm
-                      ? `${accentBg} text-zinc-950 border-transparent font-bold`
-                      : "bg-zinc-950 border-zinc-800 text-zinc-400"
+                      ? `${accentBg} text-[#0C0D10] border-transparent font-bold`
+                      : "bg-canvas b-hairline ink-2"
                   }`}
                 >
                   {sm === "all"
@@ -745,10 +753,10 @@ export default function WritingPracticeModule({
                   }}
                   className={`relative py-2 rounded-xl border text-lg font-bold transition ${
                     active
-                      ? `${accentBg} text-zinc-950 border-transparent`
+                      ? `${accentBg} text-[#0C0D10] border-transparent`
                       : done
                       ? "bg-emerald-950/30 border-emerald-700/50 text-emerald-300"
-                      : "bg-zinc-950 border-zinc-800 hover:border-zinc-600 text-zinc-200"
+                      : "bg-canvas b-hairline hover:b-strong ink"
                   }`}
                 >
                   {p.char}

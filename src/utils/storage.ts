@@ -1,5 +1,6 @@
 import { DAILY_BLOCKS, createInitialFlashcards, type Flashcard, type ProgramType } from "../data/curriculumData.ts";
 import { addDaysISO, getLocalDateISO } from "./sm2.ts";
+import { clearReviewLog, loadReviewLog, saveReviewLog, type ReviewLogEntry } from "./reviewLog.ts";
 import type { AppLang } from "../i18n/translations.ts";
 
 export function getRecommendedLevelForMonth(program: ProgramType, month: number): string {
@@ -39,7 +40,6 @@ const KEYS = {
   completedModules: "nihaonihongo_completed_modules_v1",
   notes: "nihaonihongo_study_notes_v1",
   cardNotes: "nihaonihongo_card_notes_v1",
-  pointsState: "nihaonihongo_points_state_v1",
   mistakes: "nihaonihongo_mistakes_v1",
   prefs: "nihaonihongo_prefs_v1",
   battleStats: "nihaonihongo_battle_stats_v1",
@@ -47,14 +47,13 @@ const KEYS = {
   passedExams: "nihaonihongo_passed_exams_v1",
   mockHistory: "nihaonihongo_mock_history_v1",
   practicedChars: "nihaonihongo_practiced_chars_v1",
-  fortuneCollection: "nihaonihongo_fortune_collection_v1",
   lastBackupAt: "nihaonihongo_last_backup_v1",
 };
 
 const DAY_NAMES_ID = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 const DAY_NAMES_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export type AppTheme = "doraemon" | "dark" | "light";
+export type AppTheme = "dark" | "light";
 
 export interface UserPreferences {
   program: ProgramType;
@@ -68,6 +67,7 @@ export interface UserPreferences {
   dailyIntensityHours?: 2 | 5 | 10;
   preferredVoiceJa?: string;
   preferredVoiceZh?: string;
+  scheduler?: "fsrs" | "sm2";
 }
 
 const DEFAULT_PREFERENCES: UserPreferences = {
@@ -82,6 +82,7 @@ const DEFAULT_PREFERENCES: UserPreferences = {
   dailyIntensityHours: 10,
   preferredVoiceJa: "",
   preferredVoiceZh: "",
+  scheduler: "fsrs",
 };
 
 export function loadPreferences(): UserPreferences {
@@ -102,12 +103,7 @@ export function loadPreferences(): UserPreferences {
       const timerSoundEnabled =
         typeof parsed.timerSoundEnabled === "boolean" ? parsed.timerSoundEnabled : true;
       const lang: AppLang = parsed.lang === "en" ? "en" : "id";
-      const theme: AppTheme =
-        parsed.theme === "light"
-          ? "light"
-          : parsed.theme === "doraemon"
-          ? "doraemon"
-          : "dark";
+      const theme: AppTheme = parsed.theme === "light" ? "light" : "dark";
       const srsDueOnly = typeof parsed.srsDueOnly === "boolean" ? parsed.srsDueOnly : false;
       const srsNewCap =
         typeof parsed.srsNewCap === "number" && parsed.srsNewCap >= 0 ? Math.floor(parsed.srsNewCap) : 0;
@@ -117,6 +113,7 @@ export function loadPreferences(): UserPreferences {
           : 10;
       const preferredVoiceJa = typeof parsed.preferredVoiceJa === "string" ? parsed.preferredVoiceJa : "";
       const preferredVoiceZh = typeof parsed.preferredVoiceZh === "string" ? parsed.preferredVoiceZh : "";
+      const scheduler: "fsrs" | "sm2" = parsed.scheduler === "sm2" ? "sm2" : "fsrs";
       return {
         program,
         month,
@@ -129,6 +126,7 @@ export function loadPreferences(): UserPreferences {
         dailyIntensityHours,
         preferredVoiceJa,
         preferredVoiceZh,
+        scheduler,
       };
     }
   } catch {
@@ -346,11 +344,11 @@ export function getXpRankProgress(xp: number): {
   progressPct: number;
 } {
   const tiers = [
-    { min: 0, name: "Starter" },
-    { min: 300, name: "Kanji & Hanzi Apprentice" },
-    { min: 1000, name: "Immersion Striker" },
-    { min: 2500, name: "NihaoNihongo Elite" },
-    { min: 5000, name: "NihaoNihongo Grandmaster" },
+    { min: 0, name: "Foundations" },
+    { min: 300, name: "Elementary" },
+    { min: 1000, name: "Intermediate" },
+    { min: 2500, name: "Upper-Intermediate" },
+    { min: 5000, name: "Advanced" },
   ];
   let idx = 0;
   for (let i = 0; i < tiers.length; i++) {
@@ -412,72 +410,6 @@ export function loadCompletedModules(): string[] {
 
 export function saveCompletedModules(ids: string[]): void {
   localStorage.setItem(KEYS.completedModules, JSON.stringify(Array.from(new Set(ids))));
-}
-
-export interface PointLogEntry {
-  id: string;
-  label: string;
-  delta: number;
-  timestamp: string;
-}
-
-export interface PointsState {
-  points: number;
-  unlockedItems: string[];
-  equippedItems: string[];
-  claimedQuestsDate: string;
-  claimedQuests: string[];
-  pointLog: PointLogEntry[];
-}
-
-export function createDefaultPointsState(todayStr: string = getLocalDateISO()): PointsState {
-  return {
-    points: 50,
-    unlockedItems: [],
-    equippedItems: [],
-    claimedQuestsDate: todayStr,
-    claimedQuests: [],
-    pointLog: [
-      {
-        id: "welcome",
-        label: "Bonus Sambutan Pelajar Baru",
-        delta: 50,
-        timestamp: todayStr,
-      },
-    ],
-  };
-}
-
-export function loadPointsState(todayStr: string = getLocalDateISO()): PointsState {
-  const fallback = createDefaultPointsState(todayStr);
-  try {
-    const raw = localStorage.getItem(KEYS.pointsState);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as Partial<PointsState>;
-    if (!parsed || typeof parsed !== "object") return fallback;
-
-    const sameDay = parsed.claimedQuestsDate === todayStr;
-    return {
-      points: typeof parsed.points === "number" && parsed.points >= 0 ? Math.floor(parsed.points) : 0,
-      unlockedItems: Array.isArray(parsed.unlockedItems)
-        ? parsed.unlockedItems.filter((x): x is string => typeof x === "string")
-        : [],
-      equippedItems: Array.isArray(parsed.equippedItems)
-        ? parsed.equippedItems.filter((x): x is string => typeof x === "string")
-        : [],
-      claimedQuestsDate: todayStr,
-      claimedQuests: sameDay && Array.isArray(parsed.claimedQuests)
-        ? parsed.claimedQuests.filter((x): x is string => typeof x === "string")
-        : [],
-      pointLog: Array.isArray(parsed.pointLog) ? parsed.pointLog.slice(0, 30) : [],
-    };
-  } catch {
-    return fallback;
-  }
-}
-
-export function savePointsState(state: PointsState): void {
-  localStorage.setItem(KEYS.pointsState, JSON.stringify(state));
 }
 
 export interface MistakeEntry {
@@ -632,27 +564,6 @@ export function saveBattleWrongWeights(weights: Record<string, number>): void {
   }
 }
 
-export function loadFortuneCollection(): string[] {
-  try {
-    if (typeof localStorage === "undefined") return [];
-    const raw = localStorage.getItem(KEYS.fortuneCollection);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
-export function saveFortuneCollection(items: string[]): void {
-  try {
-    if (typeof localStorage === "undefined") return;
-    localStorage.setItem(KEYS.fortuneCollection, JSON.stringify(Array.from(new Set(items))));
-  } catch {
-    // ignore
-  }
-}
-
 export interface FullBackupPayload {
   version: 2;
   exportedAt: string;
@@ -663,11 +574,11 @@ export interface FullBackupPayload {
   completedModules: string[];
   studyNotes?: string;
   cardNotes?: Record<string, string>;
-  pointsState?: PointsState;
   mistakes?: MistakeEntry[];
   passedExams?: Record<string, number>;
   battleStats?: BattleStats;
   prefs?: UserPreferences;
+  reviewLog?: ReviewLogEntry[];
 }
 
 export function loadLastBackupAt(): string | null {
@@ -710,6 +621,9 @@ function sanitizeImportedCards(rawCards: unknown[]): Flashcard[] {
       repetitions: typeof c.repetitions === "number" && c.repetitions >= 0 ? Math.floor(c.repetitions) : 0,
       nextReview: typeof c.nextReview === "string" && c.nextReview.length >= 10 ? c.nextReview : getLocalDateISO(),
       isCustom: Boolean(c.isCustom),
+      stability: typeof c.stability === "number" && Number.isFinite(c.stability) ? c.stability : undefined,
+      difficulty: typeof c.difficulty === "number" && Number.isFinite(c.difficulty) ? c.difficulty : undefined,
+      lapses: typeof c.lapses === "number" && Number.isFinite(c.lapses) ? Math.max(0, Math.floor(c.lapses)) : undefined,
     });
   });
   return clean;
@@ -727,11 +641,11 @@ export function exportAllBackupJson(todayStr: string = getLocalDateISO()): strin
     completedModules: loadCompletedModules(),
     studyNotes: loadStudyNotes(),
     cardNotes: loadCardNotes(),
-    pointsState: loadPointsState(todayStr),
     mistakes: loadMistakes(),
     passedExams: loadPassedExams(),
     battleStats: loadBattleStats(),
     prefs: loadPreferences(),
+    reviewLog: loadReviewLog(),
   };
   saveLastBackupAt(exportedAt);
   return JSON.stringify(payload, null, 2);
@@ -759,10 +673,6 @@ export function importAllBackupJson(raw: string): FullBackupPayload {
     parsed.cardNotes && typeof parsed.cardNotes === "object" && !Array.isArray(parsed.cardNotes)
       ? (parsed.cardNotes as Record<string, string>)
       : loadCardNotes();
-  const pointsState =
-    parsed.pointsState && typeof parsed.pointsState.points === "number"
-      ? parsed.pointsState
-      : loadPointsState();
   const mistakes = Array.isArray(parsed.mistakes) ? parsed.mistakes.slice(0, 25) : [];
   const passedExams =
     parsed.passedExams && typeof parsed.passedExams === "object" && !Array.isArray(parsed.passedExams)
@@ -776,7 +686,6 @@ export function importAllBackupJson(raw: string): FullBackupPayload {
   saveDailyState(dailyState);
   saveStudyNotes(studyNotes);
   saveCardNotes(cardNotes);
-  savePointsState(pointsState);
   saveMistakes(mistakes);
   savePassedExams(passedExams);
   if (parsed.battleStats && typeof parsed.battleStats === "object") {
@@ -784,6 +693,10 @@ export function importAllBackupJson(raw: string): FullBackupPayload {
   }
   if (parsed.prefs && typeof parsed.prefs === "object") {
     savePreferences({ ...loadPreferences(), ...parsed.prefs });
+  }
+  const reviewLog = Array.isArray(parsed.reviewLog) ? parsed.reviewLog : loadReviewLog();
+  if (Array.isArray(parsed.reviewLog)) {
+    saveReviewLog(parsed.reviewLog);
   }
 
   return {
@@ -796,11 +709,11 @@ export function importAllBackupJson(raw: string): FullBackupPayload {
     completedModules,
     studyNotes,
     cardNotes,
-    pointsState,
     mistakes,
     passedExams,
     battleStats: parsed.battleStats,
     prefs: parsed.prefs,
+    reviewLog,
   };
 }
 
@@ -811,6 +724,7 @@ export function resetAllLocalProgress(todayStr: string = getLocalDateISO()): voi
   localStorage.removeItem(`${KEYS.battleStats}_JLPT`);
   localStorage.removeItem(`${KEYS.battleStats}_HSK`);
   localStorage.removeItem(KEYS.legacyChecked);
+  clearReviewLog();
   saveFlashcards(createInitialFlashcards(todayStr));
 }
 

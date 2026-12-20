@@ -38,8 +38,8 @@ import {
   computeProficiencyMatrix,
   type DailyHistoryEntry,
 } from "../utils/storage";
+import type { RetentionStats } from "../utils/reviewLog";
 import { getLocalDateISO } from "../utils/sm2";
-import MascotBuddy, { MascotMood } from "./MascotBuddy";
 
 interface DashboardTabProps {
   program: ProgramType;
@@ -62,9 +62,6 @@ interface DashboardTabProps {
   hsk1Status?: JlptN5GraduationStatus;
   unlockedJlptTiers?: JlptTier[];
   unlockedHskTiers?: HskTier[];
-  mascotMood: MascotMood;
-  equippedItems: string[];
-  points: number;
   sessionsDone: number;
   timerRunning: boolean;
   mins: string;
@@ -78,6 +75,8 @@ interface DashboardTabProps {
   todayLoggedHours?: number;
   streak?: number;
   passedExams?: Record<string, number>;
+  retention30d?: RetentionStats;
+  leechCount?: number;
   todayStr?: string;
   onNavigateSrsLevel?: (level: string) => void;
   onChangeMonth: (m: number) => void;
@@ -86,7 +85,6 @@ interface DashboardTabProps {
   onResetTimer: () => void;
   onChangeNotes: (notes: string) => void;
   onNavigateTab: (tab: "teacher" | "modules" | "battle" | "srs" | "mocktest") => void;
-  onSpeak: (text: string, prog: ProgramType) => void;
 }
 
 export default function DashboardTab({
@@ -105,9 +103,6 @@ export default function DashboardTab({
   hsk1Status,
   unlockedJlptTiers = ["N5", "N4", "N3", "N2", "N1"],
   unlockedHskTiers,
-  mascotMood,
-  equippedItems,
-  points,
   sessionsDone,
   timerRunning,
   mins,
@@ -121,6 +116,8 @@ export default function DashboardTab({
   todayLoggedHours = 0,
   streak = 0,
   passedExams = {},
+  retention30d,
+  leechCount = 0,
   todayStr = getLocalDateISO(),
   onNavigateSrsLevel,
   onChangeMonth,
@@ -129,7 +126,6 @@ export default function DashboardTab({
   onResetTimer,
   onChangeNotes,
   onNavigateTab,
-  onSpeak,
 }: DashboardTabProps) {
   const { t, lang } = useI18n();
   const localizedTarget = getLocalizedTarget(target, lang, program, month);
@@ -199,12 +195,20 @@ export default function DashboardTab({
           </div>
           <div className="p-4">
             <div className="text-[10px] font-mono uppercase tracking-wider ink-3 mb-1">
-              {isEn ? "Deck Retention" : "Penguasaan Dek"}
+              {isEn ? "True Retention (30d)" : "Retensi Nyata (30h)"}
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="font-mono text-2xl font-medium ink">{kpis.masteredPct}%</span>
+              <span className="font-mono text-2xl font-medium ink">
+                {retention30d && retention30d.retentionPct !== null
+                  ? `${retention30d.retentionPct}%`
+                  : "—"}
+              </span>
               <span className="text-xs ink-3">
-                {kpis.examsPassedCount} {isEn ? "exams passed" : "ujian lulus"}
+                {retention30d && retention30d.total > 0
+                  ? `${retention30d.total} ${isEn ? "reviews" : "ulasan"}${leechCount > 0 ? ` · ${leechCount} leech` : ""}`
+                  : isEn
+                  ? `${kpis.masteredPct}% mature`
+                  : `${kpis.masteredPct}% matang`}
               </span>
             </div>
           </div>
@@ -258,9 +262,8 @@ export default function DashboardTab({
                   isHskMonthLocked(m, program, unlockedHskTiers ?? ["HSK1", "HSK2", "HSK3", "HSK4", "HSK5", "HSK6"]);
                 return (
                   <option key={m} value={m} disabled={locked}>
-                    {locked ? `🔒 ` : ""}
                     {t("monthWord")} {m}
-                    {locked ? (isEn ? " (Pass prev tier)" : " (Lulus level sblm)") : ""}
+                    {locked ? (isEn ? " — Locked" : " — Terkunci") : ""}
                   </option>
                 );
               })}
@@ -532,8 +535,8 @@ export default function DashboardTab({
                     }`}
                   >
                     <div className="flex items-center justify-between text-[11px] font-mono mb-1">
-                      <span className="font-semibold ink">
-                        {locked ? "🔒 " : ""}
+                      <span className="font-semibold ink inline-flex items-center gap-1">
+                        {locked && <Lock className="w-3 h-3 ink-3" />}
                         {row.level}
                       </span>
                       <span className="ink-2">
@@ -648,19 +651,9 @@ export default function DashboardTab({
         </section>
       </div>
 
-      {/* Right Column: Mascot Buddy, Progress, Quick Timer & Shortcuts */}
-      <div className="space-y-6">
-        <MascotBuddy
-          program={program}
-          mood={mascotMood}
-          equippedItems={equippedItems}
-          points={points}
-          accentBorder={accentBorder}
-          accentText={accentText}
-          onSpeakCheer={onSpeak}
-        />
-
-        <div className="bg-panel border b-hairline rounded p-4">
+      {/* Right Column: Progress, Quick Focus, Module Shortcuts & Study Notes */}
+      <div className="space-y-5">
+        <div className="bg-panel border b-hairline rounded-md p-4">
           <div className="flex justify-between items-center mb-2">
             <span className="text-xs font-mono uppercase tracking-wider ink-3">{t("dailyProgress")}</span>
             <span className={`text-base font-bold font-mono tnum ${accentText}`}>{progress}%</span>

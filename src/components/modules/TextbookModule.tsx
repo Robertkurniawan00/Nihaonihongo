@@ -127,19 +127,19 @@ export default function TextbookModule({
               type="button"
               disabled={seriesLocked}
               onClick={() => setSelectedSeries(series.id)}
-              className={`text-left rounded-2xl p-4 border transition-all duration-200 ${
+              className={`text-left rounded-md p-4 border transition-all duration-200 ${
                 seriesLocked
-                  ? "bg-zinc-900/30 border-zinc-800/50 opacity-55 cursor-not-allowed"
+                  ? "bg-panel b-hairline opacity-55 cursor-not-allowed"
                   : active
-                  ? `bg-zinc-900 ${accentBorder} shadow-lg hover:-translate-y-0.5`
-                  : "bg-zinc-900/60 border-zinc-800 hover:border-zinc-600 hover:-translate-y-0.5"
+                  ? `bg-panel ${accentBorder} shadow-lg hover:-translate-y-0.5`
+                  : "bg-panel b-hairline hover:b-strong hover:-translate-y-0.5"
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-300 truncate">
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-surface ink-2 truncate">
                   {series.publisher}
                 </span>
-                <span className="text-[11px] font-mono text-zinc-400 flex items-center gap-1 shrink-0">
+                <span className="text-[11px] font-mono ink-2 flex items-center gap-1 shrink-0">
                   {seriesLocked ? (
                     <>
                       <Lock className="w-3.5 h-3.5 text-amber-400" /> N4+
@@ -147,15 +147,15 @@ export default function TextbookModule({
                   ) : (
                     <>
                       {doneCount}/{seriesUnits.length}
-                      <BookOpen className={`w-3.5 h-3.5 ${active ? accentText : "text-zinc-500"}`} />
+                      <BookOpen className={`w-3.5 h-3.5 ${active ? accentText : "ink-3"}`} />
                     </>
                   )}
                 </span>
               </div>
-              <h3 className={`font-bold text-sm mt-2.5 ${active ? accentText : "text-zinc-100"}`}>
+              <h3 className={`font-bold text-sm mt-2.5 ${active ? accentText : "ink"}`}>
                 {series.name}
               </h3>
-              <p className="text-[11px] font-mono text-zinc-400 mt-0.5">{series.levels}</p>
+              <p className="text-[11px] font-mono ink-2 mt-0.5">{series.levels}</p>
             </button>
           );
         })}
@@ -163,13 +163,13 @@ export default function TextbookModule({
 
       {/* Selected Series Banner + Unit Pattern Search */}
       {activeSeriesMeta && (
-        <div className={`bg-zinc-900/80 border ${accentBorder} rounded-2xl p-5 space-y-3 animate-slideUp`}>
+        <div className={`bg-panel border ${accentBorder} rounded-md p-5 space-y-3 animate-slideUp`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-lg font-bold">{activeSeriesMeta.name}</h3>
-              <p className="text-xs text-zinc-400 mt-0.5">{activeSeriesMeta.description}</p>
+              <p className="text-xs ink-2 mt-0.5">{activeSeriesMeta.description}</p>
             </div>
-            <span className="text-xs font-mono px-3 py-1 rounded-full bg-zinc-950 border border-zinc-800 text-zinc-300">
+            <span className="text-xs font-mono px-3 py-1 rounded-full bg-canvas border b-hairline ink-2">
               {units.filter((u) => completedIds.has(u.id)).length} / {units.length}{" "}
               {isEn ? "Units Done" : "Bab Selesai"}
             </span>
@@ -183,7 +183,7 @@ export default function TextbookModule({
                 ? "Search grammar pattern, topic, or level across all textbooks (e.g. N5, 起来, ば)..."
                 : "Cari pola tata bahasa, topik, atau level di semua buku teks (mis. N5, 起来, ば)..."
             }
-            className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-zinc-500"
+            className="w-full bg-canvas border b-hairline rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:b-strong"
           />
         </div>
       )}
@@ -205,14 +205,14 @@ export default function TextbookModule({
           return (
             <div
               key={unit.id}
-              className={`bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4 transition-all animate-slideUp ${
+              className={`bg-panel border b-hairline rounded-md p-5 space-y-4 transition-all animate-slideUp ${
                 isUnitLocked ? "opacity-65" : ""
               } ${isShaking ? "animate-shake border-rose-500/70" : ""}`}
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-xs font-mono px-2.5 py-0.5 rounded-full bg-zinc-800 text-zinc-200">
+                    <span className="text-xs font-mono px-2.5 py-0.5 rounded-full bg-surface ink">
                       {unit.volume}
                     </span>
                     <span className={`text-xs font-mono font-semibold ${accentText}`}>
@@ -231,7 +231,7 @@ export default function TextbookModule({
                     )}
                   </div>
                   <h4 className="text-base font-bold mt-2">{unit.topic}</h4>
-                  <p className="text-xs text-zinc-400 mt-1">{unit.canDoOrFocus}</p>
+                  <p className="text-xs ink-2 mt-1">{unit.canDoOrFocus}</p>
                 </div>
 
                 {unit.vocabImport && (
@@ -250,10 +250,10 @@ export default function TextbookModule({
                     }
                     className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0 transition ${
                       isUnitLocked
-                        ? "bg-zinc-950 text-zinc-600 border border-zinc-800 cursor-not-allowed"
+                        ? "bg-canvas ink-3 border b-hairline cursor-not-allowed"
                         : existingCharacters.has(unit.vocabImport.character)
                         ? "bg-emerald-950/60 text-emerald-400 border border-emerald-800/50"
-                        : `${accentBg} text-zinc-950 hover:opacity-90`
+                        : `${accentBg} text-[#0C0D10] hover:opacity-90`
                     }`}
                   >
                     {existingCharacters.has(unit.vocabImport.character) ? (
@@ -278,7 +278,7 @@ export default function TextbookModule({
                 {unit.keyPatterns.map((pat) => (
                   <span
                     key={pat}
-                    className="text-xs font-mono px-2.5 py-1 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-200"
+                    className="text-xs font-mono px-2.5 py-1 rounded-lg bg-canvas border b-hairline ink"
                   >
                     {pat}
                   </span>
@@ -286,16 +286,16 @@ export default function TextbookModule({
               </div>
 
               {/* Example Sentence */}
-              <div className="bg-zinc-950 border border-zinc-800/80 rounded-xl p-4 flex items-start justify-between gap-3">
+              <div className="bg-canvas border b-hairline rounded-xl p-4 flex items-start justify-between gap-3">
                 <div className="space-y-1">
-                  <p className="text-sm sm:text-base font-medium text-zinc-100">{unit.example}</p>
+                  <p className="text-sm sm:text-base font-medium ink">{unit.example}</p>
                   <p className="text-xs font-mono text-amber-400">{unit.reading}</p>
-                  <p className="text-xs text-zinc-400">{unit.meaning}</p>
+                  <p className="text-xs ink-2">{unit.meaning}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => onSpeak(unit.example, unit.program)}
-                  className="p-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-200 shrink-0 transition"
+                  className="p-2 rounded-xl bg-panel hover-surface ink shrink-0 transition"
                   title={isEn ? "Play example sentence" : "Putar contoh kalimat"}
                 >
                   <Volume2 className="w-4 h-4" />
@@ -303,12 +303,12 @@ export default function TextbookModule({
               </div>
 
               {/* Unit Mini Drill */}
-              <div className="border-t border-zinc-800 pt-3.5 space-y-2.5">
-                <p className="text-xs font-semibold text-zinc-300">{unit.drill.question}</p>
+              <div className="border-t b-hairline pt-3.5 space-y-2.5">
+                <p className="text-xs font-semibold ink-2">{unit.drill.question}</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {unit.drill.options.map((opt, optIdx) => {
                     const selected = chosen === optIdx;
-                    let cls = "bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-zinc-600";
+                    let cls = "bg-canvas b-hairline ink-2 hover:b-strong";
                     if (selected) {
                       cls = isCorrect
                         ? "bg-emerald-950/50 border-emerald-500/70 text-emerald-200"
@@ -322,7 +322,7 @@ export default function TextbookModule({
                         onClick={() => handleAnswer(unit.id, optIdx, unit.drill.correct)}
                         className={`px-3 py-2.5 rounded-xl border text-xs font-medium text-left flex items-center justify-between transition ${
                           isUnitLocked
-                            ? "bg-zinc-950/40 border-zinc-800/50 text-zinc-500 cursor-not-allowed"
+                            ? "bg-canvas b-hairline ink-3 cursor-not-allowed"
                             : cls
                         }`}
                       >
@@ -338,8 +338,8 @@ export default function TextbookModule({
                   })}
                 </div>
                 {chosen !== undefined && (
-                  <p className="text-xs text-zinc-400 bg-zinc-950/70 border border-zinc-800 rounded-xl px-3 py-2 animate-fadeIn">
-                    <strong className="text-zinc-200">{isEn ? "Explanation:" : "Penjelasan:"}</strong>{" "}
+                  <p className="text-xs ink-2 bg-canvas border b-hairline rounded-xl px-3 py-2 animate-fadeIn">
+                    <strong className="ink">{isEn ? "Explanation:" : "Penjelasan:"}</strong>{" "}
                     {unit.drill.explanation}
                   </p>
                 )}

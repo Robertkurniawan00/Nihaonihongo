@@ -346,7 +346,7 @@ export default function MockTestTab({
           <h2 className="text-xl font-bold">
             {t("mockTitle")} ({program})
           </h2>
-          <p className="text-xs text-zinc-400">
+          <p className="text-xs ink-2">
             {t("mockSubtitle")} {answeredCount} / {questions.length} {t("mockQuestionsWord")}
           </p>
         </div>
@@ -363,7 +363,7 @@ export default function MockTestTab({
                 ? examSecondsLeft <= 60 && !quizSubmitted
                   ? "bg-rose-950/70 border-rose-500 text-rose-300 animate-pulse"
                   : "bg-amber-950/60 border-amber-600/60 text-amber-300"
-                : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
+                : "bg-panel b-hairline ink-2 hover:b-strong"
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
@@ -380,7 +380,7 @@ export default function MockTestTab({
               setShuffleSeed((Date.now() & 0xfffffff) || 1);
               handleReset();
             }}
-            className="px-3 py-1.5 rounded-xl border bg-zinc-900 border-zinc-800 hover:border-zinc-600 text-xs font-semibold text-zinc-300 flex items-center gap-1.5 transition"
+            className="px-3 py-1.5 rounded-xl border bg-panel b-hairline hover:b-strong text-xs font-semibold ink-2 flex items-center gap-1.5 transition"
           >
             <Shuffle className="w-3.5 h-3.5" />
             {lang === "en" ? "Shuffle" : "Acak Soal"}
@@ -391,7 +391,7 @@ export default function MockTestTab({
       {quizScore !== null && (() => {
         const passed = quizScore >= passThreshold;
         return (
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-zinc-900 border border-emerald-500/50 px-4 py-2.5 rounded-2xl font-mono font-bold text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-panel border border-emerald-500/50 px-4 py-2.5 rounded-md font-mono font-bold text-sm">
             <div className="flex items-center gap-2">
               <Award className={`w-5 h-5 ${passed ? "text-emerald-400" : "text-amber-400"}`} />
               <span className={passed ? "text-emerald-400" : "text-amber-400"}>
@@ -408,13 +408,13 @@ export default function MockTestTab({
               {passed ? `${t("mockPassBadge")} (≥ ${passThreshold}%)` : `${t("mockReviewBadge")} (< ${passThreshold}%)`}
             </span>
             {sectionBreakdown.length > 0 && (
-              <div className="w-full pt-2 mt-1 border-t border-zinc-800 flex flex-wrap gap-2 text-[11px]">
+              <div className="w-full pt-2 mt-1 border-t b-hairline flex flex-wrap gap-2 text-[11px]">
                 {sectionBreakdown.map((sb) => (
                   <span
                     key={sb.sec}
-                    className="px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-300 font-normal"
+                    className="px-2 py-0.5 rounded bg-canvas border b-hairline ink-2 font-normal"
                   >
-                    {sb.sec}: <strong className="text-zinc-100">{sb.hit}/{sb.total}</strong> ({sb.pct}%)
+                    {sb.sec}: <strong className="ink">{sb.hit}/{sb.total}</strong> ({sb.pct}%)
                   </span>
                 ))}
               </div>
@@ -423,7 +423,7 @@ export default function MockTestTab({
         );
       })()}
 
-      <div className="bg-zinc-900/70 border border-zinc-800 rounded-2xl px-4 py-2.5 text-xs text-zinc-300 flex flex-wrap items-center justify-between gap-2">
+      <div className="bg-panel border b-hairline rounded-md px-4 py-2.5 text-xs ink-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           {(program === "JLPT" && isN5GateActive) || isHskGateActive ? (
             <Lock className="w-4 h-4 text-amber-400 shrink-0" />
@@ -455,8 +455,8 @@ export default function MockTestTab({
               }}
               className={`px-2 py-0.5 rounded-lg font-mono text-[11px] ${
                 questionCap === cap
-                  ? `${accentBg} text-zinc-950 font-bold`
-                  : "bg-zinc-950 border border-zinc-800 text-zinc-400"
+                  ? `${accentBg} text-[#0C0D10] font-bold`
+                  : "bg-canvas border b-hairline ink-2"
               }`}
             >
               {cap === 0 ? (lang === "en" ? "All" : "Semua") : `${cap} ${t("mockQuestionsWord")}`}
@@ -475,7 +475,7 @@ export default function MockTestTab({
                   });
                 }
               }}
-              className="px-2 py-0.5 rounded-lg font-mono text-[11px] bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
+              className="px-2 py-0.5 rounded-lg font-mono text-[11px] bg-surface hover-surface ink"
             >
               {lang === "en" ? "Next Unanswered" : "Ke Belum Dijawab"}
             </button>
@@ -484,7 +484,7 @@ export default function MockTestTab({
       </div>
 
       {/* Level Filter Pills */}
-      <div className="flex flex-wrap items-center gap-1.5 bg-zinc-900/70 border border-zinc-800 rounded-2xl px-4 py-2.5">
+      <div className="flex flex-wrap items-center gap-1.5 bg-panel border b-hairline rounded-md px-4 py-2.5">
         <button
           type="button"
           disabled={isN5GateActive || Boolean(isHskGateActive)}
@@ -494,10 +494,10 @@ export default function MockTestTab({
           }}
           className={`px-2.5 py-1 rounded-lg text-xs font-mono flex items-center gap-1 transition ${
             isN5GateActive || isHskGateActive
-              ? "text-zinc-600 cursor-not-allowed"
+              ? "ink-3 cursor-not-allowed"
               : levelFilter === "ALL"
-              ? `${accentBg} text-zinc-950 font-bold`
-              : "text-zinc-400 hover:text-zinc-200"
+              ? `${accentBg} text-[#0C0D10] font-bold`
+              : "ink-2 hover:ink"
           }`}
         >
           {(isN5GateActive || isHskGateActive) && <Lock className="w-3 h-3" />}
@@ -516,17 +516,17 @@ export default function MockTestTab({
               }}
               className={`px-2.5 py-1 rounded-lg text-xs font-mono flex items-center gap-1 transition ${
                 locked
-                  ? "text-zinc-600 cursor-not-allowed border border-zinc-800/50"
+                  ? "ink-3 cursor-not-allowed border b-hairline"
                   : levelFilter === lvl
-                  ? `${accentBg} text-zinc-950 font-bold`
+                  ? `${accentBg} text-[#0C0D10] font-bold`
                   : lvl === recommendedLevel
                   ? "border border-amber-500/40 text-amber-300"
-                  : "text-zinc-400 hover:text-zinc-200"
+                  : "ink-2 hover:ink"
               }`}
             >
               {locked && <Lock className="w-3 h-3" />}
               {lvl}
-              {!locked && lvl === recommendedLevel ? " ★" : ""}
+              {!locked && lvl === recommendedLevel ? " ·" : ""}
             </button>
           );
         })}
@@ -544,8 +544,8 @@ export default function MockTestTab({
               }}
               className={`px-2.5 py-1 rounded-lg text-[11px] font-mono transition ${
                 sectionFilter === sec.key
-                  ? "bg-zinc-200 text-zinc-950 font-bold"
-                  : "bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-zinc-200"
+                  ? "bg-zinc-200 text-[#0C0D10] font-bold"
+                  : "bg-panel border b-hairline ink-2 hover:ink"
               }`}
             >
               {lang === "en" ? sec.en : sec.id}
@@ -555,8 +555,8 @@ export default function MockTestTab({
       )}
 
       {questions.length > 1 && (
-        <div className="flex flex-wrap items-center gap-1.5 bg-zinc-900/50 border border-zinc-800/80 rounded-2xl px-3.5 py-2">
-          <span className="text-[11px] font-mono text-zinc-500 mr-1">
+        <div className="flex flex-wrap items-center gap-1.5 bg-panel border b-hairline rounded-md px-3.5 py-2">
+          <span className="text-[11px] font-mono ink-3 mr-1">
             {lang === "en" ? "Jump:" : "Soal:"}
           </span>
           {questions.map((qItem, idx) => {
@@ -564,15 +564,15 @@ export default function MockTestTab({
             const isAnswered = ans !== undefined;
             const isRight = quizSubmitted && ans === qItem.correct;
             const isWrong = quizSubmitted && ans !== qItem.correct;
-            let pillCls = "bg-zinc-950 border-zinc-800 text-zinc-400 hover:border-zinc-600";
+            let pillCls = "bg-canvas b-hairline ink-2 hover:b-strong";
             if (isRight) {
               pillCls = "bg-emerald-950/60 border-emerald-500/60 text-emerald-300";
             } else if (isWrong) {
               pillCls = "bg-rose-950/60 border-rose-500/60 text-rose-300";
             } else if (idx === focusedIdx) {
-              pillCls = `${accentBg} text-zinc-950 border-transparent font-bold`;
+              pillCls = `${accentBg} text-[#0C0D10] border-transparent font-bold`;
             } else if (isAnswered) {
-              pillCls = "bg-zinc-800 border-zinc-600 text-zinc-100";
+              pillCls = "bg-surface b-strong ink";
             }
             return (
               <button
@@ -593,7 +593,7 @@ export default function MockTestTab({
 
       <div className="space-y-5">
         {questions.length === 0 ? (
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-8 text-center text-xs text-zinc-400">
+          <div className="bg-panel border b-hairline rounded-md p-8 text-center text-xs ink-2">
             {lang === "en"
               ? "No questions match this level & section filter yet. Try 'All Sections'."
               : "Belum ada soal pada kombinasi level & bagian ini. Coba pilih 'Semua Bagian'."}
@@ -613,8 +613,8 @@ export default function MockTestTab({
                 cardRefs.current[idx] = el;
               }}
               onClick={() => setFocusedIdx(idx)}
-              className={`bg-zinc-900 border rounded-2xl p-6 space-y-4 transition ${
-                idx === focusedIdx ? `${accentBorder} ring-1 ring-white/10` : "border-zinc-800"
+              className={`bg-panel border rounded-md p-6 space-y-4 transition ${
+                idx === focusedIdx ? `${accentBorder} ring-1 ring-white/10` : "b-hairline"
               }`}
             >
               <div className="flex items-start justify-between gap-3">
@@ -626,13 +626,13 @@ export default function MockTestTab({
                     <button
                       type="button"
                       onClick={() => onSpeak(item.speakText!, item.program)}
-                      className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
+                      className="p-1.5 rounded-lg bg-surface hover-surface ink"
                       title={lang === "en" ? "Play question audio" : "Putar audio soal"}
                     >
                       <Volume2 className="w-3.5 h-3.5" />
                     </button>
                   )}
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-400">
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-surface ink-2">
                     {item.level}{item.section ? ` • ${item.section.toUpperCase()}` : ""}
                   </span>
                 </div>
@@ -644,17 +644,17 @@ export default function MockTestTab({
                   const isCorrectOpt = optIdx === item.correct;
 
                   let btnStyle =
-                    "border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700";
+                    "b-hairline bg-canvas ink-2 hover:b-strong";
                   if (quizSubmitted) {
                     if (isCorrectOpt) {
                       btnStyle = "border-emerald-500/60 bg-emerald-950/40 text-emerald-200";
                     } else if (selected && !isCorrectOpt) {
                       btnStyle = "border-rose-500/60 bg-rose-950/40 text-rose-200";
                     } else {
-                      btnStyle = "border-zinc-800 bg-zinc-950/50 text-zinc-500";
+                      btnStyle = "b-hairline bg-canvas ink-3";
                     }
                   } else if (selected) {
-                    btnStyle = `${accentBorder} bg-zinc-800 text-white`;
+                    btnStyle = `${accentBorder} bg-surface text-white`;
                   }
 
                   return (
@@ -682,7 +682,7 @@ export default function MockTestTab({
                   className={`text-xs px-3.5 py-2.5 rounded-xl border ${
                     isRight
                       ? "bg-emerald-950/30 border-emerald-800/50 text-emerald-300"
-                      : "bg-zinc-950 border-zinc-800 text-zinc-300"
+                      : "bg-canvas b-hairline ink-2"
                   }`}
                 >
                   <span className="font-semibold">{t("mockExplanationLabel")}:</span> {expl}
@@ -700,8 +700,8 @@ export default function MockTestTab({
             onClick={() => evaluateQuiz(false)}
             className={`w-full py-3.5 rounded-xl font-bold text-sm transition ${
               allAnswered
-                ? `${accentBg} text-zinc-950 hover:opacity-90`
-                : "bg-zinc-800 text-zinc-500 cursor-not-allowed"
+                ? `${accentBg} text-[#0C0D10] hover:opacity-90`
+                : "bg-surface ink-3 cursor-not-allowed"
             }`}
           >
             {allAnswered
@@ -712,7 +712,7 @@ export default function MockTestTab({
           <button
             type="button"
             onClick={handleReset}
-            className="w-full py-3.5 rounded-xl font-bold text-sm bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition flex items-center justify-center gap-2"
+            className="w-full py-3.5 rounded-xl font-bold text-sm bg-surface hover-surface ink transition flex items-center justify-center gap-2"
           >
             <RotateCcw className="w-4 h-4" /> {t("mockRetry")}
           </button>

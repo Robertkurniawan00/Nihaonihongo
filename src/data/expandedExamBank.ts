@@ -503,7 +503,7 @@ export const EXPANDED_MOCK_QUESTIONS: MockQuestion[] = [
       "2: 面白い"
     ],
     "correct": 1,
-    "explanation": "Pembahasan Migii Star-Order: Susunan kalimat lengkap: きのう [1: 本屋で] [2: 面白い] [★ 4: 新しい] [3: 辞書を] 買いました。(Kemarin di toko buku saya membeli kamus baru yang menarik). Bintang berada pada urutan ke-3, yaitu nomor 4 (新しい).",
+    "explanation": "Pembahasan Urutan Bintang: Susunan kalimat lengkap: きのう [1: 本屋で] [2: 面白い] [★ 4: 新しい] [3: 辞書を] 買いました。(Kemarin di toko buku saya membeli kamus baru yang menarik). Bintang berada pada urutan ke-3, yaitu nomor 4 (新しい).",
     "explanationEn": "Explanation (Star Order): Complete order is きのう [1: 本屋で] [2: 面白い] [★ 4: 新しい] [3: 辞書を] 買いました. Position ★ is 4 (新しい)."
   },
   {

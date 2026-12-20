@@ -14,6 +14,7 @@ import {
 import type { ProgramType } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
 import type { WeeklyBarPoint, MockAttemptEntry } from "../utils/storage";
+import type { RetentionStats } from "../utils/reviewLog";
 
 interface AnalyticsTabProps {
   program: ProgramType;
@@ -23,6 +24,9 @@ interface AnalyticsTabProps {
   heatmap14: { date: string; hours: number }[];
   passedExams?: Record<string, number>;
   mockHistory?: MockAttemptEntry[];
+  retention7d?: RetentionStats;
+  retention30d?: RetentionStats;
+  leechCount?: number;
   lastBackupAt?: string | null;
   isTauri: boolean;
   goServiceStatus: "unknown" | "online" | "offline";
@@ -42,6 +46,9 @@ export default function AnalyticsTab({
   heatmap14,
   passedExams = {},
   mockHistory = [],
+  retention7d,
+  retention30d,
+  leechCount = 0,
   lastBackupAt = null,
   isTauri,
   goServiceStatus,
@@ -70,8 +77,7 @@ export default function AnalyticsTab({
         import("./SrsFlashcardTab"),
         import("./ListeningTab"),
         import("./MockTestTab"),
-        import("./BattleDrillRPG"),
-        import("./PointsQuestsShopTab"),
+        import("./SpeedRecallDrill"),
         import("./FocusTimerTab"),
         import("../data/authenticModules"),
         import("../data/extendedKanaData"),
@@ -108,11 +114,11 @@ export default function AnalyticsTab({
   return (
     <div className="space-y-6 animate-fadeIn">
       {/* Live Weekly Hours Chart */}
-      <section className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6">
+      <section className="bg-panel border b-hairline rounded-md p-6">
         <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
           <div>
             <h2 className="text-lg font-bold">{t("weeklyConsistencyTitle")}</h2>
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs ink-2">
               {t("weeklyConsistencyDesc")} ({todayStr})
             </p>
           </div>
@@ -123,14 +129,14 @@ export default function AnalyticsTab({
             <button
               type="button"
               onClick={onExportBackup}
-              className="text-xs px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 flex items-center gap-1.5 transition"
+              className="text-xs px-3 py-1.5 rounded-xl bg-surface hover-surface ink flex items-center gap-1.5 transition"
             >
               <Download className="w-3.5 h-3.5" /> {t("backupJson")}
             </button>
             <button
               type="button"
               onClick={() => backupInputRef.current?.click()}
-              className="text-xs px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 flex items-center gap-1.5 transition"
+              className="text-xs px-3 py-1.5 rounded-xl bg-surface hover-surface ink flex items-center gap-1.5 transition"
             >
               <Upload className="w-3.5 h-3.5" /> {t("restoreJson")}
             </button>
@@ -145,7 +151,7 @@ export default function AnalyticsTab({
               type="button"
               onClick={handlePrepareOfflineCache}
               disabled={warmingCache}
-              className="text-xs px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-zinc-200 flex items-center gap-1.5 transition"
+              className="text-xs px-3 py-1.5 rounded-xl bg-surface hover-surface disabled:opacity-50 ink flex items-center gap-1.5 transition"
             >
               <HardDriveDownload className="w-3.5 h-3.5" />
               {warmingCache
@@ -182,7 +188,7 @@ export default function AnalyticsTab({
                 <button
                   type="button"
                   onClick={() => setConfirmReset(false)}
-                  className="text-[11px] px-2 py-0.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition"
+                  className="text-[11px] px-2 py-0.5 rounded-lg bg-surface hover-surface ink transition"
                 >
                   {lang === "en" ? "Cancel" : "Batal"}
                 </button>
@@ -202,13 +208,56 @@ export default function AnalyticsTab({
               </span>
             )}
             {lastBackupAt && (
-              <span className="text-zinc-400 font-mono">
+              <span className="ink-2 font-mono">
                 {lang === "en" ? "Last JSON backup:" : "Backup terakhir:"}{" "}
                 {lastBackupAt.slice(0, 16).replace("T", " ")} UTC
               </span>
             )}
           </div>
         )}
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 border b-hairline rounded bg-panel divide-y lg:divide-y-0 lg:divide-x divide-[var(--border)] mb-4 tnum font-mono">
+          <div className="p-3">
+            <div className="text-[10px] uppercase tracking-wider ink-3">
+              {lang === "en" ? "Retention 7d" : "Retensi 7h"}
+            </div>
+            <div className="text-lg font-medium ink">
+              {retention7d && retention7d.retentionPct !== null ? `${retention7d.retentionPct}%` : "—"}
+            </div>
+            <div className="text-[10px] ink-3">
+              {retention7d ? `${retention7d.total} ${lang === "en" ? "reviews" : "ulasan"}` : "0"}
+            </div>
+          </div>
+          <div className="p-3">
+            <div className="text-[10px] uppercase tracking-wider ink-3">
+              {lang === "en" ? "Retention 30d" : "Retensi 30h"}
+            </div>
+            <div className="text-lg font-medium ink">
+              {retention30d && retention30d.retentionPct !== null ? `${retention30d.retentionPct}%` : "—"}
+            </div>
+            <div className="text-[10px] ink-3">
+              {retention30d ? `${retention30d.total} ${lang === "en" ? "reviews" : "ulasan"}` : "0"}
+            </div>
+          </div>
+          <div className="p-3">
+            <div className="text-[10px] uppercase tracking-wider ink-3">
+              {lang === "en" ? "Avg Response" : "Rata Respons"}
+            </div>
+            <div className="text-lg font-medium ink">
+              {retention30d && retention30d.avgElapsedSec !== null
+                ? `${retention30d.avgElapsedSec}s`
+                : "—"}
+            </div>
+            <div className="text-[10px] ink-3">30d window</div>
+          </div>
+          <div className="p-3">
+            <div className="text-[10px] uppercase tracking-wider ink-3">
+              {lang === "en" ? "Active Leeches" : "Kartu Leech"}
+            </div>
+            <div className="text-lg font-medium ink">{leechCount}</div>
+            <div className="text-[10px] ink-3">≥4 lapses / 14d</div>
+          </div>
+        </div>
 
         <div className="grid grid-cols-7 gap-3 items-end h-44 pt-4">
           {weeklyChart.map((d) => {
@@ -219,25 +268,25 @@ export default function AnalyticsTab({
                 className="flex flex-col items-center gap-2 h-full justify-end"
                 title={`${d.date}: ${d.hours} ${t("hoursUnitShort")}`}
               >
-                <span className="text-xs font-mono text-zinc-400">
+                <span className="text-xs font-mono ink-2">
                   {d.hours}
                   {t("hourLetter")}
                 </span>
-                <div className="w-full max-w-[40px] bg-zinc-800 rounded-t-lg h-full flex items-end overflow-hidden">
+                <div className="w-full max-w-[40px] bg-surface rounded-t-lg h-full flex items-end overflow-hidden">
                   <div
                     className={`w-full ${accentBg} rounded-t-lg transition-all duration-300`}
                     style={{ height: `${heightPct}%` }}
                   />
                 </div>
-                <span className="text-xs font-medium text-zinc-300">{d.label}</span>
+                <span className="text-xs font-medium ink-2">{d.label}</span>
               </div>
             );
           })}
         </div>
 
         {/* 14-Day Heatmap */}
-        <div className="mt-6 pt-5 border-t border-zinc-800/80 flex flex-wrap items-center justify-between gap-3">
-          <span className="text-xs font-semibold text-zinc-400">{t("heatmapTitle")}</span>
+        <div className="mt-6 pt-5 border-t b-hairline flex flex-wrap items-center justify-between gap-3">
+          <span className="text-xs font-semibold ink-2">{t("heatmapTitle")}</span>
           <div className="flex items-center gap-1.5 flex-wrap">
             {heatmap14.map((cell) => {
               const intensity =
@@ -251,12 +300,12 @@ export default function AnalyticsTab({
                   ? program === "JLPT"
                     ? "bg-emerald-900/70"
                     : "bg-amber-900/70"
-                  : "bg-zinc-800";
+                  : "bg-surface";
               return (
                 <div
                   key={cell.date}
                   title={`${cell.date}: ${cell.hours} ${t("hoursUnitShort")}`}
-                  className={`w-6 h-6 rounded-md border border-zinc-700/50 transition hover:scale-110 ${intensity}`}
+                  className={`w-6 h-6 rounded-md border b-strong transition hover:scale-110 ${intensity}`}
                 />
               );
             })}
@@ -265,7 +314,7 @@ export default function AnalyticsTab({
       </section>
 
       {/* Exam Records & Tier Certification */}
-      <section className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-3">
+      <section className="bg-panel border b-hairline rounded-md p-6 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Award className={`w-5 h-5 ${accentText}`} />
@@ -273,13 +322,13 @@ export default function AnalyticsTab({
               {lang === "en" ? "Recorded Exam Mastery" : "Rekor Kelulusan Ujian"}
             </h3>
           </div>
-          <span className="text-xs font-mono text-zinc-400">
+          <span className="text-xs font-mono ink-2">
             {examEntries.length} {lang === "en" ? "tiers passed" : "level lulus"}
           </span>
         </div>
 
         {examEntries.length === 0 ? (
-          <p className="text-xs text-zinc-400">
+          <p className="text-xs ink-2">
             {lang === "en"
               ? "No tier certification exam recorded yet. Pass N5 (80%+) or HSK 1 (75%+) in Mock Test to unlock higher tiers."
               : "Belum ada rekor kelulusan tryout resmi. Luluskan simulasi N5 (>=80%) atau HSK 1 (>=75%) di menu Simulasi Ujian."}
@@ -291,11 +340,11 @@ export default function AnalyticsTab({
               return (
                 <div
                   key={key}
-                  className="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2.5 flex items-center justify-between"
+                  className="bg-canvas border b-hairline rounded-xl px-3 py-2.5 flex items-center justify-between"
                 >
                   <div>
-                    <div className="text-[10px] font-mono uppercase text-zinc-500">{prog}</div>
-                    <div className="text-sm font-bold text-zinc-100">{tier}</div>
+                    <div className="text-[10px] font-mono uppercase ink-3">{prog}</div>
+                    <div className="text-sm font-bold ink">{tier}</div>
                   </div>
                   <span className="text-xs font-mono font-bold text-emerald-400">{bestPct}%</span>
                 </div>
@@ -305,17 +354,17 @@ export default function AnalyticsTab({
         )}
 
         {mockHistory.length > 0 && (
-          <div className="pt-3 border-t border-zinc-800 space-y-2">
-            <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
+          <div className="pt-3 border-t b-hairline space-y-2">
+            <div className="text-[11px] font-mono uppercase tracking-wider ink-2">
               {lang === "en" ? "Recent Practice Attempts" : "Riwayat Tryout Terbaru"}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
               {mockHistory.slice(0, 6).map((m) => (
                 <div
                   key={m.id}
-                  className="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 flex items-center justify-between text-xs font-mono"
+                  className="bg-canvas border b-hairline rounded-xl px-3 py-2 flex items-center justify-between text-xs font-mono"
                 >
-                  <span className="text-zinc-300">
+                  <span className="ink-2">
                     {m.date} · {m.program} {m.level}
                     {m.timed ? " ⏱" : ""}
                   </span>
@@ -365,16 +414,16 @@ export default function AnalyticsTab({
           return (
             <div
               key={item.name}
-              className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-2"
+              className="bg-panel border b-hairline rounded-md p-4 space-y-2"
             >
               <div className="flex items-center justify-between">
                 <Icon className={`w-5 h-5 ${accentText}`} />
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-300">
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-surface ink-2">
                   {item.status}
                 </span>
               </div>
               <h4 className="font-semibold text-sm">{item.name}</h4>
-              <p className="text-xs text-zinc-400">{item.desc}</p>
+              <p className="text-xs ink-2">{item.desc}</p>
             </div>
           );
         })}

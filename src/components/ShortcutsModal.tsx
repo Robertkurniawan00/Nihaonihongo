@@ -50,8 +50,8 @@ export default function ShortcutsModal({ open, lang, onClose }: ShortcutsModalPr
               <div className="flex justify-between">
                 <span className="ink-2">
                   {isEn
-                    ? "Cycle Theme (Doraemon Sky / Night / Washi)"
-                    : "Ganti Tema (Doraemon Sky / Malam / Washi)"}
+                    ? "Toggle Theme (Dark / Paper)"
+                    : "Ganti Tema (Gelap / Kertas)"}
                 </span>
                 <span className="kbd">T</span>
               </div>
