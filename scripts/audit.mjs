@@ -66,7 +66,7 @@ for (const [filePath, text] of contents) {
 
 // 2. Legacy dark-only zinc utility classes (surfaces must use semantic tokens)
 const LEGACY_ZINC_RE =
-  /\b(?:bg-zinc-(?:950|900|800)|border-zinc-(?:800|700)|text-zinc-(?:100|200|300|400|500))\b/;
+  /\b(?:bg-zinc-(?:950|900|800|200|100)|bg-white\b|border-zinc-(?:800|700)|text-zinc-(?:100|200|300|400|500))/;
 for (const filePath of files) {
   const rel = path.relative(ROOT, filePath).replace(/\\/g, "/");
   const lines = contents.get(filePath).split(/\r?\n/);

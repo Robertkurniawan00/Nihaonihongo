@@ -40,6 +40,8 @@ type audioService struct {
 	maxEntries   int
 	maxDiskFiles int
 	diskCache    string
+	cacheHits    int64
+	cacheMisses  int64
 	ttsFetchFn   ttsFetchFunc
 }
 
@@ -344,9 +346,17 @@ func newMuxWithOptions(fetchFn ttsFetchFunc, maxEntries int, diskCacheDir string
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{
-			"status":  "ok",
-			"service": "audio-shadowing",
+		svc.ttsMu.Lock()
+		hits := svc.cacheHits
+		misses := svc.cacheMisses
+		entries := len(svc.ttsCache)
+		svc.ttsMu.Unlock()
+		writeJSON(w, http.StatusOK, map[string]any{
+			"status":       "ok",
+			"service":      "audio-shadowing",
+			"cache_hits":   hits,
+			"cache_misses": misses,
+			"cache_items":  entries,
 		})
 	})
 
@@ -390,6 +400,9 @@ func newMuxWithOptions(fetchFn ttsFetchFunc, maxEntries int, diskCacheDir string
 
 		cacheKey := tl + "|" + text
 		if cached, hit := svc.getCachedTTS(cacheKey); hit {
+			svc.ttsMu.Lock()
+			svc.cacheHits++
+			svc.ttsMu.Unlock()
 			w.Header().Set("Content-Type", detectAudioContentType(cached))
 			w.Header().Set("Cache-Control", "public, max-age=86400")
 			w.Header().Set("X-TTS-Cache", "HIT")
@@ -397,6 +410,9 @@ func newMuxWithOptions(fetchFn ttsFetchFunc, maxEntries int, diskCacheDir string
 			_, _ = w.Write(cached)
 			return
 		}
+		svc.ttsMu.Lock()
+		svc.cacheMisses++
+		svc.ttsMu.Unlock()
 
 		if svc.ttsFetchFn == nil {
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "TTS fetcher unavailable"})

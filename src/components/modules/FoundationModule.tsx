@@ -461,7 +461,7 @@ export default function FoundationModule({
                     onClick={() => setKanjiCategory(cat.key)}
                     className={`px-2.5 py-1 rounded-lg text-xs font-medium transition ${
                       kanjiCategory === cat.key
-                        ? "bg-zinc-200 text-[#0C0D10] font-semibold"
+                        ? "btn-solid font-semibold"
                         : "bg-canvas border b-hairline ink-2 hover:ink"
                     }`}
                   >

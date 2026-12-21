@@ -388,6 +388,10 @@ export default function App() {
       preferredVoiceJa,
       preferredVoiceZh,
     });
+    invoke("save_kv_state", {
+      key: "srs_prefs",
+      value: JSON.stringify({ scheduler, desiredRetention }),
+    }).catch(() => {});
   }, [
     program,
     month,
@@ -487,6 +491,23 @@ export default function App() {
       .catch(() => {
         // Web preview fallback
       });
+
+    invoke<string | null>("load_kv_state", { key: "srs_prefs" })
+      .then((raw) => {
+        if (!active || !raw) return;
+        const parsed = JSON.parse(raw) as { scheduler?: string; desiredRetention?: number };
+        if (parsed.scheduler === "fsrs" || parsed.scheduler === "sm2") {
+          setScheduler(parsed.scheduler);
+        }
+        if (
+          typeof parsed.desiredRetention === "number" &&
+          parsed.desiredRetention >= 0.8 &&
+          parsed.desiredRetention <= 0.95
+        ) {
+          setDesiredRetention(Number(parsed.desiredRetention.toFixed(2)));
+        }
+      })
+      .catch(() => {});
 
     invoke<string | null>("load_kv_state", { key: "review_log" })
       .then((raw) => {
@@ -851,8 +872,20 @@ export default function App() {
     setCards(createInitialFlashcards(todayStr));
   };
 
+  const handleToggleSuspendCard = useCallback((cardId: number) => {
+    setCards((prev) =>
+      prev.map((c) => (c.id === cardId ? { ...c, suspended: !c.suspended } : c))
+    );
+  }, []);
+
   const handlePassExamLevel = useCallback(
-    (prog: ProgramType, level: string, pct: number, timed = false) => {
+    (
+      prog: ProgramType,
+      level: string,
+      pct: number,
+      timed = false,
+      sectionBreakdown?: Record<string, { hit: number; total: number; pct: number }>
+    ) => {
       const key = `${prog}:${level}`;
       const rounded = Math.round(pct);
       setPassedExams((prev) => {
@@ -869,6 +902,7 @@ export default function App() {
             level,
             pct: rounded,
             timed,
+            sectionBreakdown,
           },
           ...prev,
         ].slice(0, 12)
@@ -1045,9 +1079,9 @@ export default function App() {
 
   const programCardsSummary = useMemo(() => {
     const scoped = cards.filter((c) => c.program === program);
-    const due = scoped.filter((c) => c.nextReview <= todayStr).length;
-    const mature = scoped.filter((c) => c.intervalDays >= 6).length;
-    const learning = scoped.filter((c) => c.repetitions > 0 && c.intervalDays < 6).length;
+    const due = scoped.filter((c) => !c.suspended && c.nextReview <= todayStr).length;
+    const mature = scoped.filter((c) => !c.suspended && c.intervalDays >= 6).length;
+    const learning = scoped.filter((c) => !c.suspended && c.repetitions > 0 && c.intervalDays < 6).length;
     return { total: scoped.length, due, mature, learning };
   }, [cards, program, todayStr]);
 
@@ -1597,6 +1631,7 @@ export default function App() {
               onImportCards={handleImportCards}
               onUpdateCard={handleUpdateCard}
               onDeleteCard={handleDeleteCard}
+              onToggleSuspendCard={handleToggleSuspendCard}
               onResetDeck={handleResetDeck}
               onSpeak={(txt, prog, rateOverride) => speakText(txt, prog, undefined, rateOverride)}
             />
@@ -1634,7 +1669,9 @@ export default function App() {
               accentBg={accentBg}
               accentBorder={accentBorder}
               onAwardXp={awardXp}
-              onPassLevel={(lvl, pct, timed) => handlePassExamLevel(program, lvl, pct, timed)}
+              onPassLevel={(lvl, pct, timed, breakdown) =>
+                handlePassExamLevel(program, lvl, pct, timed, breakdown)
+              }
               onRecordMistakes={handleRecordMistakes}
               onSpeak={(txt, prog) => speakText(txt, prog)}
             />

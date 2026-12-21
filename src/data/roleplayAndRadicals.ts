@@ -763,4 +763,8 @@ export const RADICAL_BUILD_PUZZLES: RadicalBuildPuzzle[] = [
   { kanji: "語", radicals: ["言", "吾"], meaning: "bahasa / kata (kataru)", meaningEn: "language / word (kataru)", reading: "ゴ / かたる", level: "N5", distractors: ["舌", "心", "山", "川"] },
   { kanji: "読", radicals: ["言", "売"], meaning: "membaca (yomu)", meaningEn: "read (yomu)", reading: "ドク / よむ", level: "N5", distractors: ["耳", "目", "田", "火"] },
   { kanji: "答", radicals: ["⺮", "合"], meaning: "jawaban (kotae)", meaningEn: "answer (kotae)", reading: "トウ / こたえ", level: "N4", distractors: ["言", "門", "心", "水"] },
+  { kanji: "明", radicals: ["日", "月"], meaning: "terang / besok (akarui)", meaningEn: "bright (akarui)", reading: "メイ / あかるい", level: "N5", distractors: ["木", "火", "水", "土"] },
+  { kanji: "好", radicals: ["女", "子"], meaning: "suka (suki)", meaningEn: "like / fond (suki)", reading: "コウ / すき", level: "N5", distractors: ["男", "口", "手", "心"] },
+  { kanji: "信", radicals: ["亻", "言"], meaning: "percaya / pesan (shinjiru)", meaningEn: "trust / message (shinjiru)", reading: "シン / しんじる", level: "N4", distractors: ["木", "耳", "目", "日"] },
+  { kanji: "働", radicals: ["亻", "動"], meaning: "bekerja (hataraku)", meaningEn: "work (hataraku)", reading: "ドウ / はたらく", level: "N4", distractors: ["力", "心", "口", "山"] },
 ];

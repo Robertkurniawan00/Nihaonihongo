@@ -12,6 +12,12 @@ import {
   type JlptTier,
 } from "../utils/progression";
 import { playPentatonicSuccess, playSoftError } from "../utils/sound";
+import {
+  clearExcludedIds,
+  loadExcludedIds,
+  normalizeSectionKey,
+  saveExcludedIds,
+} from "../utils/examUtils";
 import type { MistakeEntry } from "../utils/storage";
 
 interface MockTestTabProps {
@@ -24,7 +30,12 @@ interface MockTestTabProps {
   accentBg: string;
   accentBorder: string;
   onAwardXp: (amount: number) => void;
-  onPassLevel?: (level: string, pct: number, timed?: boolean) => void;
+  onPassLevel?: (
+    level: string,
+    pct: number,
+    timed?: boolean,
+    sectionBreakdown?: Record<string, { hit: number; total: number; pct: number }>
+  ) => void;
   onRecordMistakes?: (mistakes: Omit<MistakeEntry, "id" | "recordedAt">[]) => void;
   onSpeak?: (text: string, prog: ProgramType) => void;
 }
@@ -45,38 +56,6 @@ const HSK_SECTION_LABELS: Array<{ key: string; id: string; en: string }> = [
   { key: "grammar", id: "Grammar & Nada", en: "Grammar & Tones" },
   { key: "reading", id: "Reading & Hanzi", en: "Reading & Hanzi" },
 ];
-
-function normalizeSectionKey(program: ProgramType, rawSection?: string): string {
-  const s = (rawSection || "bunpo").toLowerCase();
-  if (program === "JLPT") {
-    if (s === "bunpou") return "bunpo";
-    return s;
-  }
-  if (s === "bunpo" || s === "bunpou" || s === "grammar") return "grammar";
-  if (s === "listening" || s === "choukai") return "listening";
-  return "reading";
-}
-
-function loadExcludedIds(program: ProgramType): string[] {
-  try {
-    if (typeof localStorage === "undefined") return [];
-    const raw = localStorage.getItem(`nihao_mock_excluded_${program}`);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveExcludedIds(program: ProgramType, ids: string[]): void {
-  try {
-    if (typeof localStorage === "undefined") return;
-    localStorage.setItem(`nihao_mock_excluded_${program}`, JSON.stringify(ids.slice(-2000)));
-  } catch {
-    // ignore storage errors
-  }
-}
 
 export default function MockTestTab({
   program,
@@ -111,6 +90,8 @@ export default function MockTestTab({
     loadExcludedIds(program)
   );
   const [examTimed, setExamTimed] = useState<boolean>(false);
+  const [strictAudio, setStrictAudio] = useState<boolean>(false);
+  const [playedOnceIds, setPlayedOnceIds] = useState<Set<string>>(() => new Set());
   const [examSecondsLeft, setExamSecondsLeft] = useState<number>(EXAM_DURATION_SEC);
   const [focusedIdx, setFocusedIdx] = useState<number>(0);
   const cardRefs = useRef<Array<HTMLDivElement | null>>([]);
@@ -343,6 +324,16 @@ export default function MockTestTab({
         if (pct >= passThreshold) playPentatonicSuccess();
         else playSoftError();
       }
+      const secBreakdown: Record<string, { hit: number; total: number; pct: number }> = {};
+      questions.forEach((q) => {
+        const sk = normalizeSectionKey(program, q.section);
+        if (!secBreakdown[sk]) secBreakdown[sk] = { hit: 0, total: 0, pct: 0 };
+        secBreakdown[sk].total += 1;
+        if (quizAnswers[q.id] === q.correct) secBreakdown[sk].hit += 1;
+      });
+      Object.values(secBreakdown).forEach((s) => {
+        s.pct = Math.round((s.hit / Math.max(1, s.total)) * 100);
+      });
       const totalInLevel =
         levelFilter === "ALL"
           ? 0
@@ -353,7 +344,7 @@ export default function MockTestTab({
         levelFilter !== "ALL" &&
         questions.length >= minUnlockQuestions
       ) {
-        onPassLevel?.(levelFilter, pct, examTimed);
+        onPassLevel?.(levelFilter, pct, examTimed, secBreakdown);
       }
       if (wrongList.length > 0) {
         onRecordMistakes?.(wrongList);
@@ -401,6 +392,7 @@ export default function MockTestTab({
     setQuizScore(null);
     setCorrectCount(0);
     setFocusedIdx(0);
+    setPlayedOnceIds(new Set());
     setExamSecondsLeft(EXAM_DURATION_SEC);
   }, []);
 
@@ -457,16 +449,26 @@ export default function MockTestTab({
             <button
               type="button"
               onClick={() => {
-                setExcludedWrongIds([]);
-                saveExcludedIds(program, []);
+                // Reset only the currently filtered level/section IDs when filtered, else all
+                if (levelFilter === "ALL" && sectionFilter === "ALL") {
+                  setExcludedWrongIds([]);
+                  clearExcludedIds(program);
+                } else {
+                  const activeIds = new Set(levelAndSectionPool.map((q) => q.id));
+                  setExcludedWrongIds((prev) => {
+                    const remaining = prev.filter((id) => !activeIds.has(id));
+                    saveExcludedIds(program, remaining);
+                    return remaining;
+                  });
+                }
                 setShuffleSeed((Date.now() & 0xfffffff) || 1);
                 handleReset();
               }}
               className="px-2.5 py-1.5 rounded-xl border bg-canvas b-hairline hover:b-strong text-[11px] font-mono ink-3 hover:ink transition"
               title={
                 lang === "en"
-                  ? "Failed questions are excluded so you always get completely new items."
-                  : "Soal salah selalu dikeluarkan agar diganti soal baru."
+                  ? "Reset retired wrong IDs for current filter"
+                  : "Reset daftar soal salah untuk filter aktif"
               }
             >
               {lang === "en"
@@ -474,6 +476,31 @@ export default function MockTestTab({
                 : `Diganti: ${excludedWrongIds.length} (Reset)`}
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              setStrictAudio((v) => !v);
+              setPlayedOnceIds(new Set());
+            }}
+            className={`px-2.5 py-1.5 rounded border text-[11px] font-mono transition ${
+              strictAudio
+                ? "bg-amber-950/60 border-amber-600/60 text-amber-300 font-semibold"
+                : "bg-canvas b-hairline ink-3 hover:ink"
+            }`}
+            title={
+              lang === "en"
+                ? "Exam-strict mode: listening audio plays once per question"
+                : "Mode ketat ujian: audio listening hanya bisa diputar 1x"
+            }
+          >
+            {strictAudio
+              ? lang === "en"
+                ? "Audio: 1x Strict"
+                : "Audio: 1x Ketat"
+              : lang === "en"
+              ? "Audio: Free"
+              : "Audio: Bebas"}
+          </button>
         </div>
       </div>
 
@@ -689,6 +716,13 @@ export default function MockTestTab({
       )}
 
       <div className="space-y-5">
+        {levelAndSectionPool.length > 0 && freshPool.length === 0 && (
+          <div className="bg-amber-950/30 border border-amber-600/40 rounded px-4 py-2 text-[11px] font-mono text-amber-300">
+            {lang === "en"
+              ? "All fresh questions in this filter were attempted/retired. Showing full pool until you reset Retired IDs."
+              : "Seluruh soal segar pada filter ini telah dikerjakan/diganti. Menampilkan ulang pool penuh sampai Anda Reset."}
+          </div>
+        )}
         {questions.length === 0 ? (
           <div className="bg-panel border b-hairline rounded-md p-8 text-center text-xs ink-2">
             {lang === "en"
@@ -719,16 +753,34 @@ export default function MockTestTab({
                   {idx + 1}. {qText}
                 </h4>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  {item.speakText && onSpeak && (
-                    <button
-                      type="button"
-                      onClick={() => onSpeak(item.speakText!, item.program)}
-                      className="p-1.5 rounded-lg bg-surface hover-surface ink"
-                      title={lang === "en" ? "Play question audio" : "Putar audio soal"}
-                    >
-                      <Volume2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
+                  {item.speakText && onSpeak && (() => {
+                    const lockedReplay = strictAudio && playedOnceIds.has(item.id);
+                    return (
+                      <button
+                        type="button"
+                        disabled={lockedReplay}
+                        onClick={() => {
+                          if (lockedReplay) return;
+                          if (strictAudio) {
+                            setPlayedOnceIds((prev) => new Set(prev).add(item.id));
+                          }
+                          onSpeak(item.speakText!, item.program);
+                        }}
+                        className="p-1.5 rounded-lg bg-surface hover-surface ink disabled:opacity-35 disabled:cursor-not-allowed"
+                        title={
+                          lockedReplay
+                            ? lang === "en"
+                              ? "Strict mode: audio already played once"
+                              : "Mode ketat: audio sudah diputar 1x"
+                            : lang === "en"
+                            ? "Play question audio"
+                            : "Putar audio soal"
+                        }
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                      </button>
+                    );
+                  })()}
                   <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-surface ink-2">
                     {item.level}{item.section ? ` • ${item.section.toUpperCase()}` : ""}
                   </span>

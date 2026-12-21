@@ -47,7 +47,9 @@ test("Vite SSR render smoke test renders App and all core views cleanly", async 
         })
       )
     ).replace(/<!--.*?-->/g, "");
-    assert.ok(mockHtml.includes("HSK1") && mockHtml.includes("New 25Q Set"));
+    assert.ok(
+      mockHtml.includes("HSK1") && mockHtml.includes("New 25Q Set") && mockHtml.includes("Audio: Free")
+    );
 
     const modulesHtml = renderToString(
       React.createElement(
@@ -134,6 +136,8 @@ test("Vite SSR render smoke test renders App and all core views cleanly", async 
         srsHtml.includes("TSV") &&
         srsHtml.includes("Type Recall") &&
         srsHtml.includes("Load +50 Pack") &&
+        srsHtml.includes("+Cloze") &&
+        srsHtml.includes("Manage Deck") &&
         srsHtml.includes("0.75x") &&
         srsHtml.includes("Undo"),
       "SRS FSRS/retention/TSV/typing controls missing"
@@ -256,7 +260,15 @@ test("Vite SSR render smoke test renders App and all core views cleanly", async 
             { id: "r1", cardKey: "JLPT:食べる", program: "JLPT", level: "N5", quality: "again", elapsedMs: 1800, date: "2026-12-21" },
           ],
           mockHistory: [
-            { id: "m1", date: "2026-12-21", program: "JLPT", level: "N5", pct: 64, timed: true },
+            {
+              id: "m1",
+              date: "2026-12-21",
+              program: "JLPT",
+              level: "N5",
+              pct: 64,
+              timed: true,
+              sectionBreakdown: { bunpo: { hit: 3, total: 5, pct: 60 } },
+            },
           ],
           accentBg: "bg-emerald-500",
           accentBorder: "border-emerald-500/40",
@@ -270,7 +282,9 @@ test("Vite SSR render smoke test renders App and all core views cleanly", async 
       )
     ).replace(/<!--.*?-->/g, "");
     assert.ok(
-      tutorHtml.includes("Adaptive Weakness Diagnosis") && tutorHtml.includes("64%"),
+      tutorHtml.includes("Adaptive Weakness Diagnosis") &&
+        tutorHtml.includes("64%") &&
+        tutorHtml.includes("Exam Sections:"),
       "VirtualTeacherTab adaptive weakness matrix failed to render"
     );
   } finally {

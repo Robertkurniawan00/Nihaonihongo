@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { addDaysISO, calculateSm2 } from "../src/utils/sm2.ts";
-import { calculateFsrs, computeRetrievability } from "../src/utils/fsrs.ts";
+import { calculateFsrs, computeRetrievability, estimateDailyReviews } from "../src/utils/fsrs.ts";
 import {
   computeTrueRetention,
   detectLeechKeys,
@@ -105,4 +105,13 @@ test("FSRS desiredRetention parameter scales interval inversely and Cloze parser
   assert.equal(segs.filter((s) => s.isCloze).length, 1);
   assert.equal(segs.find((s) => s.isCloze)?.text, "で");
   assert.equal(wrapWordAsCloze("毎日日本語を勉強します。", "勉強"), "毎日日本語を{{勉強}}します。");
+
+  const sampleCards = [
+    { intervalDays: 10, stability: 10 },
+    { intervalDays: 20, stability: 20 },
+    { intervalDays: 1, stability: 1, suspended: true },
+  ];
+  const loadLow = estimateDailyReviews(sampleCards, 0.8);
+  const loadHigh = estimateDailyReviews(sampleCards, 0.95);
+  assert.ok(loadHigh > loadLow, "Higher target retention must yield higher daily review estimate");
 });

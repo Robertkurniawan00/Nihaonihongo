@@ -170,3 +170,22 @@ export function calculateFsrs(
     nextReview: addDaysISO(todayStr, intervalDays),
   };
 }
+
+/**
+ * Estimates expected average daily review load for a deck at the given target retention.
+ * Uses each card's FSRS stability (falling back to intervalDays) and the inverse power-law interval.
+ */
+export function estimateDailyReviews(
+  cards: Array<{ intervalDays: number; stability?: number; suspended?: boolean }>,
+  desiredRetention: number = DEFAULT_RETENTION
+): number {
+  const r = clamp(desiredRetention, 0.75, 0.97);
+  let totalPerDay = 0;
+  for (const c of cards) {
+    if (c.suspended) continue;
+    const s = Math.max(0.5, c.stability ?? Math.max(1, c.intervalDays));
+    const expectedInterval = Math.max(1, intervalFromStability(s, r));
+    totalPerDay += 1 / expectedInterval;
+  }
+  return Math.max(0, Math.round(totalPerDay * 10) / 10);
+}

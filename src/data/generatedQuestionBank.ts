@@ -2,6 +2,13 @@ import type { Flashcard, MockQuestion, ProgramType } from "./curriculumData.ts";
 import { HSK1_CORE_WORDS, JLPT_N5_KANJI_CORE } from "./authenticModules.ts";
 import { EXTENDED_KANJI_LIST, VOCAB_EXTENDED_BANK } from "./extendedKanaData.ts";
 import { HSK_GRAMMAR_MODULES, HSK_VOCAB_BANK } from "./hskExtendedData.ts";
+import {
+  SUPPLEMENTAL_JLPT_KANJI,
+  SUPPLEMENTAL_JLPT_VOCAB,
+} from "./supplementalJlptData.ts";
+import { SUPPLEMENTAL_HSK_VOCAB } from "./supplementalHskData.ts";
+import { ALL_GRAMMAR_MODULES } from "./expandedExamBank.ts";
+import { wrapWordAsCloze } from "../utils/cloze.ts";
 import { conjugateJapaneseVerb, CURATED_JLPT_VERBS, detectPinyinSyllableTone } from "../utils/linguistics.ts";
 
 /**
@@ -75,20 +82,28 @@ export function buildGeneratedMockQuestions(): MockQuestion[] {
     out.push(q);
   };
 
+  // Merge base + supplemental JLPT vocab (deduplicated by level:word)
+  const jlptVocabMap = new Map<string, (typeof VOCAB_EXTENDED_BANK)[number]>();
+  for (const item of [...VOCAB_EXTENDED_BANK, ...SUPPLEMENTAL_JLPT_VOCAB]) {
+    const key = `${item.jlpt}:${item.word}`;
+    if (!jlptVocabMap.has(key)) jlptVocabMap.set(key, item);
+  }
+  const mergedJlptVocab = Array.from(jlptVocabMap.values());
+
   // Group JLPT vocab by level for level-appropriate distractors
   const jlptByLevel = new Map<string, typeof VOCAB_EXTENDED_BANK>();
-  for (const item of VOCAB_EXTENDED_BANK) {
+  for (const item of mergedJlptVocab) {
     const arr = jlptByLevel.get(item.jlpt) ?? [];
     arr.push(item);
     jlptByLevel.set(item.jlpt, arr);
   }
 
-  // 1. JLPT moji_goi: Vocab meaning (up to 420 diverse entries across all tiers)
-  VOCAB_EXTENDED_BANK.slice(0, 420).forEach((v, idx) => {
+  // 1. JLPT moji_goi: ALL verified JLPT vocab entries (no .slice cap!)
+  mergedJlptVocab.forEach((v, idx) => {
     const peerPool =
       (jlptByLevel.get(v.jlpt)?.length ?? 0) >= 8
         ? jlptByLevel.get(v.jlpt)!
-        : VOCAB_EXTENDED_BANK;
+        : mergedJlptVocab;
     const dId = pickDistinctDistractors(peerPool, v.meaningId, (x) => x.meaningId, idx * 17 + 1);
     const dEn = pickDistinctDistractors(peerPool, v.meaningEn, (x) => x.meaningEn, idx * 17 + 1);
     if (dId.length < 3 || dEn.length < 3) return;
@@ -126,6 +141,14 @@ export function buildGeneratedMockQuestions(): MockQuestion[] {
       jlpt: "N5",
     })),
     ...EXTENDED_KANJI_LIST.map((k) => ({
+      kanji: k.kanji,
+      onyomi: k.onyomi,
+      kunyomi: k.kunyomi,
+      meaningId: k.meaningId,
+      meaningEn: k.meaningEn,
+      jlpt: k.jlpt,
+    })),
+    ...SUPPLEMENTAL_JLPT_KANJI.map((k) => ({
       kanji: k.kanji,
       onyomi: k.onyomi,
       kunyomi: k.kunyomi,
@@ -265,18 +288,32 @@ export function buildGeneratedMockQuestions(): MockQuestion[] {
     });
   });
 
-  // Group HSK vocab (core + extended = 140 unique words)
-  const allHsk = [
-    ...HSK1_CORE_WORDS.map((w) => ({
-      hanzi: w.hanzi,
-      pinyin: w.pinyin,
-      meaningId: w.meaning,
-      meaningEn: w.meaning,
+  // Group HSK vocab (core + extended + supplemental, deduplicated by hanzi)
+  const hskSeen = new Set<string>();
+  const allHsk: Array<{
+    hanzi: string;
+    pinyin: string;
+    meaningId: string;
+    meaningEn: string;
+    level: "HSK1" | "HSK2" | "HSK3" | "HSK4" | "HSK5" | "HSK6";
+    category: string;
+  }> = [];
+  for (const w of [
+    ...HSK1_CORE_WORDS.map((cw) => ({
+      hanzi: cw.hanzi,
+      pinyin: cw.pinyin,
+      meaningId: cw.meaning,
+      meaningEn: cw.meaning,
       level: "HSK1" as const,
       category: "Core",
     })),
     ...HSK_VOCAB_BANK,
-  ];
+    ...SUPPLEMENTAL_HSK_VOCAB,
+  ]) {
+    if (hskSeen.has(w.hanzi)) continue;
+    hskSeen.add(w.hanzi);
+    allHsk.push(w);
+  }
   const hskByLevel = new Map<string, typeof allHsk>();
   for (const w of allHsk) {
     const arr = hskByLevel.get(w.level) ?? [];
@@ -410,8 +447,11 @@ export function buildFlashcardPackForLevel(
   const items: Omit<Flashcard, "id" | "easeFactor" | "intervalDays" | "repetitions" | "nextReview">[] = [];
 
   if (program === "JLPT") {
-    for (const v of VOCAB_EXTENDED_BANK) {
+    const seenJp = new Set<string>();
+    for (const v of [...VOCAB_EXTENDED_BANK, ...SUPPLEMENTAL_JLPT_VOCAB]) {
       if (level !== "ALL" && v.jlpt !== level) continue;
+      if (seenJp.has(v.word)) continue;
+      seenJp.add(v.word);
       items.push({
         program: "JLPT",
         level: v.jlpt,
@@ -423,8 +463,10 @@ export function buildFlashcardPackForLevel(
         isCustom: false,
       });
     }
-    for (const k of EXTENDED_KANJI_LIST) {
+    for (const k of [...EXTENDED_KANJI_LIST, ...SUPPLEMENTAL_JLPT_KANJI]) {
       if (level !== "ALL" && k.jlpt !== level) continue;
+      if (seenJp.has(k.kanji)) continue;
+      seenJp.add(k.kanji);
       items.push({
         program: "JLPT",
         level: k.jlpt,
@@ -437,6 +479,7 @@ export function buildFlashcardPackForLevel(
       });
     }
   } else {
+    const seenZh = new Set<string>();
     const hskPool = [
       ...HSK1_CORE_WORDS.map((w) => ({
         hanzi: w.hanzi,
@@ -447,9 +490,12 @@ export function buildFlashcardPackForLevel(
         category: "Core",
       })),
       ...HSK_VOCAB_BANK,
+      ...SUPPLEMENTAL_HSK_VOCAB,
     ];
     for (const w of hskPool) {
       if (level !== "ALL" && w.level !== level) continue;
+      if (seenZh.has(w.hanzi)) continue;
+      seenZh.add(w.hanzi);
       items.push({
         program: "HSK",
         level: w.level,
@@ -464,4 +510,43 @@ export function buildFlashcardPackForLevel(
   }
 
   return limit > 0 ? items.slice(0, limit) : items;
+}
+
+/**
+ * Converts curated JLPT & HSK grammar examples directly into Cloze SRS flashcards.
+ */
+export function buildGrammarClozePack(
+  program: ProgramType,
+  level: string = "ALL",
+  limit: number = 40
+): Omit<Flashcard, "id" | "easeFactor" | "intervalDays" | "repetitions" | "nextReview">[] {
+  const pool =
+    program === "JLPT"
+      ? ALL_GRAMMAR_MODULES.filter((g) => g.program === "JLPT")
+      : [...ALL_GRAMMAR_MODULES.filter((g) => g.program === "HSK"), ...HSK_GRAMMAR_MODULES];
+
+  const cards: Omit<Flashcard, "id" | "easeFactor" | "intervalDays" | "repetitions" | "nextReview">[] = [];
+  const seen = new Set<string>();
+
+  for (const g of pool) {
+    if (level !== "ALL" && g.level !== level) continue;
+    const rawTarget = g.pattern.replace(/[〜～……\s]+/g, "").split(/[／/・]/)[0] ?? "";
+    const target = rawTarget.trim();
+    if (!target || !g.example) continue;
+    const clozeChar = wrapWordAsCloze(g.example, target);
+    if (seen.has(clozeChar)) continue;
+    seen.add(clozeChar);
+    cards.push({
+      program,
+      level: g.level,
+      character: clozeChar,
+      reading: g.reading,
+      meaning: `${g.pattern} — ${g.meaning}`,
+      meaningEn: `${g.pattern} — ${g.meaningEn ?? g.meaning}`,
+      example: `${g.example} (${g.translation})`,
+      isCustom: false,
+    });
+  }
+
+  return limit > 0 ? cards.slice(0, limit) : cards;
 }

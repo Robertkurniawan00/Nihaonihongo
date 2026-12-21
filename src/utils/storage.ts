@@ -1,6 +1,7 @@
 import { DAILY_BLOCKS, createInitialFlashcards, type Flashcard, type ProgramType } from "../data/curriculumData.ts";
 import { addDaysISO, getLocalDateISO } from "./sm2.ts";
 import { clearReviewLog, loadReviewLog, saveReviewLog, type ReviewLogEntry } from "./reviewLog.ts";
+import { clearExcludedIds, loadExcludedIds, saveExcludedIds } from "./examUtils.ts";
 import type { AppLang } from "../i18n/translations.ts";
 
 export function getRecommendedLevelForMonth(program: ProgramType, month: number): string {
@@ -43,7 +44,6 @@ const KEYS = {
   mistakes: "nihaonihongo_mistakes_v1",
   prefs: "nihaonihongo_prefs_v1",
   battleStats: "nihaonihongo_battle_stats_v1",
-  battleWrongWeights: "nihaonihongo_battle_weights_v1",
   passedExams: "nihaonihongo_passed_exams_v1",
   mockHistory: "nihaonihongo_mock_history_v1",
   practicedChars: "nihaonihongo_practiced_chars_v1",
@@ -481,6 +481,7 @@ export interface MockAttemptEntry {
   level: string;
   pct: number;
   timed: boolean;
+  sectionBreakdown?: Record<string, { hit: number; total: number; pct: number }>;
 }
 
 export function loadMockHistory(): MockAttemptEntry[] {
@@ -565,6 +566,7 @@ export interface FullBackupPayload {
   battleStats?: BattleStats;
   prefs?: UserPreferences;
   reviewLog?: ReviewLogEntry[];
+  excludedWrongIds?: { JLPT: string[]; HSK: string[] };
 }
 
 export function loadLastBackupAt(): string | null {
@@ -610,6 +612,7 @@ function sanitizeImportedCards(rawCards: unknown[]): Flashcard[] {
       stability: typeof c.stability === "number" && Number.isFinite(c.stability) ? c.stability : undefined,
       difficulty: typeof c.difficulty === "number" && Number.isFinite(c.difficulty) ? c.difficulty : undefined,
       lapses: typeof c.lapses === "number" && Number.isFinite(c.lapses) ? Math.max(0, Math.floor(c.lapses)) : undefined,
+      suspended: Boolean(c.suspended),
     });
   });
   return clean;
@@ -632,6 +635,10 @@ export function exportAllBackupJson(todayStr: string = getLocalDateISO()): strin
     battleStats: loadBattleStats(),
     prefs: loadPreferences(),
     reviewLog: loadReviewLog(),
+    excludedWrongIds: {
+      JLPT: loadExcludedIds("JLPT"),
+      HSK: loadExcludedIds("HSK"),
+    },
   };
   saveLastBackupAt(exportedAt);
   return JSON.stringify(payload, null, 2);
@@ -684,6 +691,18 @@ export function importAllBackupJson(raw: string): FullBackupPayload {
   if (Array.isArray(parsed.reviewLog)) {
     saveReviewLog(parsed.reviewLog);
   }
+  const excludedWrongIds = {
+    JLPT: Array.isArray(parsed.excludedWrongIds?.JLPT)
+      ? parsed.excludedWrongIds!.JLPT
+      : loadExcludedIds("JLPT"),
+    HSK: Array.isArray(parsed.excludedWrongIds?.HSK)
+      ? parsed.excludedWrongIds!.HSK
+      : loadExcludedIds("HSK"),
+  };
+  if (parsed.excludedWrongIds) {
+    saveExcludedIds("JLPT", excludedWrongIds.JLPT);
+    saveExcludedIds("HSK", excludedWrongIds.HSK);
+  }
 
   return {
     version: 2,
@@ -700,6 +719,7 @@ export function importAllBackupJson(raw: string): FullBackupPayload {
     battleStats: parsed.battleStats,
     prefs: parsed.prefs,
     reviewLog,
+    excludedWrongIds,
   };
 }
 
@@ -707,6 +727,8 @@ export function resetAllLocalProgress(todayStr: string = getLocalDateISO()): voi
   Object.values(KEYS).forEach((k) => {
     localStorage.removeItem(k);
   });
+  clearExcludedIds("JLPT");
+  clearExcludedIds("HSK");
   localStorage.removeItem(`${KEYS.battleStats}_JLPT`);
   localStorage.removeItem(`${KEYS.battleStats}_HSK`);
   localStorage.removeItem(KEYS.legacyChecked);

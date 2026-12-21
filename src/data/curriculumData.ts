@@ -37,6 +37,7 @@ export interface Flashcard {
   stability?: number;
   difficulty?: number;
   lapses?: number;
+  suspended?: boolean;
 }
 
 export interface MockQuestion {

@@ -170,6 +170,27 @@ export default function VirtualTeacherTab({
     return [...scoped].sort((a, b) => a.pct - b.pct)[0];
   }, [mockHistory, program]);
 
+  const weakExamSections = useMemo(() => {
+    const agg: Record<string, { hit: number; total: number }> = {};
+    mockHistory
+      .filter((h) => h.program === program && h.sectionBreakdown)
+      .forEach((h) => {
+        Object.entries(h.sectionBreakdown!).forEach(([sec, stat]) => {
+          if (!agg[sec]) agg[sec] = { hit: 0, total: 0 };
+          agg[sec].hit += stat.hit;
+          agg[sec].total += stat.total;
+        });
+      });
+    return Object.entries(agg)
+      .map(([sec, s]) => ({
+        sec,
+        hit: s.hit,
+        total: s.total,
+        pct: Math.round((s.hit / Math.max(1, s.total)) * 100),
+      }))
+      .sort((a, b) => a.pct - b.pct);
+  }, [mockHistory, program]);
+
   const [clinicSkipIdx, setClinicSkipIdx] = useState<number>(0);
   const activeClinicMistake =
     programMistakes.length > 0
@@ -526,6 +547,21 @@ export default function VirtualTeacherTab({
                       ? "No lapses or mistakes logged yet. Complete an SRS review or 25-question Mock Test to generate targeted diagnostics."
                       : "Belum ada lapse atau kesalahan tercatat. Lakukan ulasan SRS atau Mock Test 25 soal untuk melihat diagnosis adaptif."}
                   </p>
+                )}
+                {weakExamSections.length > 0 && (
+                  <div className="pt-2 border-t b-hairline flex flex-wrap gap-1.5 text-[11px] font-mono tnum">
+                    <span className="ink-3 mr-1">
+                      {isEn ? "Exam Sections:" : "Bagian Ujian:"}
+                    </span>
+                    {weakExamSections.map((ws) => (
+                      <span
+                        key={ws.sec}
+                        className="px-2 py-0.5 rounded bg-panel border b-hairline ink-2"
+                      >
+                        {ws.sec}: <strong className={ws.pct < 75 ? "text-rose-400" : "text-emerald-400"}>{ws.pct}%</strong> ({ws.hit}/{ws.total})
+                      </span>
+                    ))}
+                  </div>
                 )}
               </div>
             </div>

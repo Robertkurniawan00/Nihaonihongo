@@ -21,7 +21,7 @@ import {
   type JlptTier,
 } from "../utils/progression";
 import { calculateSm2, getLocalDateISO, ReviewQuality } from "../utils/sm2";
-import { calculateFsrs } from "../utils/fsrs";
+import { calculateFsrs, estimateDailyReviews } from "../utils/fsrs";
 import type { RetentionStats } from "../utils/reviewLog";
 import { convertNumberedPinyinToToneMarks } from "../utils/linguistics";
 import { isDictationMatch } from "../utils/pronunciation";
@@ -64,6 +64,7 @@ interface SrsFlashcardTabProps {
     updates: { reading: string; meaning: string; example: string }
   ) => void;
   onDeleteCard: (cardId: number) => void;
+  onToggleSuspendCard?: (cardId: number) => void;
   onResetDeck: () => void;
   onSpeak: (text: string, prog: ProgramType, rateOverride?: number) => void;
 }
@@ -126,6 +127,7 @@ export default function SrsFlashcardTab({
   onImportCards,
   onUpdateCard,
   onDeleteCard,
+  onToggleSuspendCard,
   onResetDeck,
   onSpeak,
 }: SrsFlashcardTabProps) {
@@ -158,6 +160,7 @@ export default function SrsFlashcardTab({
   const [showAddForm, setShowAddForm] = useState<boolean>(false);
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
   const [loadingPack, setLoadingPack] = useState<boolean>(false);
+  const [showBulkTable, setShowBulkTable] = useState<boolean>(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [editingCardId, setEditingCardId] = useState<number | null>(null);
   const [editReading, setEditReading] = useState<string>("");
@@ -199,6 +202,7 @@ export default function SrsFlashcardTab({
   const filteredCards = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const matched = programCards.filter((c) => {
+      if (c.suspended) return false;
       const levelOk = levelFilter === "ALL" || c.level === levelFilter;
       const dueOk = !dueOnly || c.nextReview <= todayStr;
       const diffOk =
@@ -224,8 +228,13 @@ export default function SrsFlashcardTab({
   }, [programCards, levelFilter, dueOnly, difficultyFilter, searchQuery, todayStr, newCardCap, leechKeys]);
 
   const dueCount = useMemo(
-    () => programCards.filter((c) => c.nextReview <= todayStr).length,
+    () => programCards.filter((c) => !c.suspended && c.nextReview <= todayStr).length,
     [programCards, todayStr]
+  );
+
+  const estimatedDailyLoad = useMemo(
+    () => estimateDailyReviews(programCards, desiredRetention),
+    [programCards, desiredRetention]
   );
 
   const queueCounts = useMemo(() => {
@@ -420,6 +429,38 @@ export default function SrsFlashcardTab({
     }
   };
 
+  const handleLoadGrammarCloze = async () => {
+    setLoadingPack(true);
+    try {
+      const mod = await import("../data/generatedQuestionBank");
+      const targetLevel = levelFilter === "ALL" ? "ALL" : levelFilter;
+      const existingKeys = new Set(allProgramCards.map((c) => c.character));
+      const candidates = mod
+        .buildGrammarClozePack(program, targetLevel, 40)
+        .filter((item) => !existingKeys.has(item.character));
+      if (candidates.length === 0) {
+        setImportFeedback(
+          lang === "en"
+            ? `All ${program} grammar cloze cards for ${targetLevel} are already loaded.`
+            : `Semua kartu Cloze grammar ${program} (${targetLevel}) sudah ada di dek.`
+        );
+        return;
+      }
+      const added = onImportCards(candidates);
+      setImportFeedback(
+        lang === "en"
+          ? `Added ${added} grammar Cloze card(s).`
+          : `Berhasil menambahkan ${added} kartu Cloze grammar.`
+      );
+    } catch {
+      setImportFeedback(
+        lang === "en" ? "Failed to load grammar Cloze pack." : "Gagal memuat paket Cloze grammar."
+      );
+    } finally {
+      setLoadingPack(false);
+    }
+  };
+
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -588,6 +629,30 @@ export default function SrsFlashcardTab({
               : lang === "en"
               ? "Load +50 Pack"
               : "Muat +50 Kartu"}
+          </button>
+          <button
+            type="button"
+            disabled={loadingPack}
+            onClick={() => void handleLoadGrammarCloze()}
+            className="px-2.5 py-1.5 rounded text-xs font-semibold bg-panel border b-hairline hover:b-strong ink-2 hover:ink disabled:opacity-50 transition"
+            title={
+              lang === "en"
+                ? "Generate Cloze cards from curated grammar examples"
+                : "Buat kartu Cloze dari contoh grammar"
+            }
+          >
+            +Cloze
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowBulkTable((v) => !v)}
+            className={`px-2.5 py-1.5 rounded text-xs font-semibold border transition ${
+              showBulkTable
+                ? "btn-solid border-transparent"
+                : "bg-panel b-hairline hover:b-strong ink-2 hover:ink"
+            }`}
+          >
+            {lang === "en" ? "Manage Deck" : "Kelola Dek"}
           </button>
           <button
             type="button"
@@ -776,6 +841,7 @@ export default function SrsFlashcardTab({
                   onChange={(e) => onChangeDesiredRetention(Number(e.target.value))}
                   className="w-16 accent-[var(--ink)]"
                 />
+                <span className="ink-3">~{estimatedDailyLoad}/d</span>
               </label>
             )}
             <select
@@ -879,6 +945,75 @@ export default function SrsFlashcardTab({
           />
         </div>
       </div>
+
+      {/* Bulk Deck Manager Table */}
+      {showBulkTable && (
+        <div className="bg-panel border b-hairline rounded-md p-4 space-y-2 max-h-80 overflow-y-auto">
+          <div className="flex items-center justify-between text-xs font-mono ink-2">
+            <span>
+              {lang === "en"
+                ? `Deck Table (${programCards.length} total · ${programCards.filter((c) => c.suspended).length} suspended)`
+                : `Tabel Dek (${programCards.length} total · ${programCards.filter((c) => c.suspended).length} ditangguhkan)`}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowBulkTable(false)}
+              className="ink-3 hover:ink underline"
+            >
+              {lang === "en" ? "Close" : "Tutup"}
+            </button>
+          </div>
+          <div className="divide-y divide-[var(--border)] text-xs">
+            {programCards
+              .filter((c) => {
+                const q = searchQuery.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  c.character.toLowerCase().includes(q) ||
+                  c.reading.toLowerCase().includes(q) ||
+                  c.meaning.toLowerCase().includes(q)
+                );
+              })
+              .slice(0, 120)
+              .map((c) => (
+                <div key={c.id} className="py-1.5 flex items-center justify-between gap-2">
+                  <div className={`min-w-0 truncate ${c.suspended ? "opacity-50 line-through" : ""}`}>
+                    <span className="font-mono text-[10px] ink-3 mr-1.5">[{c.level}]</span>
+                    <strong className="ink mr-1.5">{c.character}</strong>
+                    <span className="ink-2">{c.meaning}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0 font-mono text-[10px]">
+                    {onToggleSuspendCard && (
+                      <button
+                        type="button"
+                        onClick={() => onToggleSuspendCard(c.id)}
+                        className="px-2 py-0.5 rounded border b-hairline bg-canvas hover:b-strong ink-2"
+                      >
+                        {c.suspended
+                          ? lang === "en"
+                            ? "Resume"
+                            : "Aktifkan"
+                          : lang === "en"
+                          ? "Suspend"
+                          : "Tangguhkan"}
+                      </button>
+                    )}
+                    {c.isCustom && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteCard(c.id)}
+                        className="px-1.5 py-0.5 rounded border border-rose-700/50 text-rose-400 hover:bg-rose-950/40"
+                        title={lang === "en" ? "Delete custom card" : "Hapus kartu kustom"}
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+          </div>
+        </div>
+      )}
 
       {/* Add Card Form */}
       {showAddForm && (

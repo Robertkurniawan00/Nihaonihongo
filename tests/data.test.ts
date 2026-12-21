@@ -29,6 +29,7 @@ import {
 import {
   buildFlashcardPackForLevel,
   buildGeneratedMockQuestions,
+  buildGrammarClozePack,
 } from "../src/data/generatedQuestionBank.ts";
 import {
   RADICAL_BUILD_PUZZLES,
@@ -174,9 +175,11 @@ test("Extended JLPT and HSK banks have zero duplicates, zero stale brands, and f
   assert.ok(READING_PASSAGES.length >= 15, `Expected >=15 reading passages, got ${READING_PASSAGES.length}`);
   assert.ok(SENTENCE_SCRAMBLE_ITEMS.length >= 19, `Expected >=19 sentence scrambles, got ${SENTENCE_SCRAMBLE_ITEMS.length}`);
 
-  assert.equal(RADICAL_BUILD_PUZZLES.length, 16);
-  assert.equal(new Set(RADICAL_BUILD_PUZZLES.map((p) => p.kanji)).size, 16);
+  assert.ok(RADICAL_BUILD_PUZZLES.length >= 20);
+  assert.equal(new Set(RADICAL_BUILD_PUZZLES.map((p) => p.kanji)).size, RADICAL_BUILD_PUZZLES.length);
   assert.ok(ROLEPLAY_SCENARIOS.length >= 5);
+  assert.ok(MINIMAL_PAIR_DRILLS.length >= 14);
+  assert.ok(TEACHER_KB_ENTRIES.length >= 14);
 
   const coreHsk = new Set(HSK1_CORE_WORDS.map((w) => w.hanzi));
   const hskKeys = new Set<string>();
@@ -246,5 +249,9 @@ test("Generated mock question bank exceeds 1,500 unique bilingual items and 900+
 
   const jpPack = buildFlashcardPackForLevel("JLPT", "ALL", 0);
   const zhPack = buildFlashcardPackForLevel("HSK", "ALL", 0);
-  assert.ok(jpPack.length + zhPack.length >= 900, "Expected >=900 pack flashcards");
+  assert.ok(jpPack.length + zhPack.length >= 1000, `Expected >=1000 pack flashcards, got ${jpPack.length + zhPack.length}`);
+
+  const jpCloze = buildGrammarClozePack("JLPT", "ALL", 0);
+  const zhCloze = buildGrammarClozePack("HSK", "ALL", 0);
+  assert.ok(jpCloze.length >= 30 && zhCloze.length >= 20, "Expected grammar cloze packs for both JLPT and HSK");
 });
