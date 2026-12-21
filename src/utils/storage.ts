@@ -550,29 +550,6 @@ export function savePracticedChars(chars: Record<string, boolean>): void {
   }
 }
 
-export function loadBattleWrongWeights(): Record<string, number> {
-  try {
-    if (typeof localStorage === "undefined") return {};
-    const raw = localStorage.getItem(KEYS.battleWrongWeights);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, number>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
-export function saveBattleWrongWeights(weights: Record<string, number>): void {
-  try {
-    if (typeof localStorage === "undefined") return;
-    localStorage.setItem(KEYS.battleWrongWeights, JSON.stringify(weights));
-  } catch {
-    // ignore
-  }
-}
-
 export interface FullBackupPayload {
   version: 2;
   exportedAt: string;

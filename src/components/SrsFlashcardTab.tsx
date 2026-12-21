@@ -157,6 +157,7 @@ export default function SrsFlashcardTab({
   const [isFlipped, setIsFlipped] = useState<boolean>(false);
   const [showAddForm, setShowAddForm] = useState<boolean>(false);
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
+  const [loadingPack, setLoadingPack] = useState<boolean>(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [editingCardId, setEditingCardId] = useState<number | null>(null);
   const [editReading, setEditReading] = useState<string>("");
@@ -386,6 +387,39 @@ export default function SrsFlashcardTab({
     URL.revokeObjectURL(url);
   };
 
+  const handleLoadLevelPack = async () => {
+    setLoadingPack(true);
+    try {
+      const mod = await import("../data/generatedQuestionBank");
+      const targetLevel = levelFilter === "ALL" ? "ALL" : levelFilter;
+      const existingKeys = new Set(allProgramCards.map((c) => c.character));
+      const candidates = mod
+        .buildFlashcardPackForLevel(program, targetLevel, 0)
+        .filter((item) => !existingKeys.has(item.character))
+        .slice(0, 50);
+      if (candidates.length === 0) {
+        setImportFeedback(
+          lang === "en"
+            ? `All curated ${program} ${targetLevel} cards are already in your deck.`
+            : `Seluruh kartu kurasi ${program} ${targetLevel} sudah ada di dek Anda.`
+        );
+        return;
+      }
+      const added = onImportCards(candidates);
+      setImportFeedback(
+        lang === "en"
+          ? `Loaded ${added} verified ${program} (${targetLevel}) flashcard(s) from the 928-card bank.`
+          : `Berhasil memuat ${added} flashcard ${program} (${targetLevel}) terverifikasi dari bank 928 kartu.`
+      );
+    } catch {
+      setImportFeedback(
+        lang === "en" ? "Failed to load level card pack." : "Gagal memuat paket kartu level."
+      );
+    } finally {
+      setLoadingPack(false);
+    }
+  };
+
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -536,6 +570,24 @@ export default function SrsFlashcardTab({
             title={t("srsExportBtn")}
           >
             <Download className="w-3.5 h-3.5" /> CSV
+          </button>
+          <button
+            type="button"
+            disabled={loadingPack}
+            onClick={() => void handleLoadLevelPack()}
+            className="px-3 py-1.5 rounded text-xs font-semibold bg-panel border b-hairline hover:b-strong ink-2 hover:ink disabled:opacity-50 flex items-center gap-1.5 transition"
+            title={
+              lang === "en"
+                ? "Load up to 50 authentic cards from the 928-card bank"
+                : "Muat hingga 50 kartu autentik dari bank 928 kartu"
+            }
+          >
+            <Plus className="w-3.5 h-3.5" />
+            {loadingPack
+              ? "..."
+              : lang === "en"
+              ? "Load +50 Pack"
+              : "Muat +50 Kartu"}
           </button>
           <button
             type="button"

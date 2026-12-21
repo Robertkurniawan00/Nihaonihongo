@@ -29,7 +29,8 @@ import {
 import { getLocalDateISO } from "../utils/sm2";
 import { playPentatonicSuccess, playSoftError } from "../utils/sound";
 import { useI18n } from "../i18n/I18nContext";
-import type { MistakeEntry } from "../utils/storage";
+import type { MistakeEntry, MockAttemptEntry } from "../utils/storage";
+import type { ReviewLogEntry } from "../utils/reviewLog";
 
 type TeacherMode = "coach" | "lessons" | "lab" | "clinic";
 
@@ -41,6 +42,8 @@ interface VirtualTeacherTabProps {
   checkedBlocks: boolean[];
   completedModuleIds: string[];
   mistakes: MistakeEntry[];
+  reviewLog?: ReviewLogEntry[];
+  mockHistory?: MockAttemptEntry[];
   accentBg: string;
   accentBorder: string;
   accentText: string;
@@ -60,6 +63,8 @@ export default function VirtualTeacherTab({
   checkedBlocks,
   completedModuleIds,
   mistakes,
+  reviewLog = [],
+  mockHistory = [],
   accentBg,
   accentBorder,
   accentText,
@@ -130,7 +135,46 @@ export default function VirtualTeacherTab({
     [mistakes, program]
   );
 
-  const activeClinicMistake = programMistakes[0] ?? null;
+  // Adaptive weakness ranking grounded in real reviewLog lapses, mistakes, and mock scores
+  const weaknessRows = useMemo(() => {
+    const byLevel = new Map<string, { total: number; lapses: number; mistakes: number }>();
+    for (const entry of reviewLog) {
+      if (entry.program !== program) continue;
+      const row = byLevel.get(entry.level) ?? { total: 0, lapses: 0, mistakes: 0 };
+      row.total += 1;
+      if (entry.quality === "again") row.lapses += 1;
+      byLevel.set(entry.level, row);
+    }
+    for (const m of programMistakes) {
+      const matchLvl = m.source.match(/\(([^)]+)\)/)?.[1] ?? (program === "JLPT" ? "N5" : "HSK1");
+      const row = byLevel.get(matchLvl) ?? { total: 0, lapses: 0, mistakes: 0 };
+      row.mistakes += 1;
+      byLevel.set(matchLvl, row);
+    }
+    return Array.from(byLevel.entries())
+      .map(([level, s]) => ({
+        level,
+        totalReviews: s.total,
+        lapses: s.lapses,
+        mistakes: s.mistakes,
+        lapsePct: s.total > 0 ? Math.round((s.lapses / s.total) * 100) : 0,
+        severity: s.mistakes * 3 + s.lapses * 2,
+      }))
+      .sort((a, b) => b.severity - a.severity)
+      .slice(0, 5);
+  }, [reviewLog, programMistakes, program]);
+
+  const lowestMockAttempt = useMemo(() => {
+    const scoped = mockHistory.filter((h) => h.program === program);
+    if (scoped.length === 0) return null;
+    return [...scoped].sort((a, b) => a.pct - b.pct)[0];
+  }, [mockHistory, program]);
+
+  const [clinicSkipIdx, setClinicSkipIdx] = useState<number>(0);
+  const activeClinicMistake =
+    programMistakes.length > 0
+      ? programMistakes[clinicSkipIdx % programMistakes.length]
+      : null;
   const clinicOptions = useMemo(() => {
     if (!activeClinicMistake) return [];
     const fallbackPool =
@@ -170,6 +214,10 @@ export default function VirtualTeacherTab({
     } else {
       playSoftError();
       setClinicWrongPick(pick);
+      // Swap to another mistake item immediately so failed prompts are not repeated back-to-back
+      if (programMistakes.length > 1) {
+        setClinicSkipIdx((i) => i + 1);
+      }
     }
   };
   const nextPendingBlock = useMemo(() => {
@@ -429,6 +477,56 @@ export default function VirtualTeacherTab({
                 >
                   {isEn ? "Open Practice Modules" : "Buka Modul Latihan"} <ArrowRight className="w-3.5 h-3.5" />
                 </button>
+              </div>
+
+              {/* Adaptive Weakness Matrix (from real reviewLog + mistakes + mockHistory) */}
+              <div className="bg-canvas border b-hairline rounded-md p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-mono font-semibold ink-2">
+                    {isEn
+                      ? "Adaptive Weakness Diagnosis (Real Logs)"
+                      : "Diagnosis Kelemahan Adaptif (Data Nyata)"}
+                  </p>
+                  {lowestMockAttempt && (
+                    <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-surface border b-hairline ink-2">
+                      {isEn ? "Lowest Exam:" : "Ujian Terendah:"} {lowestMockAttempt.level} (
+                      {lowestMockAttempt.pct}%)
+                    </span>
+                  )}
+                </div>
+                {weaknessRows.length > 0 ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono tnum">
+                    {weaknessRows.map((row) => (
+                      <div
+                        key={row.level}
+                        className="p-2.5 rounded bg-panel border b-hairline flex items-center justify-between gap-2"
+                      >
+                        <div>
+                          <span className="font-bold ink">{row.level}</span>
+                          <span className="block text-[10px] ink-3">
+                            {row.mistakes} {isEn ? "mistakes" : "salah"} · {row.lapses}/{row.totalReviews}{" "}
+                            lapses ({row.lapsePct}%)
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            row.mistakes > 0 ? setMode("clinic") : onNavigateTab("srs")
+                          }
+                          className="px-2 py-1 rounded bg-surface border b-hairline hover:b-strong ink text-[10px]"
+                        >
+                          {isEn ? "Drill" : "Latih"}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs ink-3">
+                    {isEn
+                      ? "No lapses or mistakes logged yet. Complete an SRS review or 25-question Mock Test to generate targeted diagnostics."
+                      : "Belum ada lapse atau kesalahan tercatat. Lakukan ulasan SRS atau Mock Test 25 soal untuk melihat diagnosis adaptif."}
+                  </p>
+                )}
               </div>
             </div>
           </div>
@@ -731,6 +829,16 @@ export default function VirtualTeacherTab({
                               onAwardXp?.(10);
                             } else {
                               playSoftError();
+                              // Immediately swap to a different verb/form on wrong answer
+                              const targets: Array<"masu" | "te" | "nai" | "ta"> = [
+                                "masu",
+                                "te",
+                                "nai",
+                                "ta",
+                              ];
+                              const nextIdx = (verbQuizIdx + 1) % CURATED_JLPT_VERBS.length;
+                              setVerbQuizIdx(nextIdx);
+                              setVerbQuizTarget(targets[(nextIdx + verbQuizIdx) % targets.length]);
                             }
                           }}
                           className="text-left px-4 py-3 rounded-xl border b-hairline bg-panel hover:border-emerald-500/60 text-sm font-bold transition"

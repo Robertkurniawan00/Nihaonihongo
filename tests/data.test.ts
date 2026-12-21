@@ -27,6 +27,10 @@ import {
   EXPANDED_MOCK_QUESTIONS,
 } from "../src/data/expandedExamBank.ts";
 import {
+  buildFlashcardPackForLevel,
+  buildGeneratedMockQuestions,
+} from "../src/data/generatedQuestionBank.ts";
+import {
   RADICAL_BUILD_PUZZLES,
   ROLEPLAY_SCENARIOS,
 } from "../src/data/roleplayAndRadicals.ts";
@@ -207,4 +211,40 @@ test("Extended JLPT and HSK banks have zero duplicates, zero stale brands, and f
     const content = fs.readFileSync(path.join(process.cwd(), "src", "data", dataFile), "utf-8");
     assert.equal(/\b(Schatetsu|IndJapan|Japan Tech Career|Migii)\b/i.test(content), false, `Stale ref in ${dataFile}`);
   }
+});
+
+test("Generated mock question bank exceeds 1,500 unique bilingual items and 900+ flashcards", () => {
+  const generated = buildGeneratedMockQuestions();
+  assert.ok(generated.length >= 1300, `Expected >=1300 generated questions, got ${generated.length}`);
+
+  const combined = [...ALL_MOCK_QUESTIONS, ...HSK_EXTRA_MOCK_QUESTIONS, ...generated];
+  assert.ok(combined.length >= 1500, `Expected >=1500 total mocks, got ${combined.length}`);
+  assert.equal(new Set(combined.map((q) => q.id)).size, combined.length, "Duplicate mock ID found");
+
+  for (const q of generated) {
+    assert.ok(q.correct >= 0 && q.correct < q.options.length, `Invalid correct index in ${q.id}`);
+    assert.equal(q.options.length, 4, `Expected 4 options in ${q.id}`);
+    assert.equal(q.optionsEn.length, 4, `Expected 4 EN options in ${q.id}`);
+  }
+
+  for (const [prog, sec] of [
+    ["JLPT", "moji_goi"],
+    ["JLPT", "bunpo"],
+    ["JLPT", "dokkai"],
+    ["JLPT", "choukai"],
+    ["HSK", "listening"],
+    ["HSK", "grammar"],
+    ["HSK", "reading"],
+  ] as const) {
+    const count = combined.filter(
+      (q) =>
+        q.program === prog &&
+        (q.section === sec || (sec === "bunpo" && q.section === "bunpou"))
+    ).length;
+    assert.ok(count >= 100, `Expected >=100 items for ${prog}:${sec}, got ${count}`);
+  }
+
+  const jpPack = buildFlashcardPackForLevel("JLPT", "ALL", 0);
+  const zhPack = buildFlashcardPackForLevel("HSK", "ALL", 0);
+  assert.ok(jpPack.length + zhPack.length >= 900, "Expected >=900 pack flashcards");
 });

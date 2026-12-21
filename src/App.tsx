@@ -1531,6 +1531,8 @@ export default function App() {
               checkedBlocks={checked}
               completedModuleIds={completedModuleIds}
               mistakes={mistakes}
+              reviewLog={reviewLog}
+              mockHistory={mockHistory}
               accentBg={accentBg}
               accentBorder={accentBorder}
               accentText={accentText}

@@ -12,9 +12,7 @@ import { isDictationMatch } from "../utils/pronunciation";
 import { playPentatonicSuccess, playSoftError } from "../utils/sound";
 import {
   loadBattleStatsForProgram,
-  loadBattleWrongWeights,
   saveBattleStatsForProgram,
-  saveBattleWrongWeights,
   type BattleStats,
   type MistakeEntry,
 } from "../utils/storage";
@@ -36,28 +34,25 @@ interface SpeedRecallDrillProps {
 
 const ITEMS_PER_SET = 10;
 
-function pickWeightedQuestion(
+function pickFreshQuestion(
   pool: BattleQuestion[],
+  excludedIds: Set<string>,
   recentIds: string[],
-  wrongWeights: Record<string, number>,
   excludeId?: string
 ): BattleQuestion {
-  const fresh = pool.filter((q) => q.id !== excludeId && !recentIds.includes(q.id));
+  const unmissed = pool.filter(
+    (q) => q.id !== excludeId && !excludedIds.has(q.id) && !recentIds.includes(q.id)
+  );
   const candidates =
-    fresh.length > 0
-      ? fresh
-      : pool.length > 1 && excludeId
+    unmissed.length > 0
+      ? unmissed
+      : pool.filter((q) => q.id !== excludeId && !excludedIds.has(q.id)).length > 0
+      ? pool.filter((q) => q.id !== excludeId && !excludedIds.has(q.id))
+      : pool.filter((q) => q.id !== excludeId).length > 0
       ? pool.filter((q) => q.id !== excludeId)
       : pool;
-
-  const weights = candidates.map((q) => 1 + (wrongWeights[q.id] ?? 0) * 2);
-  const totalWeight = weights.reduce((acc, w) => acc + w, 0);
-  let r = Math.random() * totalWeight;
-  for (let i = 0; i < candidates.length; i += 1) {
-    r -= weights[i];
-    if (r <= 0) return candidates[i];
-  }
-  return candidates[candidates.length - 1];
+  const idx = Math.floor(Math.random() * candidates.length);
+  return candidates[idx];
 }
 
 export default function SpeedRecallDrill({
@@ -98,7 +93,7 @@ export default function SpeedRecallDrill({
   }, [program, unlockedJlptTiers, unlockedHskTiers]);
 
   const recentIdsRef = useRef<string[]>([]);
-  const wrongWeightsRef = useRef<Record<string, number>>(loadBattleWrongWeights());
+  const retiredIdsRef = useRef<Set<string>>(new Set());
   const promptStartedAtRef = useRef<number>(Date.now());
 
   const [autoSpeak, setAutoSpeak] = useState<boolean>(false);
@@ -121,10 +116,10 @@ export default function SpeedRecallDrill({
 
   const pickNextQuestion = useCallback(
     (excludeId?: string) => {
-      const nextQ = pickWeightedQuestion(
+      const nextQ = pickFreshQuestion(
         pool,
+        retiredIdsRef.current,
         recentIdsRef.current,
-        wrongWeightsRef.current,
         excludeId
       );
       recentIdsRef.current = [...recentIdsRef.current.slice(-7), nextQ.id];
@@ -239,13 +234,6 @@ export default function SpeedRecallDrill({
       setTypedInput("");
       if (isRight) {
         if (soundEnabled) playPentatonicSuccess();
-        if (wrongWeightsRef.current[activeQuestion.id]) {
-          wrongWeightsRef.current[activeQuestion.id] = Math.max(
-            0,
-            wrongWeightsRef.current[activeQuestion.id] - 1
-          );
-          saveBattleWrongWeights(wrongWeightsRef.current);
-        }
         const nextStreak = streak + 1;
         const nextScore = score + 100 + Math.min(nextStreak * 10, 50);
         setCorrectCount((c) => c + 1);
@@ -261,9 +249,8 @@ export default function SpeedRecallDrill({
         });
       } else {
         if (soundEnabled) playSoftError();
-        wrongWeightsRef.current[activeQuestion.id] =
-          (wrongWeightsRef.current[activeQuestion.id] ?? 0) + 1;
-        saveBattleWrongWeights(wrongWeightsRef.current);
+        // Retire failed question ID so it is replaced by a completely different question
+        retiredIdsRef.current.add(activeQuestion.id);
         setStreak(0);
         onRecordMistakes?.([
           {
@@ -282,8 +269,8 @@ export default function SpeedRecallDrill({
         setFeedback({
           kind: "err",
           text: isEn
-            ? `Missed 「${activeQuestion.character}」 — ${activeQuestion.reading} / "${activeAnswer}".`
-            : `Kurang tepat 「${activeQuestion.character}」 — ${activeQuestion.reading} / "${activeAnswer}".`,
+            ? `Missed 「${activeQuestion.character}」 (${activeQuestion.reading}) = "${activeAnswer}" — replaced with a new question.`
+            : `Kurang tepat 「${activeQuestion.character}」 (${activeQuestion.reading}) = "${activeAnswer}" — diganti soal baru.`,
         });
       }
 
@@ -382,9 +369,15 @@ export default function SpeedRecallDrill({
       setMistakeStreaks((prev) => ({ ...prev, [activeMistake.id]: 0 }));
       setMistakeFeedback(
         isEn
-          ? `Incorrect — ${activeMistake.explanation}`
-          : `Belum tepat — ${activeMistake.explanation}`
+          ? `Incorrect — ${activeMistake.explanation} (Switched to another item.)`
+          : `Belum tepat — ${activeMistake.explanation} (Diganti ke soal lain.)`
       );
+      if (programMistakes.length > 1) {
+        setMistakeIdx((i) => i + 1);
+      } else {
+        setDrillMode("standard");
+        setQuestion(pickNextQuestion(activeQuestion.id));
+      }
     }
   };
 

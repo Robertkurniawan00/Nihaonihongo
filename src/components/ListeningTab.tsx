@@ -99,6 +99,8 @@ export default function ListeningTab({
   const [dictationIdx, setDictationIdx] = useState<number>(0);
   const [dictationInput, setDictationInput] = useState<string>("");
   const [dictationResult, setDictationResult] = useState<"idle" | "correct" | "wrong">("idle");
+  const [dictationReplacedNote, setDictationReplacedNote] = useState<string | null>(null);
+  const [failedDictationIds, setFailedDictationIds] = useState<string[]>([]);
   const [dictationAwardedIds, setDictationAwardedIds] = useState<Record<string, boolean>>({});
 
   // Speech recognition shadowing score state
@@ -260,6 +262,7 @@ export default function ListeningTab({
 
     if (isDictationMatch(dictationInput, dictationTrack.reading, dictationTrack.character)) {
       setDictationResult("correct");
+      setDictationReplacedNote(null);
       playPentatonicSuccess();
       if (!dictationAwardedIds[dictationTrack.id]) {
         setDictationAwardedIds((prev) => ({ ...prev, [dictationTrack.id]: true }));
@@ -268,7 +271,29 @@ export default function ListeningTab({
       return;
     }
     playSoftError();
+    const missed = dictationTrack;
+    const nextFailed = Array.from(new Set([...failedDictationIds, missed.id]));
+    setFailedDictationIds(nextFailed);
+    const failedSet = new Set(nextFailed);
+    // Immediately replace the failed prompt with a completely different track
+    const freshIndices = programTracks
+      .map((tr, i) => ({ tr, i }))
+      .filter(({ tr }) => tr.id !== missed.id && !failedSet.has(tr.id));
+    const fallbackIndices = programTracks
+      .map((tr, i) => ({ tr, i }))
+      .filter(({ tr }) => tr.id !== missed.id);
+    const choices = freshIndices.length > 0 ? freshIndices : fallbackIndices;
+    if (choices.length > 0) {
+      setDictationIdx(choices[0].i);
+    }
+    setDictationInput("");
+    setSpeechCheckResult(null);
     setDictationResult("wrong");
+    setDictationReplacedNote(
+      lang === "en"
+        ? `Previous was ${missed.character} (${missed.reading}) — switched to a new prompt.`
+        : `Sebelumnya: ${missed.character} (${missed.reading}) — otomatis diganti soal baru.`
+    );
   };
 
   const voiceStatus = getVoiceAvailability(program);
@@ -473,8 +498,9 @@ export default function ListeningTab({
               )}
               {dictationResult === "wrong" && (
                 <p className="text-xs text-rose-400 flex items-center gap-1 animate-shake">
-                  <XCircle className="w-3.5 h-3.5" /> {lang === "en" ? "Answer:" : "Jawaban:"}{" "}
-                  {dictationTrack.reading} ({dictationTrack.character})
+                  <XCircle className="w-3.5 h-3.5 shrink-0" />{" "}
+                  {dictationReplacedNote ||
+                    `${lang === "en" ? "Answer:" : "Jawaban:"} ${dictationTrack.reading} (${dictationTrack.character})`}
                 </p>
               )}
             </form>

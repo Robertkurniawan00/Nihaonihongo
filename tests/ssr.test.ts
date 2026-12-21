@@ -47,7 +47,7 @@ test("Vite SSR render smoke test renders App and all core views cleanly", async 
         })
       )
     ).replace(/<!--.*?-->/g, "");
-    assert.ok(mockHtml.includes("HSK1"));
+    assert.ok(mockHtml.includes("HSK1") && mockHtml.includes("New 25Q Set"));
 
     const modulesHtml = renderToString(
       React.createElement(
@@ -133,6 +133,7 @@ test("Vite SSR render smoke test renders App and all core views cleanly", async 
         srsHtml.includes("R:90%") &&
         srsHtml.includes("TSV") &&
         srsHtml.includes("Type Recall") &&
+        srsHtml.includes("Load +50 Pack") &&
         srsHtml.includes("0.75x") &&
         srsHtml.includes("Undo"),
       "SRS FSRS/retention/TSV/typing controls missing"
@@ -237,6 +238,40 @@ test("Vite SSR render smoke test renders App and all core views cleanly", async 
         drillHtml.includes("Type") &&
         drillHtml.includes("Accuracy") &&
         !drillHtml.includes("Boss HP")
+    );
+
+    const { default: VirtualTeacherTab } = await srv.ssrLoadModule("/src/components/VirtualTeacherTab.tsx");
+    const tutorHtml = renderToString(
+      React.createElement(
+        I18nProvider,
+        { lang: "en", onChangeLang: () => {} },
+        React.createElement(VirtualTeacherTab, {
+          program: "JLPT",
+          month: 1,
+          cards: createInitialFlashcards("2026-12-21"),
+          checkedBlocks: [false, false, false, false, false],
+          completedModuleIds: [],
+          mistakes: [],
+          reviewLog: [
+            { id: "r1", cardKey: "JLPT:食べる", program: "JLPT", level: "N5", quality: "again", elapsedMs: 1800, date: "2026-12-21" },
+          ],
+          mockHistory: [
+            { id: "m1", date: "2026-12-21", program: "JLPT", level: "N5", pct: 64, timed: true },
+          ],
+          accentBg: "bg-emerald-500",
+          accentBorder: "border-emerald-500/40",
+          accentText: "text-emerald-400",
+          onCompleteModule: () => {},
+          onResolveMistake: () => {},
+          onClearAllMistakes: () => {},
+          onNavigateTab: () => {},
+          onSpeak: () => {},
+        })
+      )
+    ).replace(/<!--.*?-->/g, "");
+    assert.ok(
+      tutorHtml.includes("Adaptive Weakness Diagnosis") && tutorHtml.includes("64%"),
+      "VirtualTeacherTab adaptive weakness matrix failed to render"
     );
   } finally {
     await srv.close();

@@ -29,15 +29,54 @@ interface MockTestTabProps {
   onSpeak?: (text: string, prog: ProgramType) => void;
 }
 
-const EXAM_DURATION_SEC = 10 * 60;
+const EXAM_DURATION_SEC = 20 * 60;
 
-const SECTION_LABELS: Array<{ key: string; id: string; en: string }> = [
+const JLPT_SECTION_LABELS: Array<{ key: string; id: string; en: string }> = [
   { key: "ALL", id: "Semua Bagian", en: "All Sections" },
   { key: "moji_goi", id: "Moji・Goi", en: "Moji・Goi" },
   { key: "bunpo", id: "Bunpou", en: "Bunpou" },
   { key: "dokkai", id: "Dokkai", en: "Dokkai" },
   { key: "choukai", id: "Choukai", en: "Choukai" },
 ];
+
+const HSK_SECTION_LABELS: Array<{ key: string; id: string; en: string }> = [
+  { key: "ALL", id: "Semua Bagian", en: "All Sections" },
+  { key: "listening", id: "Listening", en: "Listening" },
+  { key: "grammar", id: "Grammar & Nada", en: "Grammar & Tones" },
+  { key: "reading", id: "Reading & Hanzi", en: "Reading & Hanzi" },
+];
+
+function normalizeSectionKey(program: ProgramType, rawSection?: string): string {
+  const s = (rawSection || "bunpo").toLowerCase();
+  if (program === "JLPT") {
+    if (s === "bunpou") return "bunpo";
+    return s;
+  }
+  if (s === "bunpo" || s === "bunpou" || s === "grammar") return "grammar";
+  if (s === "listening" || s === "choukai") return "listening";
+  return "reading";
+}
+
+function loadExcludedIds(program: ProgramType): string[] {
+  try {
+    if (typeof localStorage === "undefined") return [];
+    const raw = localStorage.getItem(`nihao_mock_excluded_${program}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveExcludedIds(program: ProgramType, ids: string[]): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(`nihao_mock_excluded_${program}`, JSON.stringify(ids.slice(-2000)));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export default function MockTestTab({
   program,
@@ -66,24 +105,33 @@ export default function MockTestTab({
     isN5GateActive ? "N5" : isHskGateActive ? "HSK1" : "ALL"
   );
   const [sectionFilter, setSectionFilter] = useState<string>("ALL");
-  const [questionCap, setQuestionCap] = useState<number>(10);
-  const [shuffleSeed, setShuffleSeed] = useState<number>(0);
+  const [questionCap, setQuestionCap] = useState<number>(25);
+  const [shuffleSeed, setShuffleSeed] = useState<number>(1);
+  const [excludedWrongIds, setExcludedWrongIds] = useState<string[]>(() =>
+    loadExcludedIds(program)
+  );
   const [examTimed, setExamTimed] = useState<boolean>(false);
   const [examSecondsLeft, setExamSecondsLeft] = useState<number>(EXAM_DURATION_SEC);
   const [focusedIdx, setFocusedIdx] = useState<number>(0);
   const cardRefs = useRef<Array<HTMLDivElement | null>>([]);
 
   useEffect(() => {
+    setExcludedWrongIds(loadExcludedIds(program));
+  }, [program]);
+
+  useEffect(() => {
     let cancelled = false;
     Promise.all([
       import("../data/expandedExamBank"),
       import("../data/hskExtendedData"),
+      import("../data/generatedQuestionBank"),
     ])
-      .then(([jlptMod, hskMod]) => {
+      .then(([jlptMod, hskMod, genMod]) => {
         if (!cancelled) {
           setExtraQuestions([
             ...jlptMod.EXPANDED_MOCK_QUESTIONS,
             ...hskMod.HSK_EXTRA_MOCK_QUESTIONS,
+            ...genMod.buildGeneratedMockQuestions(),
           ]);
         }
       })
@@ -124,17 +172,26 @@ export default function MockTestTab({
     [combinedQuestions, program]
   );
 
+  const excludedSet = useMemo(() => new Set(excludedWrongIds), [excludedWrongIds]);
+
   const levelAndSectionPool = useMemo(() => {
     return programQuestions.filter((q) => {
       const lvlOk = levelFilter === "ALL" || q.level === levelFilter;
-      const secOk =
-        sectionFilter === "ALL" || (q.section || "bunpo") === sectionFilter;
+      const normSec = normalizeSectionKey(program, q.section);
+      const secOk = sectionFilter === "ALL" || normSec === sectionFilter;
       return lvlOk && secOk;
     });
-  }, [programQuestions, levelFilter, sectionFilter]);
+  }, [programQuestions, program, levelFilter, sectionFilter]);
+
+  // Exclude previously failed question IDs so failed questions are replaced completely
+  const freshPool = useMemo(
+    () => levelAndSectionPool.filter((q) => !excludedSet.has(q.id)),
+    [levelAndSectionPool, excludedSet]
+  );
 
   const questions = useMemo(() => {
-    const base = [...levelAndSectionPool];
+    const activePool = freshPool.length > 0 ? freshPool : levelAndSectionPool;
+    const base = [...activePool];
     if (shuffleSeed !== 0) {
       let s = shuffleSeed;
       const nextRand = () => {
@@ -147,7 +204,7 @@ export default function MockTestTab({
       }
     }
     return questionCap > 0 && base.length > questionCap ? base.slice(0, questionCap) : base;
-  }, [levelAndSectionPool, shuffleSeed, questionCap]);
+  }, [freshPool, levelAndSectionPool, shuffleSeed, questionCap]);
 
   const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>(() => {
     try {
@@ -247,6 +304,7 @@ export default function MockTestTab({
       if (quizSubmitted || (!allAnswered && !forceSubmit) || questions.length === 0) return;
       let correct = 0;
       const wrongList: Omit<MistakeEntry, "id" | "recordedAt">[] = [];
+      const newFailedIds: string[] = [];
 
       questions.forEach((item) => {
         const userIdx = quizAnswers[item.id];
@@ -257,6 +315,7 @@ export default function MockTestTab({
         if (userIdx === item.correct) {
           correct += 1;
         } else {
+          newFailedIds.push(item.id);
           wrongList.push({
             program: item.program,
             source: `Mock Test (${item.level})`,
@@ -267,6 +326,14 @@ export default function MockTestTab({
           });
         }
       });
+
+      if (newFailedIds.length > 0) {
+        setExcludedWrongIds((prev) => {
+          const merged = Array.from(new Set([...prev, ...newFailedIds]));
+          saveExcludedIds(program, merged);
+          return merged;
+        });
+      }
 
       const pct = Math.round((correct / questions.length) * 100);
       setCorrectCount(correct);
@@ -280,7 +347,7 @@ export default function MockTestTab({
         levelFilter === "ALL"
           ? 0
           : programQuestions.filter((q) => q.level === levelFilter).length;
-      const minUnlockQuestions = Math.min(10, totalInLevel);
+      const minUnlockQuestions = Math.min(25, Math.max(10, totalInLevel));
       if (
         pct >= passThreshold &&
         levelFilter !== "ALL" &&
@@ -305,6 +372,7 @@ export default function MockTestTab({
       soundEnabled,
       passThreshold,
       levelFilter,
+      program,
       onPassLevel,
       onRecordMistakes,
       onAwardXp,
@@ -370,8 +438,8 @@ export default function MockTestTab({
             {examTimed
               ? `${examMins}:${examSecs}`
               : lang === "en"
-              ? "Exam Timer (10m)"
-              : "Timer Ujian (10m)"}
+              ? "Exam Timer (20m)"
+              : "Timer Ujian (20m)"}
           </button>
 
           <button
@@ -383,8 +451,29 @@ export default function MockTestTab({
             className="px-3 py-1.5 rounded-xl border bg-panel b-hairline hover:b-strong text-xs font-semibold ink-2 flex items-center gap-1.5 transition"
           >
             <Shuffle className="w-3.5 h-3.5" />
-            {lang === "en" ? "Shuffle" : "Acak Soal"}
+            {lang === "en" ? "New 25Q Set" : "Ganti Soal Baru"}
           </button>
+          {excludedWrongIds.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setExcludedWrongIds([]);
+                saveExcludedIds(program, []);
+                setShuffleSeed((Date.now() & 0xfffffff) || 1);
+                handleReset();
+              }}
+              className="px-2.5 py-1.5 rounded-xl border bg-canvas b-hairline hover:b-strong text-[11px] font-mono ink-3 hover:ink transition"
+              title={
+                lang === "en"
+                  ? "Failed questions are excluded so you always get completely new items."
+                  : "Soal salah selalu dikeluarkan agar diganti soal baru."
+              }
+            >
+              {lang === "en"
+                ? `Retired: ${excludedWrongIds.length} (Reset)`
+                : `Diganti: ${excludedWrongIds.length} (Reset)`}
+            </button>
+          )}
         </div>
       </div>
 
@@ -445,7 +534,7 @@ export default function MockTestTab({
           </span>
         </div>
         <div className="flex items-center gap-1">
-          {[10, 0].map((cap) => (
+          {[25, 50, 0].map((cap) => (
             <button
               key={cap}
               type="button"
@@ -532,9 +621,17 @@ export default function MockTestTab({
         })}
       </div>
 
-      {program === "JLPT" && (
-        <div className="flex flex-wrap items-center gap-1.5 px-1">
-          {SECTION_LABELS.map((sec) => (
+      <div className="flex flex-wrap items-center gap-1.5 px-1">
+        {(program === "JLPT" ? JLPT_SECTION_LABELS : HSK_SECTION_LABELS).map((sec) => {
+          const countInSec =
+            sec.key === "ALL"
+              ? programQuestions.filter((q) => levelFilter === "ALL" || q.level === levelFilter).length
+              : programQuestions.filter(
+                  (q) =>
+                    (levelFilter === "ALL" || q.level === levelFilter) &&
+                    normalizeSectionKey(program, q.section) === sec.key
+                ).length;
+          return (
             <button
               key={sec.key}
               type="button"
@@ -542,17 +639,17 @@ export default function MockTestTab({
                 setSectionFilter(sec.key);
                 handleReset();
               }}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-mono transition ${
+              className={`px-2.5 py-1 rounded text-[11px] font-mono transition ${
                 sectionFilter === sec.key
-                  ? "bg-zinc-200 text-[#0C0D10] font-bold"
+                  ? "btn-solid font-bold"
                   : "bg-panel border b-hairline ink-2 hover:ink"
               }`}
             >
-              {lang === "en" ? sec.en : sec.id}
+              {lang === "en" ? sec.en : sec.id} ({countInSec})
             </button>
-          ))}
-        </div>
-      )}
+          );
+        })}
+      </div>
 
       {questions.length > 1 && (
         <div className="flex flex-wrap items-center gap-1.5 bg-panel border b-hairline rounded-md px-3.5 py-2">
