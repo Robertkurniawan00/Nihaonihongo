@@ -13,8 +13,9 @@ import {
 } from "lucide-react";
 import type { ProgramType } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
-import type { WeeklyBarPoint, MockAttemptEntry } from "../utils/storage";
+import type { WeeklyBarPoint, MockAttemptEntry, FullBackupPayload } from "../utils/storage";
 import type { RetentionStats } from "../utils/reviewLog";
+import EncryptedSyncPanel from "./EncryptedSyncPanel";
 
 interface AnalyticsTabProps {
   program: ProgramType;
@@ -35,6 +36,7 @@ interface AnalyticsTabProps {
   accentText: string;
   onExportBackup: () => void;
   onImportBackupFile: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onApplyBackupPayload?: (rawPlainJson: string) => FullBackupPayload;
   onResetAll: () => void;
 }
 
@@ -57,6 +59,7 @@ export default function AnalyticsTab({
   accentText,
   onExportBackup,
   onImportBackupFile,
+  onApplyBackupPayload,
   onResetAll,
 }: AnalyticsTabProps) {
   const { t, lang } = useI18n();
@@ -383,6 +386,14 @@ export default function AnalyticsTab({
       </section>
 
       {/* Architecture Stack */}
+      {onApplyBackupPayload && (
+        <EncryptedSyncPanel
+          todayStr={todayStr}
+          lang={lang}
+          onApplyBackupPayload={onApplyBackupPayload}
+        />
+      )}
+
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {[
           {

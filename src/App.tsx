@@ -43,6 +43,7 @@ import { revokeAllSpeechCache } from "./utils/pronunciation";
 import { playCompletionChime } from "./utils/sound";
 import { useFocusTimer } from "./hooks/useFocusTimer";
 import { useAudioEngine } from "./hooks/useAudioEngine";
+import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import {
   buildLast7DaysChart,
   buildLast14DaysHeatmap,
@@ -129,6 +130,9 @@ export default function App() {
   const [srsDueOnlyPref, setSrsDueOnlyPref] = useState<boolean>(initialPrefs.srsDueOnly ?? false);
   const [srsNewCapPref, setSrsNewCapPref] = useState<number>(initialPrefs.srsNewCap ?? 0);
   const [scheduler, setScheduler] = useState<"fsrs" | "sm2">(initialPrefs.scheduler ?? "fsrs");
+  const [desiredRetention, setDesiredRetention] = useState<number>(
+    initialPrefs.desiredRetention ?? 0.9
+  );
   const [reviewLog, setReviewLog] = useState<ReviewLogEntry[]>(() => loadReviewLog());
   const [cmdOpen, setCmdOpen] = useState<boolean>(false);
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
@@ -302,36 +306,26 @@ export default function App() {
     return () => window.clearInterval(id);
   }, []);
 
-  // Global keyboard shortcuts: Ctrl/Cmd+K or / (Command Palette), ? (Shortcuts), T (Theme), Esc (Modals/Rail)
-  useEffect(() => {
-    const onKeyDown = (ev: KeyboardEvent) => {
-      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "k") {
-        ev.preventDefault();
-        setCmdOpen((prev) => !prev);
-        return;
-      }
-      if (ev.key === "Escape") {
-        setCmdOpen(false);
-        setShortcutsOpen(false);
-        setRailOpen(false);
-        return;
-      }
-      const tag = (ev.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (ev.key === "/") {
-        ev.preventDefault();
-        setCmdOpen(true);
-      } else if (ev.key === "?") {
-        ev.preventDefault();
-        setShortcutsOpen((prev) => !prev);
-      } else if (ev.key.toLowerCase() === "t" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
-        ev.preventDefault();
-        setTheme((prev) => (prev === "dark" ? "light" : "dark"));
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+  // Global keyboard shortcuts via extracted hook
+  const handleToggleCmd = useCallback(() => setCmdOpen((prev) => !prev), []);
+  const handleOpenCmd = useCallback(() => setCmdOpen(true), []);
+  const handleToggleShortcuts = useCallback(() => setShortcutsOpen((prev) => !prev), []);
+  const handleToggleTheme = useCallback(
+    () => setTheme((prev) => (prev === "dark" ? "light" : "dark")),
+    []
+  );
+  const handleEscapeOverlays = useCallback(() => {
+    setCmdOpen(false);
+    setShortcutsOpen(false);
+    setRailOpen(false);
   }, []);
+  useKeyboardShortcuts({
+    onToggleCommandPalette: handleToggleCmd,
+    onOpenCommandPalette: handleOpenCmd,
+    onToggleShortcuts: handleToggleShortcuts,
+    onToggleTheme: handleToggleTheme,
+    onEscape: handleEscapeOverlays,
+  });
 
   // Persist XP, daily state, review log, and flashcards
   useEffect(() => {
@@ -389,6 +383,7 @@ export default function App() {
       srsDueOnly: srsDueOnlyPref,
       srsNewCap: srsNewCapPref,
       scheduler,
+      desiredRetention,
       dailyIntensityHours,
       preferredVoiceJa,
       preferredVoiceZh,
@@ -403,6 +398,7 @@ export default function App() {
     srsDueOnlyPref,
     srsNewCapPref,
     scheduler,
+    desiredRetention,
     dailyIntensityHours,
     preferredVoiceJa,
     preferredVoiceZh,
@@ -449,6 +445,9 @@ export default function App() {
         interval_days: number;
         repetitions: number;
         next_review?: string;
+        stability?: number | null;
+        difficulty?: number | null;
+        lapses?: number | null;
       }>
     >("get_flashcards")
       .then((dbCards) => {
@@ -475,6 +474,9 @@ export default function App() {
                 intervalDays: c.interval_days || 1,
                 repetitions: c.repetitions || 0,
                 nextReview: c.next_review && c.next_review.length >= 10 ? c.next_review : todayStr,
+                stability: typeof c.stability === "number" ? c.stability : undefined,
+                difficulty: typeof c.difficulty === "number" ? c.difficulty : undefined,
+                lapses: typeof c.lapses === "number" ? c.lapses : undefined,
                 isCustom: true,
               });
             }
@@ -687,7 +689,7 @@ export default function App() {
     let nextReview: string;
     let fsrsUpdate: Partial<Pick<Flashcard, "stability" | "difficulty" | "lapses">> = {};
     if (scheduler === "fsrs") {
-      const fsrsRes = calculateFsrs(quality, targetCard, todayStr);
+      const fsrsRes = calculateFsrs(quality, targetCard, todayStr, desiredRetention);
       easeFactor = fsrsRes.easeFactor;
       intervalDays = fsrsRes.intervalDays;
       repetitions = fsrsRes.repetitions;
@@ -725,6 +727,9 @@ export default function App() {
       intervalDays,
       repetitions,
       nextReview,
+      stability: fsrsUpdate.stability ?? targetCard.stability ?? null,
+      difficulty: fsrsUpdate.difficulty ?? targetCard.difficulty ?? null,
+      lapses: fsrsUpdate.lapses ?? targetCard.lapses ?? null,
     }).catch(() => {});
     awardXp(xpDelta);
   };
@@ -981,11 +986,8 @@ export default function App() {
     setBackupMessage(t("backupDownloaded"));
   };
 
-  const handleImportBackupFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const raw = await file.text();
+  const applyBackupPayload = useCallback(
+    (raw: string) => {
       const restored = importAllBackupJson(raw);
       setXp(restored.xp);
       setHistory(restored.history);
@@ -1006,6 +1008,17 @@ export default function App() {
         setSessionsDone(restored.dailyState.sessionsDone);
       }
       setBackupMessage(t("backupRestored"));
+      return restored;
+    },
+    [todayStr, t]
+  );
+
+  const handleImportBackupFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const raw = await file.text();
+      applyBackupPayload(raw);
     } catch {
       setBackupMessage(t("backupInvalid"));
     } finally {
@@ -1568,6 +1581,8 @@ export default function App() {
               onChangeNewCapPref={setSrsNewCapPref}
               scheduler={scheduler}
               onChangeScheduler={setScheduler}
+              desiredRetention={desiredRetention}
+              onChangeDesiredRetention={setDesiredRetention}
               leechKeys={leechKeys}
               retention30d={retention30d}
               accentBg={accentBg}
@@ -1678,6 +1693,7 @@ export default function App() {
               accentText={accentText}
               onExportBackup={handleExportBackup}
               onImportBackupFile={handleImportBackupFile}
+              onApplyBackupPayload={applyBackupPayload}
               onResetAll={handleResetAll}
             />
           )}

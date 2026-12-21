@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestHealthEndpoint(t *testing.T) {
@@ -127,5 +130,64 @@ func TestTTSEndpointTrueLRUEviction(t *testing.T) {
 	h.ServeHTTP(recB, httptest.NewRequest(http.MethodGet, "/api/tts?tl=ja&q=B", nil))
 	if recB.Header().Get("X-TTS-Cache") != "MISS" {
 		t.Fatalf("expected B to have been evicted by LRU")
+	}
+}
+
+func TestPruneDiskCacheRemovesOldestFiles(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	for i, name := range []string{"old.mp3", "mid.mp3", "new.mp3"} {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte("data"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		mt := now.Add(time.Duration(i-3) * time.Minute)
+		_ = os.Chtimes(p, mt, mt)
+	}
+	pruneDiskCache(dir, 2)
+	if _, err := os.Stat(filepath.Join(dir, "old.mp3")); !os.IsNotExist(err) {
+		t.Fatalf("expected old.mp3 to be pruned")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "new.mp3")); err != nil {
+		t.Fatalf("expected new.mp3 to remain")
+	}
+}
+
+func TestVoicevoxAdapterAndFallback(t *testing.T) {
+	wavPayload := append([]byte("RIFF\x24\x00\x00\x00WAVEfmt "), make([]byte, 48)...)
+	vv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/audio_query":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"accent_phrases":[]}`))
+		case "/synthesis":
+			w.Header().Set("Content-Type", "audio/wav")
+			_, _ = w.Write(wavPayload)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer vv.Close()
+
+	fallbackCalls := 0
+	fetcher := voicevoxTTSFetch(vv.Client(), vv.URL, "1", func(ctx context.Context, tl, text string) ([]byte, error) {
+		fallbackCalls++
+		return []byte("MP3_FALLBACK"), nil
+	})
+	h := newMuxWithFetcher(fetcher)
+
+	recJA := httptest.NewRecorder()
+	h.ServeHTTP(recJA, httptest.NewRequest(http.MethodGet, "/api/tts?tl=ja&q=test", nil))
+	if recJA.Code != http.StatusOK || recJA.Header().Get("Content-Type") != "audio/wav" {
+		t.Fatalf("expected 200 audio/wav from VOICEVOX, got %d %q", recJA.Code, recJA.Header().Get("Content-Type"))
+	}
+	if fallbackCalls != 0 {
+		t.Fatalf("expected zero fallback calls for ja, got %d", fallbackCalls)
+	}
+
+	recZH := httptest.NewRecorder()
+	h.ServeHTTP(recZH, httptest.NewRequest(http.MethodGet, "/api/tts?tl=zh-CN&q=ni", nil))
+	if recZH.Code != http.StatusOK || recZH.Header().Get("Content-Type") != "audio/mpeg" || fallbackCalls != 1 {
+		t.Fatalf("expected zh-CN fallback to mp3, got status=%d ct=%q calls=%d", recZH.Code, recZH.Header().Get("Content-Type"), fallbackCalls)
 	}
 }

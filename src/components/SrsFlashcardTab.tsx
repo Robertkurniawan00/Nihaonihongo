@@ -25,6 +25,7 @@ import { calculateFsrs } from "../utils/fsrs";
 import type { RetentionStats } from "../utils/reviewLog";
 import { convertNumberedPinyinToToneMarks } from "../utils/linguistics";
 import { isDictationMatch } from "../utils/pronunciation";
+import { hasCloze, maskCloze, parseClozeSegments } from "../utils/cloze";
 import ProsodyDisplay from "./ProsodyDisplay";
 
 interface SrsFlashcardTabProps {
@@ -42,6 +43,8 @@ interface SrsFlashcardTabProps {
   onChangeNewCapPref?: (val: number) => void;
   scheduler?: "fsrs" | "sm2";
   onChangeScheduler?: (s: "fsrs" | "sm2") => void;
+  desiredRetention?: number;
+  onChangeDesiredRetention?: (r: number) => void;
   leechKeys?: Set<string>;
   retention30d?: RetentionStats;
   accentBg: string;
@@ -109,6 +112,8 @@ export default function SrsFlashcardTab({
   onChangeNewCapPref,
   scheduler = "fsrs",
   onChangeScheduler,
+  desiredRetention = 0.9,
+  onChangeDesiredRetention,
   leechKeys,
   retention30d,
   accentBg,
@@ -700,6 +705,27 @@ export default function SrsFlashcardTab({
                 </button>
               </div>
             )}
+            {scheduler === "fsrs" && onChangeDesiredRetention && (
+              <label
+                className="flex items-center gap-1.5 text-[11px] font-mono ink-2 tnum"
+                title={
+                  lang === "en"
+                    ? "Target FSRS retention (higher = shorter intervals & more reviews)"
+                    : "Target retensi FSRS (lebih tinggi = interval lebih rapat)"
+                }
+              >
+                <span>R:{Math.round(desiredRetention * 100)}%</span>
+                <input
+                  type="range"
+                  min={0.8}
+                  max={0.95}
+                  step={0.01}
+                  value={desiredRetention}
+                  onChange={(e) => onChangeDesiredRetention(Number(e.target.value))}
+                  className="w-16 accent-[var(--ink)]"
+                />
+              </label>
+            )}
             <select
               value={difficultyFilter}
               onChange={(e) => {
@@ -1070,11 +1096,13 @@ export default function SrsFlashcardTab({
                       )}
                     </div>
 
-                    <div className="text-4xl sm:text-5xl font-bold tracking-wide mb-4 max-w-md break-words">
+                    <div className="text-3xl sm:text-4xl font-bold tracking-wide mb-4 max-w-md break-words leading-snug">
                       {reverseMode
                         ? lang === "en" && currentCard.meaningEn
                           ? currentCard.meaningEn
                           : currentCard.meaning
+                        : hasCloze(currentCard.character)
+                        ? maskCloze(currentCard.character)
                         : currentCard.character}
                     </div>
                     {typingMode && (
@@ -1157,7 +1185,18 @@ export default function SrsFlashcardTab({
                 </div>
 
                 <span className="text-xs font-mono px-2.5 py-0.5 rounded bg-surface border b-hairline ink-2 mb-3">
-                  {currentCard.character} ({currentCard.level})
+                  {hasCloze(currentCard.character)
+                    ? parseClozeSegments(currentCard.character).map((seg, i) =>
+                        seg.isCloze ? (
+                          <strong key={i} className="c-jp underline decoration-dotted px-0.5">
+                            {seg.text}
+                          </strong>
+                        ) : (
+                          <span key={i}>{seg.text}</span>
+                        )
+                      )
+                    : currentCard.character}{" "}
+                  ({currentCard.level})
                 </span>
                 {typedCheck !== "idle" && (
                   <div
@@ -1263,7 +1302,7 @@ export default function SrsFlashcardTab({
               ).map((btn) => {
                 const preview =
                   scheduler === "fsrs"
-                    ? calculateFsrs(btn.q, currentCard, todayStr)
+                    ? calculateFsrs(btn.q, currentCard, todayStr, desiredRetention)
                     : calculateSm2(btn.q, currentCard, todayStr);
                 return (
                   <button

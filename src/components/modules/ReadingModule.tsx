@@ -21,6 +21,7 @@ import {
   tokenizeTextByLexicon,
   type TokenLexiconEntry,
 } from "../../utils/tokenizer";
+import { wrapWordAsCloze } from "../../utils/cloze";
 import ProsodyDisplay from "../ProsodyDisplay";
 
 interface ReadingModuleProps {
@@ -559,6 +560,32 @@ export default function ReadingModule({
                             {inDeck ? (isEn ? "In SRS" : "Sudah di SRS") : "+SRS"}
                           </button>
                         )}
+                        {onImportToSrs &&
+                          activeSentenceIdx !== null &&
+                          passageSentences[activeSentenceIdx] && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const ctxSentence = passageSentences[activeSentenceIdx].text;
+                                onImportToSrs({
+                                  program,
+                                  level: selectedToken.level,
+                                  character: wrapWordAsCloze(ctxSentence, selectedToken.word),
+                                  reading: selectedToken.reading,
+                                  meaning: `${selectedToken.word}: ${selectedToken.meaning}`,
+                                  example: ctxSentence,
+                                });
+                              }}
+                              className="py-2 px-2.5 rounded border b-hairline bg-canvas hover-surface text-xs font-mono ink-2 hover:ink"
+                              title={
+                                isEn
+                                  ? "Mine full sentence as a Cloze SRS card"
+                                  : "Tambang kalimat sebagai kartu Cloze SRS"
+                              }
+                            >
+                              +Cloze
+                            </button>
+                          )}
                         {onPracticeCalligraphy && (
                           <button
                             type="button"

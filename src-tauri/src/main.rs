@@ -31,6 +31,9 @@ struct SqliteFlashcard {
     interval_days: i32,
     repetitions: i32,
     next_review: String,
+    stability: Option<f64>,
+    difficulty: Option<f64>,
+    lapses: i32,
 }
 
 fn db_path(app: &tauri::AppHandle) -> PathBuf {
@@ -77,6 +80,14 @@ fn init_schema(conn: &Connection) -> Result<(), String> {
          ON flashcards(program, character);",
     )
     .map_err(|e| e.to_string())?;
+    // Idempotent FSRS-4.5 column migrations for existing databases
+    for ddl in [
+        "ALTER TABLE flashcards ADD COLUMN stability REAL",
+        "ALTER TABLE flashcards ADD COLUMN difficulty REAL",
+        "ALTER TABLE flashcards ADD COLUMN lapses INTEGER DEFAULT 0",
+    ] {
+        let _ = conn.execute(ddl, []);
+    }
     Ok(())
 }
 
@@ -309,6 +320,44 @@ fn load_kv_state(app: tauri::AppHandle, key: String) -> Result<Option<String>, S
     Ok(res)
 }
 
+fn update_flashcard_srs_db(
+    conn: &Connection,
+    program: &str,
+    character: &str,
+    ease_factor: f64,
+    interval_days: i32,
+    repetitions: i32,
+    next_review: &str,
+    stability: Option<f64>,
+    difficulty: Option<f64>,
+    lapses: Option<i32>,
+) -> Result<(), String> {
+    conn.execute(
+        "UPDATE flashcards
+         SET ease_factor = ?1,
+             interval_days = ?2,
+             repetitions = ?3,
+             next_review = ?4,
+             stability = COALESCE(?5, stability),
+             difficulty = COALESCE(?6, difficulty),
+             lapses = COALESCE(?7, lapses)
+         WHERE program = ?8 AND character = ?9",
+        params![
+            ease_factor,
+            interval_days,
+            repetitions,
+            next_review,
+            stability,
+            difficulty,
+            lapses,
+            program,
+            character
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 #[tauri::command]
 fn update_flashcard_sm2(
     app: tauri::AppHandle,
@@ -318,16 +367,24 @@ fn update_flashcard_sm2(
     interval_days: i32,
     repetitions: i32,
     next_review: String,
+    stability: Option<f64>,
+    difficulty: Option<f64>,
+    lapses: Option<i32>,
 ) -> Result<String, String> {
     let conn = open_db(&app)?;
-    conn.execute(
-        "UPDATE flashcards
-         SET ease_factor = ?1, interval_days = ?2, repetitions = ?3, next_review = ?4
-         WHERE program = ?5 AND character = ?6",
-        params![ease_factor, interval_days, repetitions, next_review, program, character],
-    )
-    .map_err(|e| e.to_string())?;
-    Ok("Interval SM-2 diperbarui di SQLite".into())
+    update_flashcard_srs_db(
+        &conn,
+        &program,
+        &character,
+        ease_factor,
+        interval_days,
+        repetitions,
+        &next_review,
+        stability,
+        difficulty,
+        lapses,
+    )?;
+    Ok("Interval SRS diperbarui di SQLite".into())
 }
 
 #[tauri::command]
@@ -351,7 +408,8 @@ fn get_flashcards(app: tauri::AppHandle) -> Result<Vec<SqliteFlashcard>, String>
     let mut stmt = conn
         .prepare(
             "SELECT id, program, level, character, reading, meaning, COALESCE(example, ''),
-                    ease_factor, interval_days, repetitions, COALESCE(CAST(next_review AS TEXT), '')
+                    ease_factor, interval_days, repetitions, COALESCE(CAST(next_review AS TEXT), ''),
+                    stability, difficulty, COALESCE(lapses, 0)
              FROM flashcards
              ORDER BY id ASC",
         )
@@ -371,6 +429,9 @@ fn get_flashcards(app: tauri::AppHandle) -> Result<Vec<SqliteFlashcard>, String>
                 interval_days: row.get(8)?,
                 repetitions: row.get(9)?,
                 next_review: row.get(10)?,
+                stability: row.get(11)?,
+                difficulty: row.get(12)?,
+                lapses: row.get(13)?,
             })
         })
         .map_err(|e| e.to_string())?;
@@ -423,6 +484,30 @@ mod tests {
             .query_row("SELECT meaning FROM flashcards WHERE character = '猫'", [], |r| r.get(0))
             .unwrap();
         assert_eq!(meaning, "Kucing Rumah");
+
+        update_flashcard_srs_db(
+            &conn,
+            "JLPT",
+            "猫",
+            2.45,
+            8,
+            2,
+            "2026-12-29",
+            Some(7.85),
+            Some(4.2),
+            Some(1),
+        )
+        .unwrap();
+        let (stab, diff, lapses): (Option<f64>, Option<f64>, i32) = conn
+            .query_row(
+                "SELECT stability, difficulty, COALESCE(lapses, 0) FROM flashcards WHERE character = '猫'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(stab, Some(7.85));
+        assert_eq!(diff, Some(4.2));
+        assert_eq!(lapses, 1);
 
         reset_database_db(&conn).unwrap();
         let after_reset: i64 = conn

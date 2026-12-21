@@ -7,6 +7,12 @@ import {
   detectLeechKeys,
   type ReviewLogEntry,
 } from "../src/utils/reviewLog.ts";
+import {
+  hasCloze,
+  maskCloze,
+  parseClozeSegments,
+  wrapWordAsCloze,
+} from "../src/utils/cloze.ts";
 
 test("SM-2 first and second successful review intervals match SM-2 spec", () => {
   const first = calculateSm2("good", { repetitions: 0, intervalDays: 0, easeFactor: 2.5 }, "2026-12-14");
@@ -81,4 +87,22 @@ test("Review log computes honest True Retention and detects leeches deterministi
   const leeches = detectLeechKeys(entries, "JLPT", 4, 14, "2026-12-20");
   assert.equal(leeches.has("JLPT:難"), true);
   assert.equal(leeches.has("JLPT:水"), false);
+});
+
+test("FSRS desiredRetention parameter scales interval inversely and Cloze parser handles hints", () => {
+  const mature = { repetitions: 3, intervalDays: 10, easeFactor: 2.5, stability: 20, difficulty: 5 };
+  const relaxed = calculateFsrs("good", mature, "2026-12-20", 0.82);
+  const strict = calculateFsrs("good", mature, "2026-12-20", 0.94);
+  assert.ok(relaxed.intervalDays > strict.intervalDays, "Lower target retention should yield longer intervals");
+
+  const cardText = "図書館{{c1::で::tempat aksi}}本を読みます。";
+  assert.equal(hasCloze(cardText), true);
+  assert.equal(hasCloze("食べる"), false);
+  assert.equal(maskCloze(cardText), "図書館[tempat aksi]本を読みます。");
+  assert.equal(maskCloze("请{{把}}窗户关上。"), "请[ ___ ]窗户关上。");
+
+  const segs = parseClozeSegments(cardText);
+  assert.equal(segs.filter((s) => s.isCloze).length, 1);
+  assert.equal(segs.find((s) => s.isCloze)?.text, "で");
+  assert.equal(wrapWordAsCloze("毎日日本語を勉強します。", "勉強"), "毎日日本語を{{勉強}}します。");
 });

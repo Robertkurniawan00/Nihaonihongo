@@ -698,6 +698,86 @@ export const READING_PASSAGES: ReadingPassageItem[] = [
       },
     ],
   },
+  {
+    id: "read-jp-n4-2",
+    program: "JLPT",
+    level: "N4",
+    title: "Pesan Jadwal Kerja (仕事の予定)",
+    passage:
+      "明日の会議は十時から始まります。資料を準備しておく必要がありますので、九時半までに会議室へ来てください。もし電車が遅れたら、すぐに電話で連絡してください。",
+    readingAid:
+      "Ashita no kaigi wa juuji kara hajimarimasu. Shiryou o junbi shite oku hitsuyou ga arimasu node, kujihan made ni kaigishitsu e kite kudasai. Moshi densha ga okuretara, sugu ni denwa de renraku shite kudasai.",
+    translation:
+      "Rapat besok dimulai pukul 10. Karena kita perlu menyiapkan dokumen terlebih dahulu, silakan datang ke ruang rapat paling lambat pukul setengah sepuluh. Jika kereta terlambat, segera hubungi lewat telepon.",
+    questions: [
+      {
+        q: "会議室へは何時までに来る必要がありますか？",
+        options: ["9時まで", "9時半まで", "10時まで"],
+        correct: 1,
+        explanation: "Teks menyebut 九時半までに会議室へ来てください (sebelum pukul 9:30).",
+      },
+    ],
+  },
+  {
+    id: "read-jp-n2-2",
+    program: "JLPT",
+    level: "N2",
+    title: "Efisiensi Rapat Daring (オンライン会議の工夫)",
+    passage:
+      "リモートワークが定着する一方で、オンライン会議が増加し集中できる時間が削られているという指摘もある。そのため、事前に議題を共有し、議論が不要な報告事項は文書で済ませる工夫が広がっている。",
+    readingAid:
+      "Rimootowaaku ga teichaku suru ippou de, onrain kaigi ga zouka shi shuuchuu dekiru jikan ga kezurarete iru to iu shiteki mo aru. Sono tame, jizen ni gidai o kyouyuu shi, giron ga fuyou na houkoku jikou wa bunsho de sumaseru kufuu ga hirogatte iru.",
+    translation:
+      "Sementara kerja jarak jauh telah mapan, muncul pula kritik bahwa meningkatnya rapat daring menggerus waktu fokus. Oleh karena itu, berkembang kebiasaan membagikan agenda sebelumnya dan menyelesaikan laporan yang tak perlu diskusi lewat dokumen tertulis.",
+    questions: [
+      {
+        q: "議論が不要な報告はどう処理する工夫が広がっていますか？",
+        options: ["毎日朝会で読み上げる", "文書で共有して済ませる", "報告を完全に廃止する"],
+        correct: 1,
+        explanation: "Kalimat kedua: 議論が不要な報告事項は文書で済ませる工夫が広がっている.",
+      },
+    ],
+  },
+  {
+    id: "read-hsk3-2",
+    program: "HSK",
+    level: "HSK3",
+    title: "Belajar Teratur Setiap Malam (晚上的学习习惯)",
+    passage:
+      "小王每天晚饭后都会复习半个小时的生词。虽然工作很忙，但是他一直坚持这个习惯。半年以后，他的阅读速度比以前快得多。",
+    readingAid:
+      "Xiǎo Wáng měitiān wǎnfàn hòu dōu huì fùxí bàn gè xiǎoshí de shēngcí. Suīrán gōngzuò hěn máng, dànshì tā yìzhí jiānchí zhège xíguàn. Bàn nián yǐhòu, tā de yuèdú sùdù bǐ yǐqián kuài de duō.",
+    translation:
+      "Xiao Wang setiap hari setelah makan malam selalu mengulas kosakata baru selama setengah jam. Meski pekerjaannya sangat sibuk, ia terus mempertahankan kebiasaan itu. Setengah tahun kemudian, kecepatan membacanya jauh lebih cepat dibanding sebelumnya.",
+    questions: [
+      {
+        q: "半年以后，小王有什么变化？",
+        options: ["不再学习汉语", "阅读速度明显提高了", "换了一家公司"],
+        correct: 1,
+        explanation: "Kalimat terakhir: 他的阅读速度比以前快得多 (kecepatan membacanya jauh lebih cepat).",
+      },
+    ],
+  },
+  {
+    id: "read-hsk5-2",
+    program: "HSK",
+    level: "HSK5",
+    title: "Keseimbangan Istirahat & Fokus (休息与效率)",
+    passage:
+      "许多人误以为学习时间越长，效果就越好。实际上，大脑在连续高度集中后容易疲劳，反而导致记忆效率下降。合理安排短暂休息并保证充足睡眠，才是提升长期学习成效的关键。",
+    readingAid:
+      "Xǔduō rén wù yǐwéi xuéxí shíjiān yuè cháng, xiàoguǒ jiù yuè hǎo. Shíjì shàng, dànǎo zài liánxù gāodù jízhōng hòu róngyì píláo, fǎn'ér dǎozhì jìyì xiàolǜ xiàjiàng. Hélǐ ānpái duǎnzàn xiūxi bìng bǎozhèng chōngzú shuìmián, cái shì tíshēng chángqī xuéxí chéngxiào de guānjiàn.",
+    translation:
+      "Banyak orang keliru mengira semakin lama waktu belajar, semakin baik hasilnya. Nyatanya, otak mudah lelah setelah fokus tinggi terus-menerus, sehingga efisiensi memori justru menurun. Mengatur jeda istirahat singkat secara wajar dan menjamin tidur cukup adalah kunci efektivitas belajar jangka panjang.",
+    questions: [
+      {
+        q: "根据短文，提升长期学习成效的关键是什么？",
+        options: ["每天连续熬夜学习", "合理安排休息并保证充足睡眠", "完全取消复习计划"],
+        correct: 1,
+        explanation: "Kalimat terakhir menegaskan pentingnya istirahat singkat dan tidur cukup.",
+      },
+    ],
+  },
 ];
 
 export const OFFICIAL_RESOURCES: OfficialResourceLink[] = [

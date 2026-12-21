@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -12,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -32,15 +34,19 @@ type AudioClip struct {
 type ttsFetchFunc func(ctx context.Context, tl, text string) ([]byte, error)
 
 type audioService struct {
-	ttsMu       sync.Mutex
-	ttsCache    map[string][]byte
-	ttsOrder    []string
-	maxEntries  int
-	diskCache   string
-	ttsFetchFn  ttsFetchFunc
+	ttsMu        sync.Mutex
+	ttsCache     map[string][]byte
+	ttsOrder     []string
+	maxEntries   int
+	maxDiskFiles int
+	diskCache    string
+	ttsFetchFn   ttsFetchFunc
 }
 
-const maxTTSCacheEntries = 256
+const (
+	maxTTSCacheEntries = 256
+	maxTTSDiskFiles    = 512
+)
 
 var defaultClips = []AudioClip{
 	{
@@ -138,6 +144,90 @@ func defaultTTSFetch(client *http.Client) ttsFetchFunc {
 	}
 }
 
+func detectAudioContentType(data []byte) string {
+	if len(data) >= 4 && string(data[:4]) == "RIFF" {
+		return "audio/wav"
+	}
+	return "audio/mpeg"
+}
+
+func voicevoxTTSFetch(client *http.Client, baseURL, speaker string, fallback ttsFetchFunc) ttsFetchFunc {
+	trimmed := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	if speaker == "" {
+		speaker = "1"
+	}
+	return func(ctx context.Context, tl, text string) ([]byte, error) {
+		if tl == "ja" && trimmed != "" {
+			qURL := fmt.Sprintf("%s/audio_query?speaker=%s&text=%s", trimmed, url.QueryEscape(speaker), url.QueryEscape(text))
+			qReq, err := http.NewRequestWithContext(ctx, http.MethodPost, qURL, nil)
+			if err == nil {
+				qResp, err := client.Do(qReq)
+				if err == nil {
+					queryJSON, rErr := io.ReadAll(io.LimitReader(qResp.Body, 1<<20))
+					qResp.Body.Close()
+					if rErr == nil && qResp.StatusCode == http.StatusOK && len(queryJSON) > 2 {
+						sURL := fmt.Sprintf("%s/synthesis?speaker=%s", trimmed, url.QueryEscape(speaker))
+						sReq, err := http.NewRequestWithContext(ctx, http.MethodPost, sURL, bytes.NewReader(queryJSON))
+						if err == nil {
+							sReq.Header.Set("Content-Type", "application/json")
+							sResp, err := client.Do(sReq)
+							if err == nil {
+								wav, wErr := io.ReadAll(io.LimitReader(sResp.Body, 4<<20))
+								sResp.Body.Close()
+								if wErr == nil && sResp.StatusCode == http.StatusOK && len(wav) > 44 {
+									return wav, nil
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		if fallback != nil {
+			return fallback(ctx, tl, text)
+		}
+		return nil, fmt.Errorf("no tts backend available")
+	}
+}
+
+func pruneDiskCache(dir string, maxFiles int) {
+	if dir == "" || maxFiles <= 0 {
+		return
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	type fileMeta struct {
+		path    string
+		modTime time.Time
+	}
+	files := make([]fileMeta, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".audio") && !strings.HasSuffix(entry.Name(), ".mp3") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			continue
+		}
+		files = append(files, fileMeta{
+			path:    filepath.Join(dir, entry.Name()),
+			modTime: info.ModTime(),
+		})
+	}
+	if len(files) <= maxFiles {
+		return
+	}
+	sort.Slice(files, func(i, j int) bool {
+		return files[i].modTime.Before(files[j].modTime)
+	})
+	excess := len(files) - maxFiles
+	for i := 0; i < excess; i++ {
+		_ = os.Remove(files[i].path)
+	}
+}
+
 func normalizeTTSLang(raw string) (string, bool) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "ja", "ja-jp", "jlpt":
@@ -199,10 +289,12 @@ func (s *audioService) putCachedTTS(key string, data []byte) {
 	s.promoteOrderLocked(key)
 	s.ttsCache[key] = data
 	dir := s.diskCache
+	maxDisk := s.maxDiskFiles
 	s.ttsMu.Unlock()
 
 	if dir != "" {
 		_ = os.WriteFile(diskCacheKeyPath(dir, key), data, 0o600)
+		pruneDiskCache(dir, maxDisk)
 	}
 }
 
@@ -229,7 +321,11 @@ func newMux() http.Handler {
 	httpClient := &http.Client{Timeout: 6 * time.Second}
 	cacheDir := filepath.Join(os.TempDir(), "nihaonihongo-tts-cache")
 	_ = os.MkdirAll(cacheDir, 0o700)
-	return newMuxWithOptions(defaultTTSFetch(httpClient), maxTTSCacheEntries, cacheDir)
+	fetcher := defaultTTSFetch(httpClient)
+	if vvURL := strings.TrimSpace(os.Getenv("VOICEVOX_URL")); vvURL != "" {
+		fetcher = voicevoxTTSFetch(httpClient, vvURL, strings.TrimSpace(os.Getenv("VOICEVOX_SPEAKER")), fetcher)
+	}
+	return newMuxWithOptions(fetcher, maxTTSCacheEntries, cacheDir)
 }
 
 func newMuxWithFetcher(fetchFn ttsFetchFunc) http.Handler {
@@ -238,10 +334,11 @@ func newMuxWithFetcher(fetchFn ttsFetchFunc) http.Handler {
 
 func newMuxWithOptions(fetchFn ttsFetchFunc, maxEntries int, diskCacheDir string) http.Handler {
 	svc := &audioService{
-		ttsCache:   make(map[string][]byte),
-		maxEntries: maxEntries,
-		diskCache:  diskCacheDir,
-		ttsFetchFn: fetchFn,
+		ttsCache:     make(map[string][]byte),
+		maxEntries:   maxEntries,
+		maxDiskFiles: maxTTSDiskFiles,
+		diskCache:    diskCacheDir,
+		ttsFetchFn:   fetchFn,
 	}
 
 	mux := http.NewServeMux()
@@ -293,7 +390,7 @@ func newMuxWithOptions(fetchFn ttsFetchFunc, maxEntries int, diskCacheDir string
 
 		cacheKey := tl + "|" + text
 		if cached, hit := svc.getCachedTTS(cacheKey); hit {
-			w.Header().Set("Content-Type", "audio/mpeg")
+			w.Header().Set("Content-Type", detectAudioContentType(cached))
 			w.Header().Set("Cache-Control", "public, max-age=86400")
 			w.Header().Set("X-TTS-Cache", "HIT")
 			w.WriteHeader(http.StatusOK)
@@ -312,7 +409,7 @@ func newMuxWithOptions(fetchFn ttsFetchFunc, maxEntries int, diskCacheDir string
 		}
 		svc.putCachedTTS(cacheKey, audioBytes)
 
-		w.Header().Set("Content-Type", "audio/mpeg")
+		w.Header().Set("Content-Type", detectAudioContentType(audioBytes))
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 		w.Header().Set("X-TTS-Cache", "MISS")
 		w.WriteHeader(http.StatusOK)

@@ -41,6 +41,12 @@ import {
   savePassedExams,
   savePreferences,
 } from "../src/utils/storage.ts";
+import {
+  decryptBackupJson,
+  encryptBackupJson,
+  webdavDownload,
+  webdavUpload,
+} from "../src/utils/cryptoBackup.ts";
 
 function withMockLocalStorage(fn: (store: Map<string, string>) => void) {
   const store = new Map<string, string>();
@@ -157,6 +163,7 @@ test("UserPreferences (including scheduler & legacy theme coercion) and BattleSt
       srsDueOnly: false,
       srsNewCap: 0,
       scheduler: "sm2",
+      desiredRetention: 0.9,
       dailyIntensityHours: 10,
       preferredVoiceJa: "",
       preferredVoiceZh: "",
@@ -313,11 +320,53 @@ test("Icon assets, PWA manifest, brand metadata, and Tauri SQLite commands are c
   assert.ok(fs.existsSync(path.join(root, "public/sw.js")));
 
   const rustSrc = fs.readFileSync(path.join(root, "src-tauri/src/main.rs"), "utf8");
-  for (const symbol of ["update_flashcard_sm2", "delete_flashcard", "save_kv_state", "load_kv_state", "nihaonihongo.db"]) {
+  for (const symbol of [
+    "update_flashcard_sm2",
+    "delete_flashcard",
+    "save_kv_state",
+    "load_kv_state",
+    "stability REAL",
+    "difficulty REAL",
+    "lapses INTEGER",
+    "nihaonihongo.db",
+  ]) {
     assert.ok(rustSrc.includes(symbol), `Missing Tauri SQLite symbol: ${symbol}`);
   }
+
+  const swSrc = fs.readFileSync(path.join(root, "public/sw.js"), "utf8");
+  assert.ok(swSrc.includes("SHELL_CACHE") && swSrc.includes("RUNTIME_CACHE"));
 
   const cap = JSON.parse(fs.readFileSync(path.join(root, "src-tauri/capabilities/default.json"), "utf8"));
   assert.ok(Array.isArray(cap.windows) && cap.windows.includes("main"));
   assert.ok(Array.isArray(cap.permissions) && cap.permissions.includes("core:default"));
+});
+
+test("AES-256-GCM encrypted backup round-trips and WebDAV helpers send Basic auth", async () => {
+  const sample = JSON.stringify({ version: 2, xp: 420, note: "テスト" });
+  const encrypted = await encryptBackupJson(sample, "secret-pass");
+  assert.ok(encrypted.includes("nihaonihongo-encrypted-backup"));
+  assert.ok(!encrypted.includes("テスト"));
+
+  const decrypted = await decryptBackupJson(encrypted, "secret-pass");
+  assert.equal(decrypted, sample);
+  await assert.rejects(() => decryptBackupJson(encrypted, "wrong-pass"));
+
+  let lastMethod = "";
+  let lastAuth = "";
+  let stored = "";
+  const mockFetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+    lastMethod = init?.method ?? "GET";
+    lastAuth = new Headers(init?.headers).get("Authorization") ?? "";
+    if (lastMethod === "PUT") {
+      stored = String(init?.body ?? "");
+      return new Response(null, { status: 201 });
+    }
+    return new Response(stored, { status: 200 });
+  }) as typeof fetch;
+
+  await webdavUpload("https://example.test/dav/backup.json", encrypted, "user", "pw", mockFetch);
+  assert.equal(lastMethod, "PUT");
+  assert.ok(lastAuth.startsWith("Basic "));
+  const pulled = await webdavDownload("https://example.test/dav/backup.json", "user", "pw", mockFetch);
+  assert.equal(pulled, encrypted);
 });

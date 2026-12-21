@@ -68,6 +68,7 @@ export interface UserPreferences {
   preferredVoiceJa?: string;
   preferredVoiceZh?: string;
   scheduler?: "fsrs" | "sm2";
+  desiredRetention?: number;
 }
 
 const DEFAULT_PREFERENCES: UserPreferences = {
@@ -83,6 +84,7 @@ const DEFAULT_PREFERENCES: UserPreferences = {
   preferredVoiceJa: "",
   preferredVoiceZh: "",
   scheduler: "fsrs",
+  desiredRetention: 0.9,
 };
 
 export function loadPreferences(): UserPreferences {
@@ -114,6 +116,12 @@ export function loadPreferences(): UserPreferences {
       const preferredVoiceJa = typeof parsed.preferredVoiceJa === "string" ? parsed.preferredVoiceJa : "";
       const preferredVoiceZh = typeof parsed.preferredVoiceZh === "string" ? parsed.preferredVoiceZh : "";
       const scheduler: "fsrs" | "sm2" = parsed.scheduler === "sm2" ? "sm2" : "fsrs";
+      const desiredRetention =
+        typeof parsed.desiredRetention === "number" &&
+        parsed.desiredRetention >= 0.8 &&
+        parsed.desiredRetention <= 0.95
+          ? Number(parsed.desiredRetention.toFixed(2))
+          : 0.9;
       return {
         program,
         month,
@@ -127,6 +135,7 @@ export function loadPreferences(): UserPreferences {
         preferredVoiceJa,
         preferredVoiceZh,
         scheduler,
+        desiredRetention,
       };
     }
   } catch {

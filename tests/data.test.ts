@@ -157,13 +157,18 @@ test("Extended JLPT and HSK banks have zero duplicates, zero stale brands, and f
 
   const mockIds = ALL_MOCK_QUESTIONS.map((q) => q.id);
   assert.equal(new Set(mockIds).size, mockIds.length);
+  assert.ok(ALL_MOCK_QUESTIONS.length >= 210, `Expected >=210 mocks, got ${ALL_MOCK_QUESTIONS.length}`);
   const mockPrompts = ALL_MOCK_QUESTIONS.map((q) => `${q.program}:${q.q}`);
   assert.equal(new Set(mockPrompts).size, mockPrompts.length);
 
   const grammarIds = ALL_GRAMMAR_MODULES.map((g) => g.id);
   assert.equal(new Set(grammarIds).size, grammarIds.length);
+  assert.ok(ALL_GRAMMAR_MODULES.length >= 90, `Expected >=90 grammar items, got ${ALL_GRAMMAR_MODULES.length}`);
   const grammarKeys = ALL_GRAMMAR_MODULES.map((g) => `${g.program}:${g.level}:${g.pattern}`);
   assert.equal(new Set(grammarKeys).size, grammarKeys.length);
+
+  assert.ok(READING_PASSAGES.length >= 15, `Expected >=15 reading passages, got ${READING_PASSAGES.length}`);
+  assert.ok(SENTENCE_SCRAMBLE_ITEMS.length >= 19, `Expected >=19 sentence scrambles, got ${SENTENCE_SCRAMBLE_ITEMS.length}`);
 
   assert.equal(RADICAL_BUILD_PUZZLES.length, 16);
   assert.equal(new Set(RADICAL_BUILD_PUZZLES.map((p) => p.kanji)).size, 16);

@@ -109,6 +109,8 @@ test("Vite SSR render smoke test renders App and all core views cleanly", async 
           cards: createInitialFlashcards("2026-12-16"),
           scheduler: "fsrs",
           onChangeScheduler: () => {},
+          desiredRetention: 0.9,
+          onChangeDesiredRetention: () => {},
           retention30d: { total: 5, passed: 4, lapses: 1, retentionPct: 80, avgElapsedSec: 1.9 },
           accentBg: "bg-emerald-500",
           accentBorder: "border-emerald-500/40",
@@ -128,11 +130,12 @@ test("Vite SSR render smoke test renders App and all core views cleanly", async 
     assert.ok(
       srsHtml.includes("FSRS") &&
         srsHtml.includes("SM-2") &&
+        srsHtml.includes("R:90%") &&
         srsHtml.includes("TSV") &&
         srsHtml.includes("Type Recall") &&
         srsHtml.includes("0.75x") &&
         srsHtml.includes("Undo"),
-      "SRS FSRS/TSV/typing controls missing"
+      "SRS FSRS/retention/TSV/typing controls missing"
     );
 
     const prosodyHtml = renderToString(
