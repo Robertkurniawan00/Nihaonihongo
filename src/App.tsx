@@ -96,6 +96,7 @@ import DashboardTab from "./components/DashboardTab";
 import CommandPaletteModal from "./components/CommandPaletteModal";
 import ShortcutsModal from "./components/ShortcutsModal";
 import OnboardingModal from "./components/OnboardingModal";
+import OfflineDictionaryModal from "./components/OfflineDictionaryModal";
 import ToastHost from "./components/ToastHost";
 import { useToast } from "./hooks/useToast";
 import { buildMarkdownStudyGuide } from "./utils/markdownExport";
@@ -320,6 +321,7 @@ export default function App() {
     }
   });
   const [onboardingOpen, setOnboardingOpen] = useState<boolean>(false);
+  const [dictOpen, setDictOpen] = useState<boolean>(false);
 
   useEffect(() => {
     document.documentElement.classList.toggle("density-compact", compactDensity);
@@ -371,10 +373,12 @@ export default function App() {
       setRailOpen(false);
     }
   }, []);
+  const handleToggleDictionary = useCallback(() => setDictOpen((prev) => !prev), []);
   const handleEscapeOverlays = useCallback(() => {
     setCmdOpen(false);
     setShortcutsOpen(false);
     setOnboardingOpen(false);
+    setDictOpen(false);
     setRailOpen(false);
   }, []);
   useKeyboardShortcuts({
@@ -384,6 +388,7 @@ export default function App() {
     onToggleTheme: handleToggleTheme,
     onSelectTabByIndex: handleSelectTabByIndex,
     onToggleDensity: handleToggleDensity,
+    onToggleDictionary: handleToggleDictionary,
     onEscape: handleEscapeOverlays,
   });
 
@@ -1194,6 +1199,11 @@ export default function App() {
     });
   }, [program, todayStr, cards, cardNotes, mistakes, leechKeys, lang, showToast]);
 
+  const existingCardCharacters = useMemo(
+    () => new Set(cards.map((c) => c.character)),
+    [cards]
+  );
+
   const programCardsSummary = useMemo(() => {
     const scoped = cards.filter((c) => c.program === program);
     const due = scoped.filter((c) => !c.suspended && c.nextReview <= todayStr).length;
@@ -1243,8 +1253,19 @@ export default function App() {
           onToggleDensity={handleToggleDensity}
           onExportStudyGuide={handleExportStudyGuide}
           onOpenOnboarding={() => setOnboardingOpen(true)}
+          onOpenDictionary={() => setDictOpen(true)}
           onPrintPage={() => window.print()}
           onSpeak={(txt, prog) => speakText(txt, prog)}
+        />
+        <OfflineDictionaryModal
+          open={dictOpen}
+          lang={lang}
+          program={program}
+          existingCharacters={existingCardCharacters}
+          onClose={() => setDictOpen(false)}
+          onSpeak={(txt, prog, rate) => speakText(txt, prog, undefined, rate)}
+          onImportToSrs={handleImportToSrs}
+          onNotify={(msg, tone) => showToast({ message: msg, tone })}
         />
         <ShortcutsModal
           open={shortcutsOpen}
@@ -1388,6 +1409,16 @@ export default function App() {
               aria-label="Open command palette"
             >
               <Search className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDictOpen(true)}
+              className="p-1.5 rounded-md border b-hairline bg-canvas hover-surface ink-2 hover:ink transition-colors"
+              title={lang === "en" ? "Offline Dictionary (Alt+L)" : "Kamus Offline (Alt+L)"}
+              aria-label={lang === "en" ? "Open offline dictionary" : "Buka kamus offline"}
+            >
+              <BookOpen className="w-3.5 h-3.5" />
             </button>
 
             <button

@@ -83,17 +83,47 @@ export default function FoundationModule({
 
   useEffect(() => {
     let cancelled = false;
-    import("../../data/extendedKanaData")
-      .then((m) => {
+    Promise.all([
+      import("../../data/extendedKanaData"),
+      import("../../data/supplementalJlptData"),
+    ])
+      .then(([ext, supp]) => {
         if (cancelled) return;
-        setExtendedKanaList(m.EXTENDED_KANA_LIST);
-        setExtendedKanjiList(m.EXTENDED_KANJI_LIST);
-        setVocabExtendedBank(m.VOCAB_EXTENDED_BANK);
+        setExtendedKanaList(ext.EXTENDED_KANA_LIST);
+        const mappedSuppKanji: ExtendedKanjiItem[] = supp.SUPPLEMENTAL_JLPT_KANJI.map((k) => ({
+          kanji: k.kanji,
+          onyomi: k.onyomi,
+          kunyomi: k.kunyomi,
+          meaningId: k.meaningId,
+          meaningEn: k.meaningEn,
+          strokes: k.strokes,
+          jlpt: k.jlpt === "N2" || k.jlpt === "N1" ? "N3" : "N3",
+          category: "N2/N1",
+          example: `${k.kanji} (${k.onyomi !== "-" ? k.onyomi : k.kunyomi})`,
+        }));
+        const seenKanji = new Set(ext.EXTENDED_KANJI_LIST.map((k) => k.kanji));
+        setExtendedKanjiList([
+          ...ext.EXTENDED_KANJI_LIST,
+          ...mappedSuppKanji.filter((k) => !seenKanji.has(k.kanji)),
+        ]);
+        const seenVocab = new Set(ext.VOCAB_EXTENDED_BANK.map((v) => v.word));
+        setVocabExtendedBank([
+          ...ext.VOCAB_EXTENDED_BANK,
+          ...supp.SUPPLEMENTAL_JLPT_VOCAB.filter((v) => !seenVocab.has(v.word)),
+        ]);
       })
       .catch(() => {});
-    import("../../data/hskExtendedData")
-      .then((m) => {
-        if (!cancelled) setHskVocabBank(m.HSK_VOCAB_BANK);
+    Promise.all([
+      import("../../data/hskExtendedData"),
+      import("../../data/supplementalHskData"),
+    ])
+      .then(([ext, supp]) => {
+        if (cancelled) return;
+        const seen = new Set(ext.HSK_VOCAB_BANK.map((v) => v.hanzi));
+        setHskVocabBank([
+          ...ext.HSK_VOCAB_BANK,
+          ...supp.SUPPLEMENTAL_HSK_VOCAB.filter((v) => !seen.has(v.hanzi)),
+        ]);
       })
       .catch(() => {});
     return () => {

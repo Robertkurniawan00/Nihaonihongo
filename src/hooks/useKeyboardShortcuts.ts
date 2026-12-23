@@ -7,6 +7,7 @@ interface UseKeyboardShortcutsOptions {
   onToggleTheme: () => void;
   onSelectTabByIndex?: (index: number) => void;
   onToggleDensity?: () => void;
+  onToggleDictionary?: () => void;
   onEscape: () => void;
 }
 
@@ -23,6 +24,7 @@ export function useKeyboardShortcuts({
   onToggleTheme,
   onSelectTabByIndex,
   onToggleDensity,
+  onToggleDictionary,
   onEscape,
 }: UseKeyboardShortcutsOptions) {
   useEffect(() => {
@@ -45,6 +47,11 @@ export function useKeyboardShortcuts({
         if (ev.key.toLowerCase() === "d" && onToggleDensity) {
           ev.preventDefault();
           onToggleDensity();
+          return;
+        }
+        if (ev.key.toLowerCase() === "l" && onToggleDictionary) {
+          ev.preventDefault();
+          onToggleDictionary();
           return;
         }
       }
@@ -70,6 +77,7 @@ export function useKeyboardShortcuts({
     onToggleTheme,
     onSelectTabByIndex,
     onToggleDensity,
+    onToggleDictionary,
     onEscape,
   ]);
 }

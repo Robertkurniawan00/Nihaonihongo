@@ -57,6 +57,10 @@ export default function ShortcutsModal({ open, lang, onClose }: ShortcutsModalPr
                 </span>
               </div>
               <div className="flex justify-between">
+                <span className="ink-2">{isEn ? "Offline Dictionary" : "Kamus Offline"}</span>
+                <span className="kbd">Alt+L</span>
+              </div>
+              <div className="flex justify-between">
                 <span className="ink-2">{isEn ? "Switch Workspace Tab" : "Pindah Tab Ruang Kerja"}</span>
                 <span className="kbd">Alt+1–9</span>
               </div>

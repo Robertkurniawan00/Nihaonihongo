@@ -83,4 +83,33 @@ test.describe("NihaoNihongo E2E & Accessibility", () => {
         .join("\n")}`
     ).toEqual([]);
   });
+
+  test("Offline Dictionary opens via Alt+L, searches supplemental entries, and passes critical a11y", async ({
+    page,
+  }) => {
+    await page.keyboard.press("Alt+l");
+    const dialog = page.getByRole("dialog", { name: /Kamus Offline|Offline Dictionary/i });
+    await expect(dialog).toBeVisible();
+
+    const searchInput = dialog.getByRole("textbox", {
+      name: /Cari kamus|Search dictionary/i,
+    });
+    await searchInput.fill("網羅");
+    await expect(dialog.getByText("網羅").first()).toBeVisible();
+    await expect(dialog.locator("span", { hasText: /^N1$/ }).first()).toBeVisible();
+
+    const scan = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa"])
+      .analyze();
+    const critical = scan.violations.filter((v) => v.impact === "critical");
+    expect(
+      critical,
+      `Critical a11y violations on Offline Dictionary:\n${critical
+        .map((v) => `- ${v.id}: ${v.help} (${v.nodes.length} nodes)`)
+        .join("\n")}`
+    ).toEqual([]);
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  });
 });

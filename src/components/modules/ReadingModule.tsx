@@ -120,15 +120,25 @@ export default function ReadingModule({
   useEffect(() => {
     let cancelled = false;
     if (program === "JLPT") {
-      import("../../data/extendedKanaData")
-        .then((m) => {
-          if (!cancelled) setExtJlptVocab(m.VOCAB_EXTENDED_BANK);
+      Promise.all([
+        import("../../data/extendedKanaData"),
+        import("../../data/supplementalJlptData"),
+      ])
+        .then(([ext, supp]) => {
+          if (!cancelled) {
+            setExtJlptVocab([...ext.VOCAB_EXTENDED_BANK, ...supp.SUPPLEMENTAL_JLPT_VOCAB]);
+          }
         })
         .catch(() => {});
     } else {
-      import("../../data/hskExtendedData")
-        .then((m) => {
-          if (!cancelled) setExtHskVocab(m.HSK_VOCAB_BANK);
+      Promise.all([
+        import("../../data/hskExtendedData"),
+        import("../../data/supplementalHskData"),
+      ])
+        .then(([ext, supp]) => {
+          if (!cancelled) {
+            setExtHskVocab([...ext.HSK_VOCAB_BANK, ...supp.SUPPLEMENTAL_HSK_VOCAB]);
+          }
         })
         .catch(() => {});
     }

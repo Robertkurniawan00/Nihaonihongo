@@ -23,6 +23,7 @@ interface CommandPaletteModalProps {
   onToggleDensity?: () => void;
   onExportStudyGuide?: () => void;
   onOpenOnboarding?: () => void;
+  onOpenDictionary?: () => void;
   onPrintPage?: () => void;
   onSpeak: (text: string, prog: ProgramType) => void;
 }
@@ -38,6 +39,7 @@ export default function CommandPaletteModal({
   onToggleDensity,
   onExportStudyGuide,
   onOpenOnboarding,
+  onOpenDictionary,
   onPrintPage,
   onSpeak,
 }: CommandPaletteModalProps) {
@@ -131,6 +133,15 @@ export default function CommandPaletteModal({
       },
     ];
 
+    if (onOpenDictionary) {
+      navItems.unshift({
+        id: "sys-dict",
+        category: isEn ? "Action" : "Aksi",
+        title: isEn ? "Offline Dictionary (Built-in + JMdict / CC-CEDICT)" : "Kamus Offline (Bawaan + JMdict / CC-CEDICT)",
+        subtitle: "Alt+L",
+        action: () => onOpenDictionary(),
+      });
+    }
     if (onToggleDensity) {
       navItems.push({
         id: "sys-density",
@@ -225,6 +236,7 @@ export default function CommandPaletteModal({
     onToggleDensity,
     onExportStudyGuide,
     onOpenOnboarding,
+    onOpenDictionary,
     onPrintPage,
     onSpeak,
   ]);
