@@ -267,6 +267,7 @@ export default function DashboardTab({
             </div>
             <select
               value={month}
+              aria-label={isEn ? "Select study month" : "Pilih bulan belajar"}
               onChange={(e) => onChangeMonth(Number(e.target.value))}
               className="bg-surface text-xs font-mono rounded px-3 py-1.5 border b-hairline ink focus:outline-none focus:border-[var(--border-strong)]"
             >

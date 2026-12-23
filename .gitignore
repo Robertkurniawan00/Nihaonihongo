@@ -26,3 +26,8 @@ desktop.ini
 
 # Local Windows one-click launcher
 NihaoNihongo.cmd
+
+# Playwright E2E artifacts
+test-results/
+playwright-report/
+blob-report/

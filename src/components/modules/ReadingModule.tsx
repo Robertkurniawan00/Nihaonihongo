@@ -448,7 +448,7 @@ export default function ReadingModule({
                       if (!seg.entry) return <span key={segIdx}>{seg.text}</span>;
                       const isTokenActive = selectedToken?.word === seg.entry.word;
                       const isDueOrLeech = dueOrLeechWords.has(seg.entry.word);
-                      const shortReading = seg.entry.reading.split(/[(\/|]/)[0].trim();
+                      const shortReading = seg.entry.reading.split(/[(/|]/)[0].trim();
                       const firstTone =
                         program === "HSK" && showToneColors
                           ? parsePinyinSyllablesWithTones(shortReading)[0]?.tone ?? 5

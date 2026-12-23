@@ -375,6 +375,7 @@ export default function MockTestTab({
       passThreshold,
       levelFilter,
       program,
+      examTimed,
       onPassLevel,
       onRecordMistakes,
       onAwardXp,

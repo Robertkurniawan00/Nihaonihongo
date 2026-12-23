@@ -11,7 +11,7 @@ export interface ShadowingCheckResult {
 export function sanitizeSpeechText(raw: string): string {
   if (!raw) return "";
   const cleaned = raw
-    .replace(/[🔊🎙️💡⚠️⭐🔥💬⚡⚔️]/g, " ")
+    .replace(/(?:🔊|🎙️|💡|⚠️|⭐|🔥|💬|⚡|⚔️)/gu, " ")
     .replace(/【[^】]*】/g, " ")
     .replace(/[＿_]{2,}/g, ", ")
     .replace(/\r?\n+/g, "。 ")
@@ -69,7 +69,7 @@ export function isDictationMatch(
   if (charNorm && userNorm === charNorm) return true;
 
   const variants = targetReading
-    .split(/[\/|,;]/)
+    .split(/[/|,;]/)
     .map((part) => normalizeReadingForDictation(part))
     .filter(Boolean);
 

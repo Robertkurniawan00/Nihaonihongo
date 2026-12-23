@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect, useMemo } from "react";
+import { useRef, useState, useEffect, useMemo, useCallback } from "react";
 import { Eraser, Eye, EyeOff, Undo2, Volume2, PenTool, CheckCircle2, Target } from "lucide-react";
 import { ProgramType } from "../../data/curriculumData";
 import { HSK1_CORE_WORDS, JLPT_N5_KANJI_CORE, KANA_CHART } from "../../data/authenticModules";
@@ -188,7 +188,7 @@ export default function WritingPracticeModule({
     setStrokeStep(0);
   }, [activeChar]);
 
-  const redrawCanvas = (paths: StrokePath[]) => {
+  const redrawCanvas = useCallback((paths: StrokePath[]) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const dpr = typeof window !== "undefined" ? Math.min(2, window.devicePixelRatio || 1) : 1;
@@ -296,11 +296,11 @@ export default function WritingPracticeModule({
     });
     ctx.restore();
     ctx.restore();
-  };
+  }, [program, gridStyle, compareOverlay, activeChar, brushSize, penMode]);
 
   useEffect(() => {
     redrawCanvas(strokes);
-  }, [strokes, program, brushSize, penMode, gridStyle, compareOverlay, activeChar]);
+  }, [strokes, redrawCanvas]);
 
   const getPointerPos = (e: React.PointerEvent<HTMLCanvasElement>): StrokePoint => {
     const canvas = canvasRef.current;

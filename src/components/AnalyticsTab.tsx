@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Award,
   CheckCircle2,
@@ -83,15 +83,17 @@ export default function AnalyticsTab({
   const [confirmReset, setConfirmReset] = useState(false);
   const [offlineStatus, setOfflineStatus] = useState<string | null>(null);
   const [warmingCache, setWarmingCache] = useState(false);
-  const [quotaTick, setQuotaTick] = useState(0);
   const profiles = useMemo(() => loadProfiles(), []);
   const [activeProfile, setActiveProfile] = useState<string>(() => loadActiveProfileId());
+  const [quota, setQuota] = useState(() => measureStorageQuota());
 
-  const quota = useMemo(() => measureStorageQuota(), [quotaTick, backupMessage, todayStr]);
+  useEffect(() => {
+    setQuota(measureStorageQuota());
+  }, [backupMessage, todayStr]);
 
   const handlePruneLogs = () => {
     const removed = pruneOldReviewLogs(180, todayStr);
-    setQuotaTick((n) => n + 1);
+    setQuota(measureStorageQuota());
     const msg =
       removed > 0
         ? lang === "en"

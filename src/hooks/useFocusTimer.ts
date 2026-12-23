@@ -12,6 +12,8 @@ export function useFocusTimer({ initialSoundEnabled, onCompleteSession }: UseFoc
   const [timerRunning, setTimerRunning] = useState<boolean>(false);
   const [timerSoundEnabled, setTimerSoundEnabled] = useState<boolean>(initialSoundEnabled);
   const endAtRef = useRef<number | null>(null);
+  const secondsLeftRef = useRef<number>(secondsLeft);
+  secondsLeftRef.current = secondsLeft;
   const onCompleteRef = useRef(onCompleteSession);
   onCompleteRef.current = onCompleteSession;
 
@@ -21,7 +23,7 @@ export function useFocusTimer({ initialSoundEnabled, onCompleteSession }: UseFoc
       return;
     }
     if (!endAtRef.current) {
-      endAtRef.current = Date.now() + secondsLeft * 1000;
+      endAtRef.current = Date.now() + secondsLeftRef.current * 1000;
     }
     const id = window.setInterval(() => {
       if (!endAtRef.current) return;

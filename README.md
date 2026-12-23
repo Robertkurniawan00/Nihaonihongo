@@ -43,9 +43,10 @@ Local-first study workspace and curriculum suite for Japanese (**JLPT N5–N1**,
 ```text
 .
 ├── .github/workflows/
-│   ├── ci.yml                 # TypeScript/Node tests & build, Go vet/tests, and Windows Tauri check
+│   ├── ci.yml                 # TypeScript, ESLint, audit, unit tests, build, Playwright E2E/axe-core, Go & Tauri checks
 │   └── release.yml            # Tag-triggered Windows desktop release build
 ├── audio_service/             # Optional Go HTTP shadowing & LRU-cached /api/tts service (:8080)
+├── e2e/                       # Playwright E2E & @axe-core/playwright accessibility specs
 ├── public/                    # PWA manifest, network-first offline service worker, SVG/PNG icons
 ├── scripts/
 │   └── audit.mjs              # Automated dead-export, legacy-zinc, and banned-token CI check
@@ -84,9 +85,11 @@ Open `http://localhost:1420`. Preferences, flashcards, daily progress, exam pass
 
 ```bash
 npx tsc --noEmit --noUnusedLocals --noUnusedParameters
+npm run lint
 npm run audit
 npm test
 npm run build
+npm run test:e2e
 ```
 
 ### Audio Service (Optional)
