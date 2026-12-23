@@ -1,20 +1,32 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   Award,
   CheckCircle2,
   Cpu,
   Database,
   Download,
+  FileText,
   Gamepad2,
   HardDriveDownload,
   Trash2,
   Upload,
+  Users,
   Volume2,
 } from "lucide-react";
 import type { ProgramType } from "../data/curriculumData";
 import { useI18n } from "../i18n/I18nContext";
 import type { WeeklyBarPoint, MockAttemptEntry, FullBackupPayload } from "../utils/storage";
 import type { RetentionStats } from "../utils/reviewLog";
+import {
+  formatBytesCompact,
+  measureStorageQuota,
+  pruneOldReviewLogs,
+} from "../utils/storageQuota";
+import {
+  loadActiveProfileId,
+  loadProfiles,
+  saveActiveProfileId,
+} from "../utils/profile";
 import EncryptedSyncPanel from "./EncryptedSyncPanel";
 
 interface AnalyticsTabProps {
@@ -35,8 +47,10 @@ interface AnalyticsTabProps {
   accentBg: string;
   accentText: string;
   onExportBackup: () => void;
+  onExportStudyGuide?: () => void;
   onImportBackupFile: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onApplyBackupPayload?: (rawPlainJson: string) => FullBackupPayload;
+  onNotify?: (msg: string, tone?: "neutral" | "success" | "warn" | "error") => void;
   onResetAll: () => void;
 }
 
@@ -58,8 +72,10 @@ export default function AnalyticsTab({
   accentBg,
   accentText,
   onExportBackup,
+  onExportStudyGuide,
   onImportBackupFile,
   onApplyBackupPayload,
+  onNotify,
   onResetAll,
 }: AnalyticsTabProps) {
   const { t, lang } = useI18n();
@@ -67,6 +83,32 @@ export default function AnalyticsTab({
   const [confirmReset, setConfirmReset] = useState(false);
   const [offlineStatus, setOfflineStatus] = useState<string | null>(null);
   const [warmingCache, setWarmingCache] = useState(false);
+  const [quotaTick, setQuotaTick] = useState(0);
+  const profiles = useMemo(() => loadProfiles(), []);
+  const [activeProfile, setActiveProfile] = useState<string>(() => loadActiveProfileId());
+
+  const quota = useMemo(() => measureStorageQuota(), [quotaTick, backupMessage, todayStr]);
+
+  const handlePruneLogs = () => {
+    const removed = pruneOldReviewLogs(180, todayStr);
+    setQuotaTick((n) => n + 1);
+    const msg =
+      removed > 0
+        ? lang === "en"
+          ? `Pruned ${removed} review log entries older than 180 days.`
+          : `Menghapus ${removed} log ulasan lebih lama dari 180 hari.`
+        : lang === "en"
+        ? "No review logs older than 180 days."
+        : "Tidak ada log ulasan lebih lama dari 180 hari.";
+    onNotify?.(msg, removed > 0 ? "success" : "neutral");
+  };
+
+  const handleSwitchProfile = (profileId: string) => {
+    if (profileId === activeProfile) return;
+    saveActiveProfileId(profileId);
+    setActiveProfile(profileId);
+    window.location.reload();
+  };
 
   const examEntries = Object.entries(passedExams).sort((a, b) => a[0].localeCompare(b[0]));
 
@@ -136,6 +178,15 @@ export default function AnalyticsTab({
             >
               <Download className="w-3.5 h-3.5" /> {t("backupJson")}
             </button>
+            {onExportStudyGuide && (
+              <button
+                type="button"
+                onClick={onExportStudyGuide}
+                className="text-xs px-3 py-1.5 rounded-xl bg-surface hover-surface ink flex items-center gap-1.5 transition"
+              >
+                <FileText className="w-3.5 h-3.5" /> {lang === "en" ? "Guide .md" : "Panduan .md"}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => backupInputRef.current?.click()}
@@ -383,6 +434,84 @@ export default function AnalyticsTab({
             </div>
           </div>
         )}
+      </section>
+
+      {/* Storage Quota Meter & Profile Switcher */}
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="bg-panel border b-hairline rounded-md p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold ink">
+                {lang === "en" ? "Local Storage Quota" : "Kuota Penyimpanan Lokal"}
+              </h3>
+              <p className="text-[11px] ink-3 font-mono tnum">
+                {formatBytesCompact(quota.usedBytes)} / {formatBytesCompact(quota.quotaBytes)} ({quota.usedPct}%)
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handlePruneLogs}
+              className="px-2.5 py-1 rounded border b-hairline bg-canvas hover-surface text-[11px] font-mono ink-2 hover:ink"
+            >
+              {lang === "en" ? "Prune >180d" : "Pangkas >180h"}
+            </button>
+          </div>
+          <div className="w-full h-2 rounded bg-surface overflow-hidden">
+            <div
+              className={`h-full transition-all ${
+                quota.nearLimit ? "bg-amber-500" : accentBg
+              }`}
+              style={{ width: `${Math.max(2, quota.usedPct)}%` }}
+            />
+          </div>
+          {quota.nearLimit && (
+            <p className="text-[11px] text-amber-400">
+              {lang === "en"
+                ? "Storage is above 75%. Export a JSON backup and prune old logs."
+                : "Penyimpanan melebihi 75%. Ekspor backup JSON dan pangkas log lama."}
+            </p>
+          )}
+          <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] font-mono ink-2 tnum pt-1">
+            {quota.breakdown.slice(0, 6).map((b) => (
+              <div key={b.key} className="flex justify-between">
+                <span className="truncate pr-2">{b.label}</span>
+                <span className="ink-3">{formatBytesCompact(b.bytes)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="bg-panel border b-hairline rounded-md p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <Users className={`w-4 h-4 ${accentText}`} />
+            <h3 className="text-sm font-semibold ink">
+              {lang === "en" ? "Study Profile" : "Profil Belajar"}
+            </h3>
+          </div>
+          <p className="text-xs ink-2">
+            {lang === "en"
+              ? "Switch isolated localStorage namespaces without mixing decks or exam history."
+              : "Ganti ruang penyimpanan terpisah agar dek dan riwayat ujian tidak tercampur."}
+          </p>
+          <div className="grid grid-cols-3 gap-2">
+            {profiles.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                aria-pressed={activeProfile === p.id}
+                onClick={() => handleSwitchProfile(p.id)}
+                className={`px-2.5 py-2 rounded border text-xs font-mono transition ${
+                  activeProfile === p.id
+                    ? "border-[var(--ink)] bg-surface ink font-semibold"
+                    : "b-hairline bg-canvas ink-2 hover-surface"
+                }`}
+              >
+                <div>{p.name}</div>
+                <div className="text-[10px] ink-3">{p.focus}</div>
+              </button>
+            ))}
+          </div>
+        </div>
       </section>
 
       {/* Architecture Stack */}

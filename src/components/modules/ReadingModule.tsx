@@ -71,9 +71,18 @@ export default function ReadingModule({
     [program]
   );
 
-  const [selectedId, setSelectedId] = useState<string>(passages[0]?.id ?? "");
+  const [selectedId, setSelectedId] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem(`nihaonihongo_reader_passage_${program}`);
+      if (saved && passages.some((p) => p.id === saved)) return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return passages[0]?.id ?? "";
+  });
   const [showReadingAid, setShowReadingAid] = useState<boolean>(false);
   const [showRubyTokens, setShowRubyTokens] = useState<boolean>(true);
+  const [rubyScalePct, setRubyScalePct] = useState<number>(56);
   const [showToneColors, setShowToneColors] = useState<boolean>(true);
   const [showTranslation, setShowTranslation] = useState<boolean>(false);
   const [fontSize, setFontSize] = useState<"sm" | "md" | "lg">("md");
@@ -85,6 +94,28 @@ export default function ReadingModule({
   const [checkedPassageIds, setCheckedPassageIds] = useState<Record<string, boolean>>({});
   const [extJlptVocab, setExtJlptVocab] = useState<VocabBankItem[]>([]);
   const [extHskVocab, setExtHskVocab] = useState<HskVocabBankItem[]>([]);
+
+  useEffect(() => {
+    try {
+      if (selectedId) {
+        localStorage.setItem(`nihaonihongo_reader_passage_${program}`, selectedId);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [program, selectedId]);
+
+  const dueOrLeechWords = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    const set = new Set<string>();
+    for (const c of cards) {
+      if (c.program !== program) continue;
+      if ((c.lapses ?? 0) >= 3 || (!c.suspended && c.nextReview <= today)) {
+        set.add(c.character);
+      }
+    }
+    return set;
+  }, [cards, program]);
 
   useEffect(() => {
     let cancelled = false;
@@ -324,6 +355,21 @@ export default function ReadingModule({
                 />
                 <span>{program === "JLPT" ? "Furigana" : "Pinyin"}</span>
               </label>
+              {showRubyTokens && (
+                <label className="inline-flex items-center gap-1.5 px-2 py-1 rounded border b-hairline bg-canvas text-[10px] font-mono ink-3">
+                  <span>{rubyScalePct}%</span>
+                  <input
+                    type="range"
+                    min={42}
+                    max={78}
+                    step={2}
+                    value={rubyScalePct}
+                    onChange={(e) => setRubyScalePct(Number(e.target.value))}
+                    className="w-14 accent-[var(--ink)]"
+                    aria-label={isEn ? "Furigana/Pinyin size" : "Ukuran Furigana/Pinyin"}
+                  />
+                </label>
+              )}
               {program === "HSK" && (
                 <label className="inline-flex items-center gap-1.5 px-2 py-1 rounded border b-hairline bg-canvas text-[11px] ink-2 cursor-pointer">
                   <input
@@ -381,7 +427,8 @@ export default function ReadingModule({
           </div>
 
           <div
-            className={`bg-canvas border b-hairline rounded-xl p-4 sm:p-5 space-y-2.5 select-text ${
+            style={{ "--ruby-size": `${(rubyScalePct / 100).toFixed(2)}em` } as React.CSSProperties}
+            className={`reader-ruby bg-canvas border b-hairline rounded-xl p-4 sm:p-5 space-y-2.5 select-text ${
               !showRubyTokens ? "hide-ruby" : ""
             } ${fontSize === "sm" ? "text-base" : fontSize === "lg" ? "text-2xl" : "text-lg sm:text-xl"} ${
               useSerif ? "font-serif" : "font-sans"
@@ -400,6 +447,7 @@ export default function ReadingModule({
                     {sent.segments.map((seg, segIdx) => {
                       if (!seg.entry) return <span key={segIdx}>{seg.text}</span>;
                       const isTokenActive = selectedToken?.word === seg.entry.word;
+                      const isDueOrLeech = dueOrLeechWords.has(seg.entry.word);
                       const shortReading = seg.entry.reading.split(/[(\/|]/)[0].trim();
                       const firstTone =
                         program === "HSK" && showToneColors
@@ -423,9 +471,12 @@ export default function ReadingModule({
                               setActiveSentenceIdx(sIdx);
                             }
                           }}
+                          title={isDueOrLeech ? (isEn ? "Due / weak in SRS" : "Jatuh tempo / lemah di SRS") : undefined}
                           className={`reader-token mx-0.5 inline-block ${
                             isTokenActive ? "active-token" : ""
-                          } ${firstTone ? `tone-${firstTone}` : ""}`}
+                          } ${isDueOrLeech ? "underline decoration-amber-500/70 decoration-dotted underline-offset-4" : ""} ${
+                            firstTone ? `tone-${firstTone}` : ""
+                          }`}
                         >
                           {showRubyTokens && shortReading ? (
                             <ruby>

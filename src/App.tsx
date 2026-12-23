@@ -95,6 +95,10 @@ import AppIcon from "./components/AppIcon";
 import DashboardTab from "./components/DashboardTab";
 import CommandPaletteModal from "./components/CommandPaletteModal";
 import ShortcutsModal from "./components/ShortcutsModal";
+import OnboardingModal from "./components/OnboardingModal";
+import ToastHost from "./components/ToastHost";
+import { useToast } from "./hooks/useToast";
+import { buildMarkdownStudyGuide } from "./utils/markdownExport";
 
 const VirtualTeacherTab = lazy(() => import("./components/VirtualTeacherTab"));
 const PracticeModulesTab = lazy(() => import("./components/PracticeModulesTab"));
@@ -307,6 +311,25 @@ export default function App() {
   }, []);
 
   // Global keyboard shortcuts via extracted hook
+  const { toasts, showToast, dismissToast } = useToast();
+  const [compactDensity, setCompactDensity] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("nihaonihongo_density_v1") === "compact";
+    } catch {
+      return false;
+    }
+  });
+  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("density-compact", compactDensity);
+    try {
+      localStorage.setItem("nihaonihongo_density_v1", compactDensity ? "compact" : "comfortable");
+    } catch {
+      // ignore storage errors
+    }
+  }, [compactDensity]);
+
   const handleToggleCmd = useCallback(() => setCmdOpen((prev) => !prev), []);
   const handleOpenCmd = useCallback(() => setCmdOpen(true), []);
   const handleToggleShortcuts = useCallback(() => setShortcutsOpen((prev) => !prev), []);
@@ -314,9 +337,44 @@ export default function App() {
     () => setTheme((prev) => (prev === "dark" ? "light" : "dark")),
     []
   );
+  const handleToggleDensity = useCallback(() => {
+    setCompactDensity((prev) => {
+      const next = !prev;
+      showToast({
+        message: next
+          ? lang === "en"
+            ? "Compact density enabled."
+            : "Kerapatan kompak diaktifkan."
+          : lang === "en"
+          ? "Comfortable density enabled."
+          : "Kerapatan nyaman diaktifkan.",
+        tone: "neutral",
+      });
+      return next;
+    });
+  }, [lang, showToast]);
+  const handleSelectTabByIndex = useCallback((idx: number) => {
+    const order: TabType[] = [
+      "dashboard",
+      "teacher",
+      "modules",
+      "srs",
+      "listening",
+      "mocktest",
+      "battle",
+      "timer",
+      "analytics",
+    ];
+    const target = order[idx];
+    if (target) {
+      setActiveTab(target);
+      setRailOpen(false);
+    }
+  }, []);
   const handleEscapeOverlays = useCallback(() => {
     setCmdOpen(false);
     setShortcutsOpen(false);
+    setOnboardingOpen(false);
     setRailOpen(false);
   }, []);
   useKeyboardShortcuts({
@@ -324,6 +382,8 @@ export default function App() {
     onOpenCommandPalette: handleOpenCmd,
     onToggleShortcuts: handleToggleShortcuts,
     onToggleTheme: handleToggleTheme,
+    onSelectTabByIndex: handleSelectTabByIndex,
+    onToggleDensity: handleToggleDensity,
     onEscape: handleEscapeOverlays,
   });
 
@@ -840,6 +900,17 @@ export default function App() {
         program: doomed.program,
         character: doomed.character,
       }).catch(() => {});
+      showToast({
+        message:
+          lang === "en"
+            ? `Deleted card "${doomed.character}".`
+            : `Menghapus kartu "${doomed.character}".`,
+        tone: "warn",
+        actionLabel: lang === "en" ? "Undo" : "Urungkan",
+        onAction: () => {
+          setCards((prev) => [doomed, ...prev]);
+        },
+      });
     }
   };
 
@@ -873,10 +944,30 @@ export default function App() {
   };
 
   const handleToggleSuspendCard = useCallback((cardId: number) => {
+    const target = cards.find((c) => c.id === cardId);
     setCards((prev) =>
       prev.map((c) => (c.id === cardId ? { ...c, suspended: !c.suspended } : c))
     );
-  }, []);
+    if (target) {
+      const nextSuspended = !target.suspended;
+      showToast({
+        message: nextSuspended
+          ? lang === "en"
+            ? `Suspended "${target.character}".`
+            : `Menangguhkan "${target.character}".`
+          : lang === "en"
+          ? `Resumed "${target.character}".`
+          : `Mengaktifkan kembali "${target.character}".`,
+        tone: "neutral",
+        actionLabel: lang === "en" ? "Undo" : "Urungkan",
+        onAction: () => {
+          setCards((prev) =>
+            prev.map((c) => (c.id === cardId ? { ...c, suspended: target.suspended } : c))
+          );
+        },
+      });
+    }
+  }, [cards, lang, showToast]);
 
   const handlePassExamLevel = useCallback(
     (
@@ -1077,6 +1168,32 @@ export default function App() {
     [reviewLog, program, todayStr]
   );
 
+  const handleExportStudyGuide = useCallback(() => {
+    const md = buildMarkdownStudyGuide({
+      program,
+      dateStr: todayStr,
+      cards,
+      cardNotes,
+      mistakes,
+      leechKeys,
+      lang,
+    });
+    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `nihaonihongo-${program.toLowerCase()}-guide-${todayStr}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast({
+      message:
+        lang === "en"
+          ? "Study guide exported (.md)."
+          : "Panduan belajar berhasil diekspor (.md).",
+      tone: "success",
+    });
+  }, [program, todayStr, cards, cardNotes, mistakes, leechKeys, lang, showToast]);
+
   const programCardsSummary = useMemo(() => {
     const scoped = cards.filter((c) => c.program === program);
     const due = scoped.filter((c) => !c.suspended && c.nextReview <= todayStr).length;
@@ -1123,6 +1240,10 @@ export default function App() {
             setRailOpen(false);
           }}
           onToggleTheme={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
+          onToggleDensity={handleToggleDensity}
+          onExportStudyGuide={handleExportStudyGuide}
+          onOpenOnboarding={() => setOnboardingOpen(true)}
+          onPrintPage={() => window.print()}
           onSpeak={(txt, prog) => speakText(txt, prog)}
         />
         <ShortcutsModal
@@ -1130,6 +1251,26 @@ export default function App() {
           lang={lang}
           onClose={() => setShortcutsOpen(false)}
         />
+        <OnboardingModal
+          open={onboardingOpen}
+          lang={lang}
+          initialProgram={program}
+          initialHours={dailyIntensityHours}
+          onClose={() => setOnboardingOpen(false)}
+          onComplete={({ program: nextProg, dailyIntensityHours: nextHours, recommendedTier }) => {
+            setProgram(nextProg);
+            setDailyIntensityHours(nextHours);
+            setOnboardingOpen(false);
+            showToast({
+              message:
+                lang === "en"
+                  ? `Goal set: ${nextProg} (${nextHours}h/day) · Focus ${recommendedTier}`
+                  : `Target diatur: ${nextProg} (${nextHours}j/hari) · Fokus ${recommendedTier}`,
+              tone: "success",
+            });
+          }}
+        />
+        <ToastHost toasts={toasts} onDismiss={dismissToast} />
 
         {/* 44px TOP UTILITY BAR */}
         <header className="h-[44px] shrink-0 bg-panel border-b b-hairline px-3.5 flex items-center justify-between gap-2.5 z-30">
@@ -1544,6 +1685,7 @@ export default function App() {
                   onToggleTimer={handleToggleTimer}
                   onResetTimer={() => handleResetTimer(timerPreset)}
                   onChangeNotes={setStudyNotes}
+                  onOpenOnboarding={() => setOnboardingOpen(true)}
                   onNavigateTab={(tab) => setActiveTab(tab)}
                 />
               )}
@@ -1709,6 +1851,7 @@ export default function App() {
               onSelectPreset={handleResetTimer}
               onToggleTimer={handleToggleTimer}
               onResetTimer={() => handleResetTimer(timerPreset)}
+              onNavigateTab={(tab) => setActiveTab(tab)}
             />
           )}
 
@@ -1731,8 +1874,10 @@ export default function App() {
               accentBg={accentBg}
               accentText={accentText}
               onExportBackup={handleExportBackup}
+              onExportStudyGuide={handleExportStudyGuide}
               onImportBackupFile={handleImportBackupFile}
               onApplyBackupPayload={applyBackupPayload}
+              onNotify={(msg, tone) => showToast({ message: msg, tone })}
               onResetAll={handleResetAll}
             />
           )}

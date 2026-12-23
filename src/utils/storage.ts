@@ -2,6 +2,7 @@ import { DAILY_BLOCKS, createInitialFlashcards, type Flashcard, type ProgramType
 import { addDaysISO, getLocalDateISO } from "./sm2.ts";
 import { clearReviewLog, loadReviewLog, saveReviewLog, type ReviewLogEntry } from "./reviewLog.ts";
 import { clearExcludedIds, loadExcludedIds, saveExcludedIds } from "./examUtils.ts";
+import { resolveProfileKey } from "./profile.ts";
 import type { AppLang } from "../i18n/translations.ts";
 
 export function getRecommendedLevelForMonth(program: ProgramType, month: number): string {
@@ -32,7 +33,7 @@ export interface WeeklyBarPoint {
   target: number;
 }
 
-const KEYS = {
+const BASE_KEYS = {
   dailyState: "nihaonihongo_daily_state_v2",
   legacyChecked: "nihaonihongo_checked",
   history: "nihaonihongo_history_v2",
@@ -48,6 +49,24 @@ const KEYS = {
   mockHistory: "nihaonihongo_mock_history_v1",
   practicedChars: "nihaonihongo_practiced_chars_v1",
   lastBackupAt: "nihaonihongo_last_backup_v1",
+};
+
+const KEYS = {
+  get dailyState() { return resolveProfileKey(BASE_KEYS.dailyState); },
+  get legacyChecked() { return resolveProfileKey(BASE_KEYS.legacyChecked); },
+  get history() { return resolveProfileKey(BASE_KEYS.history); },
+  get xp() { return resolveProfileKey(BASE_KEYS.xp); },
+  get cards() { return resolveProfileKey(BASE_KEYS.cards); },
+  get completedModules() { return resolveProfileKey(BASE_KEYS.completedModules); },
+  get notes() { return resolveProfileKey(BASE_KEYS.notes); },
+  get cardNotes() { return resolveProfileKey(BASE_KEYS.cardNotes); },
+  get mistakes() { return resolveProfileKey(BASE_KEYS.mistakes); },
+  get prefs() { return resolveProfileKey(BASE_KEYS.prefs); },
+  get battleStats() { return resolveProfileKey(BASE_KEYS.battleStats); },
+  get passedExams() { return resolveProfileKey(BASE_KEYS.passedExams); },
+  get mockHistory() { return resolveProfileKey(BASE_KEYS.mockHistory); },
+  get practicedChars() { return resolveProfileKey(BASE_KEYS.practicedChars); },
+  get lastBackupAt() { return resolveProfileKey(BASE_KEYS.lastBackupAt); },
 };
 
 const DAY_NAMES_ID = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];

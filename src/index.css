@@ -37,6 +37,8 @@
   --tone-5: #71717a;
   --canvas-grid: #d2cec2;
   --canvas-ink: #161614;
+  --font-cjk-sans: "Inter", "Noto Sans JP", "Noto Sans SC", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-cjk-serif: "Noto Serif JP", "Noto Serif SC", "Hiragino Mincho ProN", "Yu Mincho", "Songti SC", "SimSun", Georgia, serif;
 }
 
 html.dark {
@@ -76,6 +78,7 @@ html.dark {
   body {
     background-color: var(--bg-canvas);
     color: var(--ink);
+    font-family: var(--font-cjk-sans);
     @apply antialiased selection:bg-zinc-500/30;
   }
 
@@ -306,4 +309,62 @@ html:not(.dark) .hover\:text-white:hover {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--ink-3);
+}
+
+/* Reading Ruby Size Control */
+.reader-ruby rt {
+  font-size: var(--ruby-size, 0.56em);
+  line-height: 1.1;
+}
+
+/* Compact Density Toggle */
+html.density-compact {
+  font-size: 14.5px;
+}
+html.density-compact .bg-panel.p-6 {
+  padding: 1rem;
+}
+
+/* Print / PDF Stylesheet for Study Guides, Grammar Sheets & Mock Exams */
+@media print {
+  :root,
+  html.dark {
+    --bg-canvas: #ffffff !important;
+    --bg-panel: #ffffff !important;
+    --bg-surface: #f4f4f5 !important;
+    --bg-hover: #e4e4e7 !important;
+    --border: #d4d4d8 !important;
+    --border-strong: #a1a1aa !important;
+    --ink: #09090b !important;
+    --ink-2: #3f3f46 !important;
+    --ink-3: #71717a !important;
+  }
+
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #09090b !important;
+  }
+
+  header,
+  aside,
+  nav,
+  .no-print {
+    display: none !important;
+  }
+
+  main {
+    overflow: visible !important;
+    padding: 0 !important;
+    max-width: 100% !important;
+  }
+
+  section,
+  article,
+  .bg-panel {
+    break-inside: avoid;
+    box-shadow: none !important;
+  }
 }

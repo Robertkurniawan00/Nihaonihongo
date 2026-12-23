@@ -84,6 +84,7 @@ interface DashboardTabProps {
   onToggleTimer: () => void;
   onResetTimer: () => void;
   onChangeNotes: (notes: string) => void;
+  onOpenOnboarding?: () => void;
   onNavigateTab: (tab: "teacher" | "modules" | "battle" | "srs" | "mocktest") => void;
 }
 
@@ -125,12 +126,14 @@ export default function DashboardTab({
   onToggleTimer,
   onResetTimer,
   onChangeNotes,
+  onOpenOnboarding,
   onNavigateTab,
 }: DashboardTabProps) {
   const { t, lang } = useI18n();
   const localizedTarget = getLocalizedTarget(target, lang, program, month);
   const isEn = lang === "en";
   const [hoverHeatInfo, setHoverHeatInfo] = useState<string>("");
+  const [selectedHeatDate, setSelectedHeatDate] = useState<{ isoDate: string; hours: number; blocksDone: number } | null>(null);
 
   const kpis = useMemo(() => {
     const scoped = cards.filter((c) => c.program === program);
@@ -173,14 +176,25 @@ export default function DashboardTab({
               {isEn ? "Executive Study Overview" : "Ikhtisar Pembelajaran"}
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={() => onNavigateTab("srs")}
-            className="btn-solid px-3.5 py-2 rounded text-xs font-medium inline-flex items-center gap-2 self-start sm:self-auto"
-          >
-            <span>{isEn ? "Start SRS Session" : "Mulai Sesi Ulasan"}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            {onOpenOnboarding && (
+              <button
+                type="button"
+                onClick={onOpenOnboarding}
+                className="px-3 py-2 rounded border b-hairline bg-panel hover-surface text-xs font-medium ink-2 hover:ink"
+              >
+                {isEn ? "Level Check" : "Cek Level"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onNavigateTab("srs")}
+              className="btn-solid px-3.5 py-2 rounded text-xs font-medium inline-flex items-center gap-2"
+            >
+              <span>{isEn ? "Start SRS Session" : "Mulai Sesi Ulasan"}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 border b-hairline rounded-xl bg-panel divide-y lg:divide-y-0 lg:divide-x divide-[var(--border)] tnum overflow-hidden">
@@ -633,19 +647,52 @@ export default function DashboardTab({
               </div>
               <div className="overflow-x-auto pb-1">
                 <div className="grid grid-flow-col grid-rows-7 gap-1 w-max">
-                  {heatmap112.map((cell) => (
-                    <div
-                      key={cell.isoDate}
-                      onMouseEnter={() =>
-                        setHoverHeatInfo(`${cell.isoDate} · ${cell.hours}h`)
-                      }
-                      title={`${cell.isoDate}: ${cell.hours}h`}
-                      className="w-3 h-3 rounded-[2px] border border-transparent hover:border-[var(--ink)] transition-colors"
-                      style={{ backgroundColor: `var(--hm-${cell.intensity})` }}
-                    />
-                  ))}
+                  {heatmap112.map((cell) => {
+                    const entry = history[cell.isoDate];
+                    const isSelected = selectedHeatDate?.isoDate === cell.isoDate;
+                    return (
+                      <button
+                        key={cell.isoDate}
+                        type="button"
+                        onMouseEnter={() =>
+                          setHoverHeatInfo(`${cell.isoDate} · ${cell.hours}h`)
+                        }
+                        onClick={() =>
+                          setSelectedHeatDate({
+                            isoDate: cell.isoDate,
+                            hours: cell.hours,
+                            blocksDone: entry?.blocksDone ?? 0,
+                          })
+                        }
+                        title={`${cell.isoDate}: ${cell.hours}h`}
+                        aria-label={`${cell.isoDate}: ${cell.hours} hours`}
+                        aria-pressed={isSelected}
+                        className={`w-3 h-3 rounded-[2px] border transition-colors ${
+                          isSelected
+                            ? "border-[var(--ink)] scale-110"
+                            : "border-transparent hover:border-[var(--ink)]"
+                        }`}
+                        style={{ backgroundColor: `var(--hm-${cell.intensity})` }}
+                      />
+                    );
+                  })}
                 </div>
               </div>
+              {selectedHeatDate && (
+                <div className="mt-2.5 pt-2 border-t b-hairline flex items-center justify-between text-[11px] font-mono ink-2 tnum">
+                  <span>
+                    {selectedHeatDate.isoDate} · {selectedHeatDate.hours}h · {selectedHeatDate.blocksDone}{" "}
+                    {isEn ? "blocks" : "blok"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedHeatDate(null)}
+                    className="ink-3 hover:ink underline"
+                  >
+                    {isEn ? "Close" : "Tutup"}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </section>

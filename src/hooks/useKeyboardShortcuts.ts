@@ -5,19 +5,24 @@ interface UseKeyboardShortcutsOptions {
   onOpenCommandPalette: () => void;
   onToggleShortcuts: () => void;
   onToggleTheme: () => void;
+  onSelectTabByIndex?: (index: number) => void;
+  onToggleDensity?: () => void;
   onEscape: () => void;
 }
 
 /**
  * Registers global workspace keyboard shortcuts:
  * Ctrl/Cmd+K or / -> Command Palette, ? -> Shortcuts help,
- * T -> Toggle Dark/Paper theme, Escape -> Dismiss overlays.
+ * T -> Toggle Dark/Paper theme, Alt+1..9 -> Switch workspace tab,
+ * Alt+D -> Toggle Compact/Comfortable density, Escape -> Dismiss overlays.
  */
 export function useKeyboardShortcuts({
   onToggleCommandPalette,
   onOpenCommandPalette,
   onToggleShortcuts,
   onToggleTheme,
+  onSelectTabByIndex,
+  onToggleDensity,
   onEscape,
 }: UseKeyboardShortcutsOptions) {
   useEffect(() => {
@@ -30,6 +35,18 @@ export function useKeyboardShortcuts({
       if (ev.key === "Escape") {
         onEscape();
         return;
+      }
+      if (ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+        if (/^[1-9]$/.test(ev.key) && onSelectTabByIndex) {
+          ev.preventDefault();
+          onSelectTabByIndex(Number(ev.key) - 1);
+          return;
+        }
+        if (ev.key.toLowerCase() === "d" && onToggleDensity) {
+          ev.preventDefault();
+          onToggleDensity();
+          return;
+        }
       }
       const tag = (ev.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
@@ -51,6 +68,8 @@ export function useKeyboardShortcuts({
     onOpenCommandPalette,
     onToggleShortcuts,
     onToggleTheme,
+    onSelectTabByIndex,
+    onToggleDensity,
     onEscape,
   ]);
 }

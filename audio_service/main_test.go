@@ -191,3 +191,35 @@ func TestVoicevoxAdapterAndFallback(t *testing.T) {
 		t.Fatalf("expected zh-CN fallback to mp3, got status=%d ct=%q calls=%d", recZH.Code, recZH.Header().Get("Content-Type"), fallbackCalls)
 	}
 }
+
+func TestLocalZhTTSAdapterAndFallback(t *testing.T) {
+	wavPayload := append([]byte("RIFF\x24\x00\x00\x00WAVEfmt "), make([]byte, 48)...)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Content-Type", "audio/wav")
+		_, _ = w.Write(wavPayload)
+	}))
+	defer srv.Close()
+
+	fallbackCalls := 0
+	fetcher := localZhTTSFetch(srv.Client(), srv.URL, func(ctx context.Context, tl, text string) ([]byte, error) {
+		fallbackCalls++
+		return []byte("MP3_FALLBACK"), nil
+	})
+	h := newMuxWithFetcher(fetcher)
+
+	recZH := httptest.NewRecorder()
+	h.ServeHTTP(recZH, httptest.NewRequest(http.MethodGet, "/api/tts?tl=zh-CN&q=nihao", nil))
+	if recZH.Code != http.StatusOK || recZH.Header().Get("Content-Type") != "audio/wav" || fallbackCalls != 0 {
+		t.Fatalf("expected 200 audio/wav from local zh-CN TTS, got status=%d ct=%q calls=%d", recZH.Code, recZH.Header().Get("Content-Type"), fallbackCalls)
+	}
+
+	recJA := httptest.NewRecorder()
+	h.ServeHTTP(recJA, httptest.NewRequest(http.MethodGet, "/api/tts?tl=ja&q=test", nil))
+	if recJA.Code != http.StatusOK || recJA.Header().Get("Content-Type") != "audio/mpeg" || fallbackCalls != 1 {
+		t.Fatalf("expected ja to bypass zh-CN adapter and fall back, got status=%d ct=%q calls=%d", recJA.Code, recJA.Header().Get("Content-Type"), fallbackCalls)
+	}
+}

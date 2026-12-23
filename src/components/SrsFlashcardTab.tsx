@@ -27,6 +27,7 @@ import { convertNumberedPinyinToToneMarks } from "../utils/linguistics";
 import { isDictationMatch } from "../utils/pronunciation";
 import { hasCloze, maskCloze, parseClozeSegments } from "../utils/cloze";
 import ProsodyDisplay from "./ProsodyDisplay";
+import SrsBulkDeckTable from "./SrsBulkDeckTable";
 
 interface SrsFlashcardTabProps {
   program: ProgramType;
@@ -180,6 +181,10 @@ export default function SrsFlashcardTab({
   const [newMeaning, setNewMeaning] = useState<string>("");
   const [newExample, setNewExample] = useState<string>("");
   const [formError, setFormError] = useState<string>("");
+  const [liveMsg, setLiveMsg] = useState<string>("");
+  const [swipeDx, setSwipeDx] = useState<number>(0);
+  const [swipeDy, setSwipeDy] = useState<number>(0);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const allProgramCards = useMemo(
     () => cards.filter((c) => c.program === program),
@@ -278,9 +283,16 @@ export default function SrsFlashcardTab({
       setIsFlipped(false);
       setTypedAnswer("");
       setTypedCheck("idle");
+      setSwipeDx(0);
+      setSwipeDy(0);
+      setLiveMsg(
+        lang === "en"
+          ? `Rated ${currentCard.character} as ${quality}.`
+          : `Menilai ${currentCard.character} sebagai ${quality}.`
+      );
       setCardIndex((prev) => (filteredCards.length > 1 ? (prev + 1) % filteredCards.length : 0));
     },
-    [currentCard, filteredCards.length, onRateCard]
+    [currentCard, filteredCards.length, onRateCard, lang]
   );
 
   // Keyboard shortcuts: Space (Flip), 1-4 (Rate), A (Normal 1.0x), S (Slow 0.75x), Z (Undo)
@@ -765,6 +777,7 @@ export default function SrsFlashcardTab({
             </label>
             <button
               type="button"
+              aria-pressed={reverseMode}
               onClick={() => {
                 setReverseMode((r) => !r);
                 setIsFlipped(false);
@@ -785,6 +798,7 @@ export default function SrsFlashcardTab({
             </button>
             <button
               type="button"
+              aria-pressed={typingMode}
               onClick={() => {
                 setTypingMode((v) => !v);
                 setTypedAnswer("");
@@ -948,71 +962,14 @@ export default function SrsFlashcardTab({
 
       {/* Bulk Deck Manager Table */}
       {showBulkTable && (
-        <div className="bg-panel border b-hairline rounded-md p-4 space-y-2 max-h-80 overflow-y-auto">
-          <div className="flex items-center justify-between text-xs font-mono ink-2">
-            <span>
-              {lang === "en"
-                ? `Deck Table (${programCards.length} total · ${programCards.filter((c) => c.suspended).length} suspended)`
-                : `Tabel Dek (${programCards.length} total · ${programCards.filter((c) => c.suspended).length} ditangguhkan)`}
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowBulkTable(false)}
-              className="ink-3 hover:ink underline"
-            >
-              {lang === "en" ? "Close" : "Tutup"}
-            </button>
-          </div>
-          <div className="divide-y divide-[var(--border)] text-xs">
-            {programCards
-              .filter((c) => {
-                const q = searchQuery.trim().toLowerCase();
-                if (!q) return true;
-                return (
-                  c.character.toLowerCase().includes(q) ||
-                  c.reading.toLowerCase().includes(q) ||
-                  c.meaning.toLowerCase().includes(q)
-                );
-              })
-              .slice(0, 120)
-              .map((c) => (
-                <div key={c.id} className="py-1.5 flex items-center justify-between gap-2">
-                  <div className={`min-w-0 truncate ${c.suspended ? "opacity-50 line-through" : ""}`}>
-                    <span className="font-mono text-[10px] ink-3 mr-1.5">[{c.level}]</span>
-                    <strong className="ink mr-1.5">{c.character}</strong>
-                    <span className="ink-2">{c.meaning}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0 font-mono text-[10px]">
-                    {onToggleSuspendCard && (
-                      <button
-                        type="button"
-                        onClick={() => onToggleSuspendCard(c.id)}
-                        className="px-2 py-0.5 rounded border b-hairline bg-canvas hover:b-strong ink-2"
-                      >
-                        {c.suspended
-                          ? lang === "en"
-                            ? "Resume"
-                            : "Aktifkan"
-                          : lang === "en"
-                          ? "Suspend"
-                          : "Tangguhkan"}
-                      </button>
-                    )}
-                    {c.isCustom && (
-                      <button
-                        type="button"
-                        onClick={() => onDeleteCard(c.id)}
-                        className="px-1.5 py-0.5 rounded border border-rose-700/50 text-rose-400 hover:bg-rose-950/40"
-                        title={lang === "en" ? "Delete custom card" : "Hapus kartu kustom"}
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-          </div>
-        </div>
+        <SrsBulkDeckTable
+          cards={programCards}
+          searchQuery={searchQuery}
+          lang={lang}
+          onClose={() => setShowBulkTable(false)}
+          onToggleSuspendCard={onToggleSuspendCard}
+          onDeleteCard={onDeleteCard}
+        />
       )}
 
       {/* Add Card Form */}
@@ -1110,11 +1067,62 @@ export default function SrsFlashcardTab({
             </span>
           </div>
 
+          <div className="sr-only" aria-live="polite" aria-atomic="true">
+            {liveMsg}
+          </div>
+
           <div
             onClick={() => setIsFlipped((f) => !f)}
-            className="perspective-1000 cursor-pointer select-none"
+            onTouchStart={(e) => {
+              const t = e.touches[0];
+              if (t) {
+                touchStartRef.current = { x: t.clientX, y: t.clientY };
+                setSwipeDx(0);
+                setSwipeDy(0);
+              }
+            }}
+            onTouchMove={(e) => {
+              if (!touchStartRef.current || !isFlipped) return;
+              const t = e.touches[0];
+              if (!t) return;
+              setSwipeDx(t.clientX - touchStartRef.current.x);
+              setSwipeDy(t.clientY - touchStartRef.current.y);
+            }}
+            onTouchEnd={() => {
+              if (!touchStartRef.current) return;
+              const dx = swipeDx;
+              const dy = swipeDy;
+              touchStartRef.current = null;
+              setSwipeDx(0);
+              setSwipeDy(0);
+              if (isFlipped) {
+                if (dx <= -75) handleRate("again");
+                else if (dx >= 75) handleRate("good");
+                else if (dy <= -75 && Math.abs(dx) < 55) handleRate("easy");
+              }
+            }}
+            className="perspective-1000 cursor-pointer select-none relative"
           >
+            {isFlipped && (Math.abs(swipeDx) > 25 || swipeDy < -25) && (
+              <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-2.5 py-1 rounded border b-strong bg-surface font-mono text-[11px] font-semibold ink pointer-events-none">
+                {swipeDx <= -40
+                  ? "← Again"
+                  : swipeDx >= 40
+                  ? "→ Good"
+                  : "↑ Easy"}
+              </div>
+            )}
             <div
+              style={
+                isFlipped && (swipeDx !== 0 || swipeDy < 0)
+                  ? {
+                      transform: `translate3d(${Math.max(-90, Math.min(90, swipeDx * 0.45))}px, ${Math.max(
+                        -60,
+                        Math.min(0, swipeDy * 0.35)
+                      )}px, 0) rotateY(180deg)`,
+                    }
+                  : undefined
+              }
               className={`relative min-h-[345px] w-full transition-transform duration-500 transform-style-3d ${
                 isFlipped ? "rotate-y-180" : ""
               }`}

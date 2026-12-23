@@ -1,4 +1,5 @@
-import { Bell, BellOff, Pause, Play, RotateCcw } from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, Bell, BellOff, Pause, Play, RotateCcw } from "lucide-react";
 import { useI18n } from "../i18n/I18nContext";
 
 interface FocusTimerTabProps {
@@ -14,6 +15,7 @@ interface FocusTimerTabProps {
   onSelectPreset: (sec: number) => void;
   onToggleTimer: () => void;
   onResetTimer: () => void;
+  onNavigateTab?: (tab: "srs" | "modules" | "listening" | "mocktest") => void;
 }
 
 export default function FocusTimerTab({
@@ -28,9 +30,32 @@ export default function FocusTimerTab({
   onSelectPreset,
   onToggleTimer,
   onResetTimer,
+  onNavigateTab,
 }: FocusTimerTabProps) {
   const { t, lang } = useI18n();
   const isEn = lang === "en";
+  const [guidedStep, setGuidedStep] = useState<number>(0);
+
+  const guidedBlocks = [
+    {
+      min: 5,
+      title: isEn ? "5m SRS Recall" : "5m Ulasan SRS",
+      desc: isEn ? "Clear due & leech flashcards first." : "Selesaikan kartu jatuh tempo & leech.",
+      tab: "srs" as const,
+    },
+    {
+      min: 10,
+      title: isEn ? "10m Input & Shadowing" : "10m Bacaan & Dengar",
+      desc: isEn ? "Read one passage and shadow audio." : "Baca satu teks dan tirukan audio.",
+      tab: "listening" as const,
+    },
+    {
+      min: 10,
+      title: isEn ? "10m Exam Drill" : "10m Latihan Ujian",
+      desc: isEn ? "Run a timed mock section to lock recall." : "Kerjakan sesi simulasi ujian terukur.",
+      tab: "mocktest" as const,
+    },
+  ];
   const remainingSecs = Number(mins) * 60 + Number(secs);
   const ratio =
     timerPreset > 0
@@ -150,6 +175,51 @@ export default function FocusTimerTab({
         >
           <RotateCcw className="w-3.5 h-3.5" /> {t("reset")}
         </button>
+      </div>
+
+      {/* Guided 25m Study Block */}
+      <div className="pt-4 border-t b-hairline text-left space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h3 className="text-[11px] font-mono uppercase tracking-wider ink-3">
+            {isEn ? "Guided 25m Study Block" : "Sesi Belajar Terpandu 25m"}
+          </h3>
+          <button
+            type="button"
+            onClick={() => {
+              onSelectPreset(25 * 60);
+              setGuidedStep(0);
+              if (onNavigateTab) onNavigateTab("srs");
+            }}
+            className="text-[11px] font-mono underline ink-2 hover:ink"
+          >
+            {isEn ? "Start Block" : "Mulai Sesi"}
+          </button>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          {guidedBlocks.map((b, idx) => (
+            <button
+              key={b.title}
+              type="button"
+              onClick={() => {
+                setGuidedStep(idx);
+                onSelectPreset(b.min * 60);
+                onNavigateTab?.(b.tab);
+              }}
+              aria-pressed={guidedStep === idx}
+              className={`p-3 rounded border text-left transition ${
+                guidedStep === idx
+                  ? "border-[var(--ink)] bg-surface"
+                  : "b-hairline bg-canvas hover-surface"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1 text-xs font-semibold ink">
+                <span>{b.title}</span>
+                <ArrowRight className="w-3 h-3 ink-3 shrink-0" />
+              </div>
+              <p className="text-[11px] ink-3 mt-1 leading-snug">{b.desc}</p>
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );

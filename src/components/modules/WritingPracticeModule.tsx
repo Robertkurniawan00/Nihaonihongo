@@ -8,6 +8,7 @@ import { useI18n } from "../../i18n/I18nContext";
 import { evaluateStrokePathsAgainstGlyph, type WritingEvalResult } from "../../utils/writingEval";
 import { playPentatonicSuccess } from "../../utils/sound";
 import { loadPracticedChars, savePracticedChars } from "../../utils/storage";
+import { getStrokeOrder } from "../../data/strokeOrderData";
 
 interface WritingPracticeModuleProps {
   program: ProgramType;
@@ -60,6 +61,8 @@ export default function WritingPracticeModule({
   const [ghostOpacity, setGhostOpacity] = useState<number>(18);
   const [compareOverlay, setCompareOverlay] = useState<boolean>(false);
   const [gridStyle, setGridStyle] = useState<"mizige" | "tianzige" | "cross" | "none">("mizige");
+  const [showStrokeOrder, setShowStrokeOrder] = useState<boolean>(false);
+  const [strokeStep, setStrokeStep] = useState<number>(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -179,6 +182,11 @@ export default function WritingPracticeModule({
 
   const activePreset = presets[selectedIdx % Math.max(1, presets.length)];
   const activeChar = customChar.trim() || activePreset?.char || (program === "JLPT" ? "あ" : "我");
+  const strokeVectors = useMemo(() => getStrokeOrder(activeChar), [activeChar]);
+
+  useEffect(() => {
+    setStrokeStep(0);
+  }, [activeChar]);
 
   const redrawCanvas = (paths: StrokePath[]) => {
     const canvas = canvasRef.current;
@@ -472,6 +480,32 @@ export default function WritingPracticeModule({
             >
               {isEn ? "Compare Outline" : "Bandingkan Siluet"}
             </button>
+            {strokeVectors && (
+              <button
+                type="button"
+                aria-pressed={showStrokeOrder}
+                onClick={() => {
+                  if (!showStrokeOrder) {
+                    setShowStrokeOrder(true);
+                    setStrokeStep(strokeVectors.length);
+                  } else if (strokeStep < strokeVectors.length) {
+                    setStrokeStep((s) => s + 1);
+                  } else {
+                    setShowStrokeOrder(false);
+                    setStrokeStep(0);
+                  }
+                }}
+                className={`px-2.5 py-1.5 rounded border text-[11px] font-semibold font-mono transition ${
+                  showStrokeOrder
+                    ? "border-[var(--zh)] bg-[#177964]/15 c-zh"
+                    : "b-hairline bg-canvas hover-surface ink-2"
+                }`}
+              >
+                {isEn
+                  ? `Order (${showStrokeOrder ? strokeStep : 0}/${strokeVectors.length})`
+                  : `Urutan (${showStrokeOrder ? strokeStep : 0}/${strokeVectors.length})`}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onSpeak(activeChar, program)}
@@ -501,6 +535,37 @@ export default function WritingPracticeModule({
                 {activeChar}
               </span>
             </div>
+          )}
+          {showStrokeOrder && strokeVectors && (
+            <svg
+              viewBox="0 0 109 109"
+              className="absolute inset-0 w-full h-full pointer-events-none z-[5]"
+              aria-hidden="true"
+            >
+              {strokeVectors.slice(0, strokeStep).map((sv, idx) => (
+                <g key={idx}>
+                  <path
+                    d={sv.d}
+                    fill="none"
+                    stroke={idx === strokeStep - 1 ? "var(--jp)" : "var(--zh)"}
+                    strokeWidth="2.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeOpacity={idx === strokeStep - 1 ? 0.9 : 0.45}
+                  />
+                  <text
+                    x={sv.nx}
+                    y={sv.ny}
+                    fontSize="7"
+                    fontFamily="JetBrains Mono, monospace"
+                    fontWeight="700"
+                    fill={idx === strokeStep - 1 ? "var(--jp)" : "var(--ink-2)"}
+                  >
+                    {idx + 1}
+                  </text>
+                </g>
+              ))}
+            </svg>
           )}
           <canvas
             ref={canvasRef}

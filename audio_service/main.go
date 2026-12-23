@@ -192,6 +192,36 @@ func voicevoxTTSFetch(client *http.Client, baseURL, speaker string, fallback tts
 	}
 }
 
+func localZhTTSFetch(client *http.Client, endpoint string, fallback ttsFetchFunc) ttsFetchFunc {
+	trimmed := strings.TrimSpace(endpoint)
+	return func(ctx context.Context, tl, text string) ([]byte, error) {
+		if tl == "zh-CN" && trimmed != "" {
+			payload, err := json.Marshal(map[string]string{
+				"text": text,
+				"lang": tl,
+			})
+			if err == nil {
+				req, err := http.NewRequestWithContext(ctx, http.MethodPost, trimmed, bytes.NewReader(payload))
+				if err == nil {
+					req.Header.Set("Content-Type", "application/json")
+					resp, err := client.Do(req)
+					if err == nil {
+						body, rErr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+						resp.Body.Close()
+						if rErr == nil && resp.StatusCode == http.StatusOK && len(body) > 44 {
+							return body, nil
+						}
+					}
+				}
+			}
+		}
+		if fallback != nil {
+			return fallback(ctx, tl, text)
+		}
+		return nil, fmt.Errorf("no zh-CN tts backend available")
+	}
+}
+
 func pruneDiskCache(dir string, maxFiles int) {
 	if dir == "" || maxFiles <= 0 {
 		return
@@ -326,6 +356,9 @@ func newMux() http.Handler {
 	fetcher := defaultTTSFetch(httpClient)
 	if vvURL := strings.TrimSpace(os.Getenv("VOICEVOX_URL")); vvURL != "" {
 		fetcher = voicevoxTTSFetch(httpClient, vvURL, strings.TrimSpace(os.Getenv("VOICEVOX_SPEAKER")), fetcher)
+	}
+	if zhURL := strings.TrimSpace(os.Getenv("LOCAL_ZH_TTS_URL")); zhURL != "" {
+		fetcher = localZhTTSFetch(httpClient, zhURL, fetcher)
 	}
 	return newMuxWithOptions(fetcher, maxTTSCacheEntries, cacheDir)
 }

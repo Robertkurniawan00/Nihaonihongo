@@ -102,25 +102,36 @@ export default function MockTestTab({
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      import("../data/expandedExamBank"),
-      import("../data/hskExtendedData"),
-      import("../data/generatedQuestionBank"),
-    ])
-      .then(([jlptMod, hskMod, genMod]) => {
-        if (!cancelled) {
-          setExtraQuestions([
-            ...jlptMod.EXPANDED_MOCK_QUESTIONS,
-            ...hskMod.HSK_EXTRA_MOCK_QUESTIONS,
-            ...genMod.buildGeneratedMockQuestions(),
+    const loadProgramQuestions =
+      program === "JLPT"
+        ? Promise.all([
+            import("../data/expandedExamBankJlpt"),
+            import("../data/generatedQuestionBank"),
+          ]).then(([jlptMod, genMod]) => [
+            ...jlptMod.EXPANDED_MOCK_QUESTIONS_JLPT,
+            ...genMod.buildGeneratedMockQuestions().filter((q) => q.program === "JLPT"),
+          ])
+        : Promise.all([
+            import("../data/expandedExamBankHsk"),
+            import("../data/hskExtendedData"),
+            import("../data/generatedQuestionBank"),
+          ]).then(([hskMod, hskExtMod, genMod]) => [
+            ...hskMod.EXPANDED_MOCK_QUESTIONS_HSK,
+            ...hskExtMod.HSK_EXTRA_MOCK_QUESTIONS,
+            ...genMod.buildGeneratedMockQuestions().filter((q) => q.program === "HSK"),
           ]);
+
+    loadProgramQuestions
+      .then((loaded) => {
+        if (!cancelled) {
+          setExtraQuestions(loaded);
         }
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [program]);
 
   useEffect(() => {
     if (isN5GateActive && levelFilter !== "N5") {
